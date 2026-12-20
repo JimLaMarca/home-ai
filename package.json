@@ -3,22 +3,35 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A minimal local agent harness: Ollama + an MCP tool server, no frameworks.",
+  "description": "A minimal local agent harness: Ollama + an MCP tool server, with a terminal and a web UI.",
   "engines": {
     "node": ">=23.6"
   },
   "scripts": {
     "chat": "node src/cli.ts",
+    "dev": "node scripts/dev.ts",
+    "build": "vite build",
+    "web": "node src/web/server.ts",
     "server": "node src/server/tools-server.ts",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p web",
     "test": "node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "typescript": "^7.1.2"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   }
 }
