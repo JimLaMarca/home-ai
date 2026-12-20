@@ -8,10 +8,11 @@
     "node": ">=23.6"
   },
   "scripts": {
-    "chat": "node src/cli.ts",
-    "dev": "node scripts/dev.ts",
+    "start": "npm run build --silent && npm run web --silent",
+    "chat": "node --env-file-if-exists=.env src/cli.ts",
+    "dev": "node --env-file-if-exists=.env scripts/dev.ts",
     "build": "vite build",
-    "web": "node src/web/server.ts",
+    "web": "node --env-file-if-exists=.env src/web/server.ts",
     "server": "node src/server/tools-server.ts",
     "typecheck": "tsc && tsc -p web",
     "test": "node --test \"test/**/*.test.ts\""

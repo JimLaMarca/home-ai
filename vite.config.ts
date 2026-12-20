@@ -12,6 +12,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // Vite warns above 500 kB, a limit meant for public sites on slow mobile networks. This app
+    // is served over your home network, where React + MUI at ~515 kB (~160 kB gzipped) is fine.
+    chunkSizeWarningLimit: 1024,
   },
   server: {
     host: "127.0.0.1", // local only, like the API server

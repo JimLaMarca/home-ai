@@ -11,7 +11,8 @@ import { LogsView } from "./components/logs/LogsView";
 import { useChat } from "./hooks/useChat";
 import { useStatus } from "./hooks/useStatus";
 
-export function App() {
+/** onLogout is set only when login is on; then the header shows a sign-out button. */
+export function App({ onLogout }: { onLogout?: () => void }) {
   const [view, setView] = useState<View>("chat");
   const { status, setStatus, error, refresh } = useStatus();
   const chat = useChat({ onSettled: refresh });
@@ -37,7 +38,14 @@ export function App() {
 
   return (
     <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
-      <AppHeader view={view} onViewChange={setView} status={status} onNewChat={newChat} newChatDisabled={chat.busy} />
+      <AppHeader
+        view={view}
+        onViewChange={setView}
+        status={status}
+        onNewChat={newChat}
+        newChatDisabled={chat.busy}
+        onLogout={onLogout}
+      />
       {error && <Alert severity="error">Can't reach the server: {error}</Alert>}
       {/* Both views stay mounted so the chat keeps its state while you look at logs. */}
       <Box sx={{ flex: 1, minHeight: 0, display: view === "chat" ? "block" : "none" }}>

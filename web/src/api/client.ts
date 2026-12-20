@@ -2,24 +2,35 @@
 // directly, so the URLs and response shapes live in one place.
 
 import type {
+  AuthStatus,
   ChatEvent,
   ChatRequest,
   ErrorResponse,
+  LoginRequest,
   LogResponse,
   LogsResponse,
   Status,
 } from "../../../src/web/protocol.ts";
 import { readNdjson } from "./ndjson";
 
-export type { ChatEvent, LogEvent, LogResponse, LogsResponse, LogSummary, Status } from "../../../src/web/protocol.ts";
+export type {
+  AuthStatus,
+  ChatEvent,
+  LogEvent,
+  LogResponse,
+  LogsResponse,
+  LogSummary,
+  Status,
+} from "../../../src/web/protocol.ts";
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", ...init.headers },
-  });
-  if (!res.ok) throw new Error(await errorMessage(res));
-  return (await res.json()) as T;
+/** Thrown when the server says we're not logged in (HTTP 401). */
+export class UnauthorizedError extends Error {}
+
+// Called whenever a request comes back 401, so the app can show the login page, e.g. after
+// the server restarts and forgets its sessions.
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(handler: () => void): void {
+  onUnauthorized = handler;
 }
 
 async function errorMessage(res: Response): Promise<string> {
@@ -27,7 +38,40 @@ async function errorMessage(res: Response): Promise<string> {
   return body?.error ?? `HTTP ${res.status}`;
 }
 
+async function fail(res: Response): Promise<never> {
+  const message = await errorMessage(res);
+  if (res.status === 401) {
+    onUnauthorized();
+    throw new UnauthorizedError(message);
+  }
+  throw new Error(message);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "content-type": "application/json", ...init.headers },
+  });
+  if (!res.ok) await fail(res);
+  return (await res.json()) as T;
+}
+
 export const api = {
+  auth: () => request<AuthStatus>("/api/auth"),
+
+  /** Throws with the server's message on a wrong password or too many tries. */
+  async login(password: string): Promise<AuthStatus> {
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password } satisfies LoginRequest),
+    });
+    // A 401 here means "wrong password", not "session expired", so don't call fail().
+    if (!res.ok) throw new Error(await errorMessage(res));
+    return (await res.json()) as AuthStatus;
+  },
+
+  logout: () => request<AuthStatus>("/api/logout", { method: "POST", body: "{}" }),
   status: () => request<Status>("/api/status"),
   newRun: () => request<Status>("/api/new", { method: "POST", body: "{}" }),
   logs: () => request<LogsResponse>("/api/logs"),
@@ -41,7 +85,7 @@ export const api = {
       body: JSON.stringify({ message } satisfies ChatRequest),
       signal,
     });
-    if (!res.ok || !res.body) throw new Error(await errorMessage(res));
-    for await (const event of readNdjson(res.body)) onEvent(event as ChatEvent);
+    if (!res.ok || !res.body) await fail(res);
+    for await (const event of readNdjson(res.body!)) onEvent(event as ChatEvent);
   },
 };

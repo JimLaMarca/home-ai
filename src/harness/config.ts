@@ -21,7 +21,12 @@ export const config = {
   toolTimeoutMs: num("HOME_AI_TOOL_TIMEOUT_MS", 15_000),
   runCapMs: num("HOME_AI_RUN_CAP_MS", 30 * 60_000), // whole chat session
 
-  webPort: num("HOME_AI_PORT", 4321), // the web UI, on 127.0.0.1 only
+  // The web UI. By default only this machine can reach it. Set HOME_AI_HOST=0.0.0.0 to open
+  // it to your network; then HOME_AI_PASSWORD is required. If it's set, login is on either way.
+  webPort: num("HOME_AI_PORT", 4321),
+  webHost: process.env.HOME_AI_HOST ?? "127.0.0.1",
+  webAllowedHosts: (process.env.HOME_AI_ALLOWED_HOSTS ?? "").split(",").filter((h) => h.trim()),
+  webPassword: process.env.HOME_AI_PASSWORD || undefined,
 };
 
 export type Config = typeof config;
