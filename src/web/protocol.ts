@@ -2,6 +2,10 @@
 // (web/src/api/client.ts). Types only, no code: both sides import them with `import type`, so
 // changing a shape here makes tsc flag every place on either side that needs updating.
 
+/** GET /api/auth, and the reply to POST /api/login and /api/logout. */
+export type AuthStatus = { required: boolean; authenticated: boolean };
+export type LoginRequest = { password: string };
+
 export type Status = {
   model: string;
   tools: string[];

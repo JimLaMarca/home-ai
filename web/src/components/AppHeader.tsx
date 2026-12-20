@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import LogoutIcon from "@mui/icons-material/Logout";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
@@ -20,9 +21,10 @@ type Props = {
   status: Status | null;
   onNewChat: () => void;
   newChatDisabled: boolean;
+  onLogout?: () => void; // shown only when login is on
 };
 
-export function AppHeader({ view, onViewChange, status, onNewChat, newChatDisabled }: Props) {
+export function AppHeader({ view, onViewChange, status, onNewChat, newChatDisabled, onLogout }: Props) {
   return (
     <AppBar position="static" sx={{ borderBottom: 1, borderColor: "divider" }}>
       <Toolbar variant="dense" sx={{ gap: { xs: 1, sm: 2 }, minHeight: 48, px: { xs: 1.5, sm: 2 } }}>
@@ -77,6 +79,14 @@ export function AppHeader({ view, onViewChange, status, onNewChat, newChatDisabl
             </IconButton>
           </span>
         </Tooltip>
+
+        {onLogout && (
+          <Tooltip title="Sign out">
+            <IconButton size="small" aria-label="Sign out" onClick={onLogout}>
+              <LogoutIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
       </Toolbar>
     </AppBar>
   );

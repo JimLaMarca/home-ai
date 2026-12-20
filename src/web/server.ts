@@ -1,19 +1,23 @@
 // The web UI's server: plain node:http, no framework. Serves the built React app and the API.
 //
-//   GET  /api/status       model, tools, current run
-//   POST /api/chat         {message} -> a stream of NDJSON events (tool calls, then the answer)
-//   POST /api/new          close the current run and start a fresh one
-//   GET  /api/logs         every run log, newest first
-//   GET  /api/logs/:runId  one run's events
-//   GET  anything else     the app, from web/dist (built by `npm run build`)
+//   GET  /api/auth         is login required, and is this browser logged in
+//   POST /api/login        {password} -> sets the session cookie
+//   POST /api/logout       ends the session
+//   GET  /api/status       model, tools, current run                      (login required)
+//   POST /api/chat         {message} -> NDJSON stream of tool calls, then the answer  (")
+//   POST /api/new          close the current run and start a fresh one    (")
+//   GET  /api/logs         every run log, newest first                    (")
+//   GET  /api/logs/:runId  one run's events                               (")
+//   GET  anything else     the app, from web/dist (built by `npm run build`). The app holds no
+//                          data; it shows the login page until you sign in.
 //
 // The response shapes are defined once in ./protocol.ts and shared with the browser app.
 //
-// Security: this server can read your docs folder through the agent, so it must only be
-// reachable from your own machine.
-//   - It listens on 127.0.0.1, so other devices on your network can't connect.
-//   - It checks the Host header, which stops "DNS rebinding": a web page on some other site
-//     pointing its own domain at 127.0.0.1 to talk to this server from your browser.
+// Security: this server can read your docs folder through the agent, so access is controlled.
+//   - By default it listens on 127.0.0.1, so only this machine can connect. HOME_AI_HOST=0.0.0.0
+//     opens it to your network, and then it refuses to start without HOME_AI_PASSWORD.
+//   - With a password set, every API call needs a logged-in session (see ./auth.ts).
+//   - It only answers to known addresses (see ./hosts.ts), which stops "DNS rebinding".
 //   - POSTs must be JSON. Browsers won't send a cross-site JSON POST without asking first,
 //     and this server never says yes, so other sites can't drive the agent.
 
@@ -24,13 +28,28 @@ import { config } from "../harness/config.ts";
 import { describeError } from "../harness/logger.ts";
 import { BusyError, ChatSession } from "../harness/session.ts";
 import { startToolServer } from "../harness/tool-server.ts";
+import { Auth, clearedSessionCookie, sessionCookie } from "./auth.ts";
+import { allowedHostnames, isAllowedHost, isLoopback, lanUrls } from "./hosts.ts";
 import { listLogs, readLog } from "./logs.ts";
-import type { ChatEvent, ErrorResponse, LogResponse, LogsResponse, Status } from "./protocol.ts";
+import type { AuthStatus, ChatEvent, ErrorResponse, LogResponse, LogsResponse, Status } from "./protocol.ts";
 
-const HOST = "127.0.0.1";
+const HOST = config.webHost;
 const PORT = config.webPort;
-const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const ALLOWED_HOSTS = allowedHostnames(config.webAllowedHosts);
 const MAX_BODY = 64 * 1024;
+
+// Never open the agent to the network without a password.
+if (!isLoopback(HOST) && !config.webPassword) {
+  console.error(
+    `[fatal] HOME_AI_HOST=${HOST} opens the web UI to your network, which needs a password.\n` +
+      "        Set HOME_AI_PASSWORD (for example in .env), or leave HOME_AI_HOST unset for local-only.",
+  );
+  process.exit(1);
+}
+if (config.webPassword && config.webPassword.length < 12) {
+  console.warn("[warn] HOME_AI_PASSWORD is short; a passphrase of 12+ characters is much harder to guess.");
+}
+const auth = new Auth(config.webPassword);
 
 const DIST = path.resolve(import.meta.dirname, "../../web/dist");
 const MIME: Record<string, string> = {
@@ -149,13 +168,42 @@ async function serveApp(pathname: string, res: http.ServerResponse): Promise<voi
 }
 
 async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-  if (!ALLOWED_HOSTS.has(req.headers.host ?? "")) return sendError(res, 403, "Forbidden host");
+  if (!isAllowedHost(req.headers.host, ALLOWED_HOSTS, PORT)) return sendError(res, 403, "Forbidden host");
 
   const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
   const route = `${req.method} ${url.pathname}`;
 
   if (req.method === "POST" && !req.headers["content-type"]?.startsWith("application/json")) {
     return sendError(res, 415, "POST bodies must be application/json");
+  }
+
+  // Login routes, open to everyone.
+  const cookies = req.headers.cookie;
+  if (route === "GET /api/auth") {
+    return sendJson(res, 200, { required: auth.required, authenticated: auth.isAuthenticated(cookies) } satisfies AuthStatus);
+  }
+  if (route === "POST /api/login") {
+    const body = await readJsonBody(req);
+    const ip = req.socket.remoteAddress ?? "unknown";
+    const result = auth.attemptLogin(ip, typeof body.password === "string" ? body.password : "");
+    if (!result.ok) {
+      console.warn(`[auth] failed login from ${ip} (${result.status})`);
+      if (result.retryAfterSec) res.setHeader("retry-after", String(result.retryAfterSec));
+      return sendError(res, result.status, result.error);
+    }
+    console.log(`[auth] login from ${ip}`);
+    res.setHeader("set-cookie", sessionCookie(result.token));
+    return sendJson(res, 200, { required: true, authenticated: true } satisfies AuthStatus);
+  }
+  if (route === "POST /api/logout") {
+    auth.logout(cookies);
+    res.setHeader("set-cookie", clearedSessionCookie());
+    return sendJson(res, 200, { required: auth.required, authenticated: false } satisfies AuthStatus);
+  }
+
+  // Everything else under /api needs a logged-in session (when a password is set).
+  if (url.pathname.startsWith("/api/") && !auth.isAuthenticated(cookies)) {
+    return sendError(res, 401, "Not logged in");
   }
 
   if (route === "GET /api/status") return sendJson(res, 200, status());
@@ -204,8 +252,12 @@ try {
 }
 
 session = new ChatSession(tools.registry, config);
-console.log(`home-ai API · http://localhost:${PORT}`);
-console.log(`model ${config.model} · tools: ${tools.registry.names().join(", ")} · run ${session.runId}`);
+console.log(`home-ai · http://localhost:${PORT}`);
+if (!isLoopback(HOST)) {
+  console.log(`  on your network: ${lanUrls(PORT).join("  ")}`);
+}
+console.log(`  login: ${auth.required ? "required" : "off (local only)"}`);
+console.log(`  model ${config.model} · tools: ${tools.registry.names().join(", ")} · run ${session.runId}`);
 
 async function shutdown(): Promise<void> {
   session.close();
