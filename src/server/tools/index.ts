@@ -9,6 +9,7 @@
 // folder check) go in ../shared/, so every file here is something the model can call.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerFetchPage } from "./fetch-page.ts";
 import { registerGetTime } from "./get-time.ts";
 import { registerListFiles } from "./list-files.ts";
 import { registerReadFile } from "./read-file.ts";
@@ -17,4 +18,5 @@ export const allTools: Array<(server: McpServer) => void> = [
   registerListFiles,
   registerReadFile,
   registerGetTime,
+  registerFetchPage,
 ];

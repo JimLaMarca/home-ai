@@ -1,13 +1,15 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import { useState } from "react";
 import { useLogs } from "../../hooks/useLogs";
 import { RunEvents } from "./RunEvents";
-import { RunList } from "./RunList";
+import { getRunOwnerLabel, RunList } from "./RunList";
+import { RunSearch } from "./RunSearch";
 
 type LogsViewProps = {
   tabIsShowing: boolean;
   /**
-   * label each run with whose it is (for admins, who see everyone's)
+   * label each run with whose it is, and show the user search (for admins, who see everyone's)
    */
   showRunOwners: boolean;
 };
@@ -18,7 +20,14 @@ type LogsViewProps = {
  */
 export function LogsView({ tabIsShowing, showRunOwners }: LogsViewProps) {
   const logs = useLogs(tabIsShowing);
+  const [userSearch, setUserSearch] = useState("");
   const selectedRunIsLive = logs.selectedRunId !== null && logs.selectedRunId === logs.currentRunId;
+  const selectedRun = logs.runs.find((run) => run.runId === logs.selectedRunId);
+
+  const searchText = userSearch.trim().toLowerCase();
+  const shownRuns = showRunOwners && searchText
+    ? logs.runs.filter((run) => getRunOwnerLabel(run).toLowerCase().includes(searchText))
+    : logs.runs;
 
   return (
     <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, height: "100%" }}>
@@ -33,20 +42,32 @@ export function LogsView({ tabIsShowing, showRunOwners }: LogsViewProps) {
           borderColor: "divider",
         }}
       >
+        {showRunOwners && (
+          <Box sx={{ padding: 1, borderBottom: 1, borderColor: "divider", position: "sticky", top: 0, zIndex: 1, backgroundColor: "background.default" }}>
+            <RunSearch value={userSearch} onChange={setUserSearch} />
+          </Box>
+        )}
         {logs.error && (
           <Alert severity="error" sx={{ margin: 1 }}>
             {logs.error}
           </Alert>
         )}
         <RunList
-          runs={logs.runs}
+          runs={shownRuns}
           currentRunId={logs.currentRunId}
           selectedRunId={logs.selectedRunId}
           onSelectRun={logs.selectRun}
           showRunOwners={showRunOwners}
+          emptyMessage={searchText ? "No runs match that user." : undefined}
+          onDeleteRun={logs.deleteRun}
         />
       </Box>
-      <RunEvents runId={logs.selectedRunId} live={selectedRunIsLive} events={logs.events} />
+      <RunEvents
+        runId={logs.selectedRunId}
+        live={selectedRunIsLive}
+        events={logs.events}
+        onDelete={selectedRun?.canDelete ? logs.deleteRun : undefined}
+      />
     </Box>
   );
 }

@@ -8,8 +8,8 @@ const LIVE_REFRESH_MS = 2000;
  * the current run while it's on screen. Does nothing while the tab isn't showing.
  *
  * @param tabIsShowing whether the Logs tab is on screen; nothing loads while it's hidden
- * @returns the runs, which one is current and selected, the selected run's events, selectRun, and
- *   any error
+ * @returns the runs, which one is current and selected, the selected run's events, selectRun,
+ *   deleteRun, and any error
  */
 export function useLogs(tabIsShowing: boolean) {
   const [runs, setRuns] = useState<LogSummary[]>([]);
@@ -59,5 +59,20 @@ export function useLogs(tabIsShowing: boolean) {
     };
   }, [tabIsShowing, selectedRunId, loadRunList]);
 
-  return { runs, currentRunId, selectedRunId, selectRun: setSelectedRunId, events, error };
+  /**
+   * Deletes a run for good, then refreshes the list and goes back to the current run.
+   *
+   * @throws the server's message if it can't be deleted (like a run that's still going)
+   */
+  const deleteRun = useCallback(
+    async (runId: string) => {
+      await api.deleteLog(runId);
+      setSelectedRunId((previous) => (previous === runId ? currentRunId : previous));
+      setEvents([]);
+      await loadRunList();
+    },
+    [currentRunId, loadRunList],
+  );
+
+  return { runs, currentRunId, selectedRunId, selectRun: setSelectedRunId, events, error, deleteRun };
 }

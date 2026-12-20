@@ -4,18 +4,23 @@ import Typography from "@mui/material/Typography";
 import { useEffect, useRef } from "react";
 import type { LogEvent } from "../../api/client";
 import { monoFont } from "../../theme";
+import { DeleteRunButton } from "./DeleteRunButton";
 import { LogEventRow } from "./LogEventRow";
 
 type RunEventsProps = {
   runId: string | null;
   live: boolean;
   events: LogEvent[];
+  /**
+   * set when you may delete this run; shows the delete button
+   */
+  onDelete?: (runId: string) => Promise<void>;
 };
 
 /**
  * The selected run's events, one per line. Follows new events at the bottom while the run is live.
  */
-export function RunEvents({ runId, live, events }: RunEventsProps) {
+export function RunEvents({ runId, live, events, onDelete }: RunEventsProps) {
   const scrollBoxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,6 +35,7 @@ export function RunEvents({ runId, live, events }: RunEventsProps) {
           {runId ?? "Select a run"}
         </Typography>
         {live && <Chip label="live" color="success" size="small" />}
+        {runId && onDelete && <DeleteRunButton runId={runId} onDelete={onDelete} look="labeled" />}
       </Box>
       <Box ref={scrollBoxRef} sx={{ flex: 1, overflow: "auto", paddingX: 2, paddingY: 1.25, fontFamily: monoFont, fontSize: 12.5, lineHeight: 1.6 }}>
         {/* Log lines never change or reorder, so their position works as a key. */}

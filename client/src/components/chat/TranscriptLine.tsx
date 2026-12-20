@@ -3,10 +3,11 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import type { TranscriptEntry } from "../../hooks/useChat";
+import { MarkdownMessage } from "./MarkdownMessage";
 
 /**
- * One line of the transcript, styled like terminal output. Tool calls show as "↳ tool_name {args}"
- * with their status.
+ * One line of the transcript, styled like terminal output. AI replies render their Markdown;
+ * tool calls show as "↳ tool_name {args}" with their status.
  */
 export function TranscriptLine({ entry }: { entry: TranscriptEntry }) {
   switch (entry.kind) {
@@ -20,8 +21,8 @@ export function TranscriptLine({ entry }: { entry: TranscriptEntry }) {
     case "ai":
       return (
         <Box sx={{ marginTop: 1 }}>
-          <Box component="span" sx={{ color: "secondary.main" }}>ai › </Box>
-          {entry.text}
+          <Box sx={{ color: "secondary.main" }}>ai ›</Box>
+          <MarkdownMessage text={entry.text} />
         </Box>
       );
     case "tool":

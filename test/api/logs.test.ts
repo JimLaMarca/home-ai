@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { listLogs, readLog } from "../../src/api/logs.ts";
+import { deleteLog, listLogs, mightStillBeRunning, readLog, summarizeLog } from "../../src/api/logs.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
 const line = (o: object) => JSON.stringify(o) + "\n";
@@ -56,4 +56,32 @@ test("getRunOwner reads the user from run_start; older runs have none", async ()
   assert.equal(getRunOwner([{ event: "run_start", user: "jim" }]), "jim");
   assert.equal(getRunOwner([{ event: "run_start", user: null }]), null);
   assert.equal(getRunOwner([{ event: "run_start" }]), null);
+});
+
+test("a run has ended once it writes run_end", () => {
+  assert.equal(summarizeLog("a", [{ event: "run_start" }]).ended, false);
+  assert.equal(summarizeLog("a", [{ event: "run_start" }, { event: "run_end" }]).ended, true);
+});
+
+test("a run that hasn't ended might still be running, until it's older than the run cap", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z");
+  const thirtyMinutes = 30 * 60_000;
+  assert.equal(mightStillBeRunning({ ended: true, lastAt: "2026-01-01T11:59:00Z" }, now, thirtyMinutes), false);
+  assert.equal(mightStillBeRunning({ ended: false, lastAt: "2026-01-01T11:59:00Z" }, now, thirtyMinutes), true);
+  assert.equal(mightStillBeRunning({ ended: false, lastAt: "2026-01-01T11:00:00Z" }, now, thirtyMinutes), false);
+  assert.equal(mightStillBeRunning({ ended: false, lastAt: null }, now, thirtyMinutes), true); // can't tell, so play safe
+});
+
+test("deletes a log, and refuses IDs that could name another file", async () => {
+  const deleteDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-delete-"));
+  const logFile = path.join(deleteDir, "2026-01-03T10-00-00-000Z-cccc3333.jsonl");
+  writeFileSync(logFile, line({ event: "run_start" }));
+  writeFileSync(path.join(deleteDir, "keep.txt"), "not a log");
+
+  assert.equal(await deleteLog(deleteDir, "../keep"), false);
+  assert.equal(await deleteLog(deleteDir, "keep.txt"), false);
+  assert.equal(await deleteLog(deleteDir, "no-such-run"), false);
+  assert.equal(await deleteLog(deleteDir, "2026-01-03T10-00-00-000Z-cccc3333"), true);
+  assert.equal(existsSync(logFile), false);
+  assert.equal(existsSync(path.join(deleteDir, "keep.txt")), true);
 });
