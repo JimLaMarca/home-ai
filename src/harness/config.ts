@@ -23,7 +23,7 @@ export const config = {
   ollamaHost: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
   model: process.env.HOME_AI_MODEL ?? "gpt-oss:20b",
   docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
-  logDir: path.join(projectRoot, "logs"),
+  logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   dataDir: process.env.HOME_AI_DATA ?? path.join(projectRoot, "data"), // users and sessions
   certDir: path.join(projectRoot, "certs"), // made by `npm run cert`
 

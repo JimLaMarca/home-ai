@@ -9,6 +9,7 @@
 //   POST /api/new                 close your current run and start a fresh one    (")
 //   GET  /api/logs                run logs you may see, newest first          (")
 //   GET  /api/logs/:runId         one run's events                            (")
+//   DELETE /api/logs/:runId       delete a finished run's log, for good       (")
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
 //   GET  anything else            the app, from client/dist (built by `npm run build`). The app
 //                                 holds no data; it shows the login page until you sign in.
@@ -23,8 +24,8 @@
 //   - Each person has their own account (see ./auth/), their own conversation, and sees only
 //     their own run logs; admins see all of them.
 //   - It only answers to known addresses (see ./hosts.ts), which stops "DNS rebinding".
-//   - POSTs must be JSON. Browsers won't send a cross-site JSON POST without asking first,
-//     and this server never says yes, so other sites can't drive the agent.
+//   - POSTs must be JSON. Browsers won't send a cross-site JSON POST (or any DELETE) without
+//     asking first, and this server never says yes, so other sites can't drive the agent.
 
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -40,7 +41,7 @@ import { Auth, buildClearedSessionCookie, buildSessionCookie, type Identity } fr
 import { SESSION_TTL_MS, SessionStore } from "./auth/sessions.ts";
 import { UserStore } from "./auth/users.ts";
 import { getAllowedHostnames, getNetworkUrls, isAllowedHost, isLoopback } from "./hosts.ts";
-import { getRunOwner, listLogs, readLog } from "./logs.ts";
+import { deleteLog, getRunOwner, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
 import type { AuthStatus, ChatEvent, ErrorResponse, LogResponse, LogsResponse, Status } from "./protocol.ts";
 
 const HOST = config.webHost;
@@ -145,6 +146,16 @@ function startNewSessionFor(requester: Identity): ChatSession {
  */
 function canSeeRun(requester: Identity, runOwner: string | null): boolean {
   return requester.admin || runOwner === requester.user;
+}
+
+/**
+ * People can delete the runs they can see (their own; admins any), but never one that's still
+ * running: its conversation would keep writing and bring the file back half empty.
+ */
+function canDeleteRun(requester: Identity, run: { runId: string; user: string | null; ended: boolean; lastAt: string | null }): boolean {
+  if (!canSeeRun(requester, run.user)) return false;
+  const isOpenConversation = [...sessions.values()].some((session) => session.runId === run.runId);
+  return !isOpenConversation && !mightStillBeRunning(run, Date.now(), config.runCapMs);
 }
 
 // --- Helpers ----------------------------------------------------------------------------------
@@ -332,7 +343,9 @@ async function handleRequest(request: http.IncomingMessage, response: http.Serve
     return sendJson(response, 200, buildStatus(startNewSessionFor(requester)));
   }
   if (route === "GET /api/logs") {
-    const logs = (await listLogs(config.logDir)).filter((logSummary) => canSeeRun(requester, logSummary.user));
+    const logs = (await listLogs(config.logDir))
+      .filter((logSummary) => canSeeRun(requester, logSummary.user))
+      .map((logSummary) => ({ ...logSummary, canDelete: canDeleteRun(requester, logSummary) }));
     return sendJson(response, 200, { current: getSessionFor(requester).runId, logs } satisfies LogsResponse);
   }
   if (request.method === "GET" && url.pathname.startsWith("/api/logs/")) {
@@ -341,6 +354,16 @@ async function handleRequest(request: http.IncomingMessage, response: http.Serve
     // Someone else's log answers exactly like a missing one, so IDs reveal nothing.
     if (!events || !canSeeRun(requester, getRunOwner(events))) return sendError(response, 404, "No such log");
     return sendJson(response, 200, { runId, current: runId === getSessionFor(requester).runId, events } satisfies LogResponse);
+  }
+  if (request.method === "DELETE" && url.pathname.startsWith("/api/logs/")) {
+    const runId = decodeURIComponent(url.pathname.slice("/api/logs/".length));
+    const events = await readLog(config.logDir, runId);
+    const summary = events && summarizeLog(runId, events);
+    if (!summary || !canSeeRun(requester, summary.user)) return sendError(response, 404, "No such log");
+    if (!canDeleteRun(requester, summary)) return sendError(response, 409, "That run is still going. Start a new chat first, then delete it.");
+    if (!(await deleteLog(config.logDir, runId))) return sendError(response, 404, "No such log");
+    console.log(`[logs] ${requester.user ?? "local"} deleted run ${runId}${summary.user !== requester.user ? ` (owner: ${summary.user ?? "terminal / local"})` : ""}`);
+    return sendJson(response, 200, { deleted: runId });
   }
   if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
   if (request.method === "GET") return serveAppFile(url.pathname, response);

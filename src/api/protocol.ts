@@ -36,6 +36,8 @@ export type LogSummary = {
   questions: number;
   events: number;
   errors: number;
+  ended: boolean; // the run wrote its run_end line
+  canDelete: boolean; // you may delete it: it's yours (or you're an admin) and it isn't still running
 };
 
 /**

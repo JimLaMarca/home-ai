@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildPageReport, registerFetchPage, trimStructuredData } from "../../src/server/tools/fetch-page.ts";
+
+/**
+ * Calls fetch_page the way the harness does, over MCP, and returns its text and whether it failed.
+ */
+async function callFetchPage(url: string): Promise<{ text: string; isError: boolean }> {
+  const server = new McpServer({ name: "test", version: "0" });
+  registerFetchPage(server);
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "test", version: "0" });
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  try {
+    const result = await client.callTool({ name: "fetch_page", arguments: { url } });
+    const content = result.content as Array<{ text: string }>;
+    return { text: content[0]!.text, isError: Boolean(result.isError) };
+  } finally {
+    await client.close();
+  }
+}
+
+test("refuses links that aren't http or https", async () => {
+  for (const link of ["file:///etc/passwd", "ftp://example.com/file", "not a link"]) {
+    const result = await callFetchPage(link);
+    assert.equal(result.isError, true, link);
+    assert.match(result.text, /Only http and https/);
+  }
+});
+
+test("never connects to this machine or the home network, by IP or by name", async () => {
+  let requestsReceived = 0;
+  const server = http.createServer((_request, response) => {
+    requestsReceived++;
+    response.end("<p>secret</p>");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    for (const link of [
+      `http://127.0.0.1:${port}/`,
+      `http://localhost:${port}/`, // a name that points at this machine
+      `http://[::1]:${port}/`,
+      `http://[::ffff:127.0.0.1]:${port}/`,
+      "http://0.0.0.0/",
+      "http://10.0.0.1/",
+      "http://192.168.1.1/",
+      "http://100.64.0.1/", // carrier-grade NAT, also Tailscale
+      "http://169.254.169.254/latest/meta-data/", // cloud metadata
+      "http://[fd12:3456::1]/",
+    ]) {
+      const result = await callFetchPage(link);
+      assert.equal(result.isError, true, link);
+      assert.match(result.text, /private network/, link);
+    }
+    assert.equal(requestsReceived, 0);
+  } finally {
+    server.close();
+  }
+});
+
+const productPage = `<!doctype html>
+<html lang="en"><head><title>Trail Shoe | Shoe Shop</title>
+<meta name="description" content="A light trail running shoe.">
+<meta property="og:site_name" content="Shoe Shop">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+  {"@type":"WebSite","@id":"#site","name":"Shoe Shop","url":"https://shop.example"},
+  {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","name":"Shoes"}]},
+  {"@type":"Product","name":"Trail Shoe","image":"https://shop.example/shoe.jpg",
+   "brand":{"@type":"Brand","name":"Peak"},
+   "offers":{"@type":"Offer","price":"120.00","priceCurrency":"USD","url":"https://shop.example/buy"}}
+]}
+</script></head>
+<body>
+<nav><a href="/">Home</a> <a href="/about">About</a></nav>
+<article>
+  <h1>Trail Shoe</h1>
+  <p>Built for long days on rough ground, this shoe is light and grippy, with a roomy toe box for the downhills.</p>
+  <p>The sole uses a sticky rubber that holds on wet rock, and the upper dries fast after a creek crossing.</p>
+  <h2>Sizing</h2>
+  <ul><li>Runs half a size small.</li><li>Wide fit available.</li></ul>
+  <p><img src="shoe.jpg" alt="shoe"></p>
+</article>
+<footer>Copyright Shoe Shop</footer>
+</body></html>`;
+
+test("trims structured data to the page's subject: no site boilerplate, images, links or IDs", () => {
+  const raw = [
+    { "@type": "WebSite", name: "Shoe Shop" },
+    { "@type": "Product", "@id": "#p", name: "Trail Shoe", image: "x.jpg", sameAs: ["https://a"], offers: { price: "120.00", url: "https://shop.example/buy" } },
+    { "@type": "ImageObject", contentUrl: "https://shop.example/shoe.jpg" },
+  ];
+  assert.deepEqual(trimStructuredData(raw), [{ "@type": "Product", name: "Trail Shoe", offers: { price: "120.00" } }]);
+  assert.equal(trimStructuredData([{ "@type": "WebSite", name: "Blog" }]), undefined);
+});
+
+test("the report goes title, details, structured data, then the main text", async () => {
+  const report = await buildPageReport("https://shop.example/shoe", productPage);
+  const markers = ["# Trail Shoe", "Link: https://shop.example/shoe", "Description: A light trail running shoe.", "## Structured details", "## Page text"];
+  const positions = markers.map((marker) => report.indexOf(marker));
+  assert.ok(positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]!)), String(positions));
+
+  assert.match(report, /"name":"Trail Shoe"/);
+  assert.match(report, /"price":"120.00"/);
+  assert.doesNotMatch(report, /WebSite|BreadcrumbList|shoe\.jpg|shop\.example\/buy/);
+  assert.match(report, /light and grippy/);
+  assert.match(report, /Runs half a size small/);
+  assert.doesNotMatch(report, /Copyright/);
+});
+
+test("the report cuts long pages down", async () => {
+  const longPage = `<html><head><title>Long</title></head><body><article>${"<p>Lots of words in this paragraph. </p>".repeat(3_000)}</article></body></html>`;
+  const report = await buildPageReport("https://example.com/long", longPage);
+  assert.ok(report.length < 25_000, String(report.length));
+  assert.match(report, /the rest was cut/);
+});

@@ -30,8 +30,8 @@ export function registerListFiles(server: McpServer): void {
     {
       description:
         `List the files in the user's docs folder (${DOCS_ROOT}), with sizes. ` +
-        "Use it to find out what files exist before reading them. Paths it returns can be passed " +
-        "straight to read_file.",
+        "Use it to find out what files exist before reading them, rather than asking the user for file " +
+        "names. Paths it returns can be passed straight to read_file.",
       inputSchema: {
         path: z
           .string()

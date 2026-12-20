@@ -105,6 +105,7 @@ export const api = {
   startNewRun: () => postAction<Status>("/api/new"),
   listLogs: () => requestJson<LogsResponse>("/api/logs"),
   getLog: (runId: string) => requestJson<LogResponse>(`/api/logs/${encodeURIComponent(runId)}`),
+  deleteLog: (runId: string) => requestJson<{ deleted: string }>(`/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
 
   /**
    * Sends a chat message and streams back what the agent does.
