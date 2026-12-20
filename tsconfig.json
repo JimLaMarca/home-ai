@@ -1,7 +1,7 @@
 {
   // The Node side (harness, tool server, API server, scripts). Node runs the .ts files directly
   // (type stripping), so tsc is only a type checker here. The browser app has its own config
-  // in web/tsconfig.json.
+  // in client/tsconfig.json.
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",

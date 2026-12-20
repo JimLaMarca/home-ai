@@ -1,10 +1,11 @@
-// The web API's data shapes, shared by the server (src/web/server.ts) and the browser app
-// (web/src/api/client.ts). Types only, no code: both sides import them with `import type`, so
+// The web API's data shapes, shared by the server (src/api/server.ts) and the browser app
+// (client/src/api/client.ts). Types only, no code: both sides import them with `import type`, so
 // changing a shape here makes tsc flag every place on either side that needs updating.
 
-/** GET /api/auth, and the reply to POST /api/login and /api/logout. */
-export type AuthStatus = { required: boolean; authenticated: boolean };
-export type LoginRequest = { password: string };
+/** GET /api/auth, and the reply to POST /api/login, /api/logout and /api/logout-everywhere.
+ *  user is null when signed out, or when login is off (local-only with no accounts). */
+export type AuthStatus = { required: boolean; authenticated: boolean; user: string | null; admin: boolean };
+export type LoginRequest = { username: string; password: string };
 
 export type Status = {
   model: string;
@@ -27,6 +28,7 @@ export type ChatRequest = { message: string };
 
 export type LogSummary = {
   runId: string;
+  user: string | null; // who the run belongs to; null for the terminal chat and older runs
   startedAt: string | null;
   lastAt: string | null;
   questions: number;

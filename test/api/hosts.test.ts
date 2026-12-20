@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import { test } from "node:test";
-import { allowedHostnames, isAllowedHost, isLoopback } from "../../src/web/hosts.ts";
+import { allowedHostnames, isAllowedHost, isLoopback } from "../../src/api/hosts.ts";
 
 const allowed = allowedHostnames(["home-ai.lan"]);
 

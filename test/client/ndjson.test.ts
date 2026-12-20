@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readNdjson } from "../../web/src/api/ndjson.ts";
+import { readNdjson } from "../../client/src/api/ndjson.ts";
 
 // A stream that delivers the given chunks one by one, like a network would.
 function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {

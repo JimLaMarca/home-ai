@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hashPassword, passwordProblem, verifyPassword } from "../../../src/api/auth/passwords.ts";
+
+test("a hash verifies its own password and nothing else", async () => {
+  const hash = await hashPassword("correct horse battery");
+  assert.match(hash, /^scrypt\$32768\$8\$1\$/);
+  assert.ok(!hash.includes("correct horse"));
+  assert.equal(await verifyPassword("correct horse battery", hash), true);
+  assert.equal(await verifyPassword("correct horse batterY", hash), false);
+});
+
+test("the same password hashes differently each time (random salt)", async () => {
+  assert.notEqual(await hashPassword("same password"), await hashPassword("same password"));
+});
+
+test("malformed stored hashes never verify", async () => {
+  assert.equal(await verifyPassword("x", "plaintext"), false);
+  assert.equal(await verifyPassword("x", ""), false);
+});
+
+test("weak passwords are refused", () => {
+  assert.match(passwordProblem("short")!, /at least 10/);
+  assert.match(passwordProblem("aaaaaaaaaaaa")!, /repeated/);
+  assert.equal(passwordProblem("a fine long passphrase"), null);
+});
