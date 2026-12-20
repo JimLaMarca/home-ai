@@ -3,13 +3,15 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { Auth, readCookie, SESSION_COOKIE, sessionCookie } from "../../../src/api/auth/auth.ts";
+import { Auth, readCookie, SESSION_COOKIE, buildSessionCookie } from "../../../src/api/auth/auth.ts";
 import { SESSION_TTL_MS, SessionStore } from "../../../src/api/auth/sessions.ts";
 import { UserError, UserStore } from "../../../src/api/auth/users.ts";
 
 const PW = "a long test passphrase";
 
-/** A fresh users/sessions setup in a temp folder, with a controllable clock. */
+/**
+ * A fresh users/sessions setup in a temp folder, with a controllable clock.
+ */
 function setup(alwaysRequired = false) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-auth-"));
   const clock = { now: 1_000_000 };
@@ -146,11 +148,11 @@ test("the lockout lifts after 15 minutes", async () => {
 });
 
 test("cookies: HttpOnly and SameSite always, Secure over HTTPS", () => {
-  const plain = sessionCookie("tok", false, 60);
+  const plain = buildSessionCookie("tok", false, 60);
   assert.match(plain, /HttpOnly/);
   assert.match(plain, /SameSite=Strict/);
   assert.doesNotMatch(plain, /Secure/);
-  assert.match(sessionCookie("tok", true, 60), /; Secure$/);
+  assert.match(buildSessionCookie("tok", true, 60), /; Secure$/);
   assert.equal(readCookie(`a=1; ${SESSION_COOKIE}=xyz; b=2`, SESSION_COOKIE), "xyz");
   assert.equal(readCookie(undefined, SESSION_COOKIE), undefined);
 });

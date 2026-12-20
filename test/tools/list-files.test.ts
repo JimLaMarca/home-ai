@@ -20,10 +20,10 @@ symlinkSync(path.join(base, "outside"), path.join(root, "leak")); // folder link
 symlinkSync(path.join(root, "a.md"), path.join(root, "alias.md")); // file link staying inside
 symlinkSync(root, path.join(root, "notes", "loop")); // link back to the root
 
-const paths = (r: { entries: { path: string }[] }) => r.entries.map((e) => e.path);
+const getPaths = (listing: { entries: { path: string }[] }) => listing.entries.map((entry) => entry.path);
 
 test("lists everything inside, sorted, depth first, without hidden files", async () => {
-  assert.deepEqual(paths(await listFiles(root)), [
+  assert.deepEqual(getPaths(await listFiles(root)), [
     "a.md",
     "alias.md",
     "b.md",
@@ -36,19 +36,19 @@ test("lists everything inside, sorted, depth first, without hidden files", async
 });
 
 test("never shows or follows links that point outside, and doesn't loop", async () => {
-  const listed = paths(await listFiles(root));
+  const listed = getPaths(await listFiles(root));
   assert.ok(!listed.some((p) => p.startsWith("leak")));
   assert.ok(!listed.some((p) => p.includes("secret")));
   assert.ok(!listed.some((p) => p.startsWith("notes/loop/"))); // listed, not descended into
 });
 
 test("lists a subfolder, or just the top level", async () => {
-  assert.deepEqual(paths(await listFiles(root, "notes", { recursive: false })), [
+  assert.deepEqual(getPaths(await listFiles(root, "notes", { recursive: false })), [
     "notes/loop",
     "notes/old",
     "notes/todo.md",
   ]);
-  assert.deepEqual(paths(await listFiles(root, ".", { recursive: false })), ["a.md", "alias.md", "b.md", "notes"]);
+  assert.deepEqual(getPaths(await listFiles(root, ".", { recursive: false })), ["a.md", "alias.md", "b.md", "notes"]);
 });
 
 test("rejects paths outside the folder, links out, and files", async () => {

@@ -18,8 +18,8 @@ import { UserError, UserStore } from "../src/api/auth/users.ts";
 
 const users = new UserStore(path.join(config.dataDir, "users.json"));
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith("--")));
-const [command, name, extra] = args.filter((a) => !a.startsWith("--"));
+const flags = new Set(args.filter((arg) => arg.startsWith("--")));
+const [command, name, extra] = args.filter((arg) => !arg.startsWith("--"));
 
 // Piped input (scripts, tests) is read once and handed out a line per prompt.
 let pipedLines: string[] | null = null;
@@ -32,7 +32,12 @@ async function nextPipedLine(): Promise<string> {
   return pipedLines.shift() ?? "";
 }
 
-/** Reads a line without echoing it. Falls back to a plain line when input is piped. */
+/**
+ * Reads a line without echoing it. Falls back to a plain line when input is piped.
+ *
+ * @param question the prompt to show, like "New password: "
+ * @returns what was typed
+ */
 async function promptHidden(question: string): Promise<string> {
   const stdin = process.stdin;
   if (!stdin.isTTY) {
@@ -45,24 +50,24 @@ async function promptHidden(question: string): Promise<string> {
   stdin.resume();
   return new Promise((resolve) => {
     let value = "";
-    const onData = (chunk: string) => {
-      for (const ch of chunk) {
-        if (ch === "\r" || ch === "\n") {
+    const handleKeypress = (chunk: string) => {
+      for (const character of chunk) {
+        if (character === "\r" || character === "\n") {
           stdin.setRawMode(false);
           stdin.pause();
-          stdin.off("data", onData);
+          stdin.off("data", handleKeypress);
           process.stdout.write("\n");
           return resolve(value);
         }
-        if (ch === "\u0003") {
+        if (character === "\u0003") {
           process.stdout.write("\n");
           process.exit(130); // Ctrl+C
         }
-        if (ch === "\u007f" || ch === "\b") value = value.slice(0, -1);
-        else value += ch;
+        if (character === "\u007f" || character === "\b") value = value.slice(0, -1); // backspace
+        else value += character;
       }
     };
-    stdin.on("data", onData);
+    stdin.on("data", handleKeypress);
   });
 }
 
@@ -111,8 +116,8 @@ try {
     case "list": {
       const all = await users.list();
       if (all.length === 0) console.log("No users yet. Add one: npm run user -- add <name>");
-      for (const u of all) {
-        console.log(`${u.username.padEnd(20)} ${(u.admin ? "admin" : "").padEnd(6)} created ${u.createdAt.slice(0, 10)}`);
+      for (const user of all) {
+        console.log(`${user.username.padEnd(20)} ${(user.admin ? "admin" : "").padEnd(6)} created ${user.createdAt.slice(0, 10)}`);
       }
       break;
     }
@@ -120,8 +125,8 @@ try {
       console.log("Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | list");
       process.exitCode = command ? 1 : 0;
   }
-} catch (err) {
-  if (!(err instanceof UserError)) throw err;
-  console.error(err.message);
+} catch (error) {
+  if (!(error instanceof UserError)) throw error;
+  console.error(error.message);
   process.exitCode = 1;
 }

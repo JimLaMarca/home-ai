@@ -1,44 +1,59 @@
-// Sign-in state for the whole app: checking -> login page or ready.
-
 import { useCallback, useEffect, useState } from "react";
 import { api, setUnauthorizedHandler, type AuthStatus } from "../api/client";
 
-/** Who is signed in. null when login is off (local-only, no accounts). */
-export type Account = { user: string; admin: boolean } | null;
+/**
+ * Who's signed in. null when login is off (local only, no accounts).
+ */
+export type SignedInUser = { user: string; admin: boolean } | null;
 
+/**
+ * Where the app is with signing in: checking, showing the login page, or ready to use.
+ */
 export type AuthState =
   | { phase: "checking" }
   | { phase: "login"; notice?: string }
-  | { phase: "ready"; account: Account }
+  | { phase: "ready"; signedInUser: SignedInUser }
   | { phase: "error"; message: string };
 
-const accountOf = (s: AuthStatus): Account => (s.user ? { user: s.user, admin: s.admin } : null);
+function getSignedInUser(status: AuthStatus): SignedInUser {
+  return status.user ? { user: status.user, admin: status.admin } : null;
+}
 
+/**
+ * Sign-in state for the whole app, plus the actions that change it.
+ *
+ * @returns the current state, plus login, logout, logoutEverywhere, and retry (checks again after
+ *   an error)
+ */
 export function useAuth() {
   const [state, setState] = useState<AuthState>({ phase: "checking" });
 
-  const check = useCallback(async () => {
+  const checkAuth = useCallback(async () => {
     try {
-      const s = await api.auth();
-      setState(s.required && !s.authenticated ? { phase: "login" } : { phase: "ready", account: accountOf(s) });
-    } catch (err) {
-      setState({ phase: "error", message: (err as Error).message });
+      const status = await api.getAuthStatus();
+      const needsLogin = status.required && !status.authenticated;
+      setState(needsLogin ? { phase: "login" } : { phase: "ready", signedInUser: getSignedInUser(status) });
+    } catch (error) {
+      setState({ phase: "error", message: (error as Error).message });
     }
   }, []);
 
   useEffect(() => {
-    // Any API call that comes back 401 (e.g. signed out from another device) shows the login page.
+    // Any API call that comes back 401 (like after signing out from another device) shows the login page.
     setUnauthorizedHandler(() => setState({ phase: "login", notice: "Your session ended. Please sign in again." }));
-    void check();
-  }, [check]);
+    void checkAuth();
+  }, [checkAuth]);
 
-  /** Throws with the server's message if the username or password is wrong. */
+  /**
+   * Throws with the server's message if the username or password is wrong.
+   */
   const login = useCallback(async (username: string, password: string) => {
-    setState({ phase: "ready", account: accountOf(await api.login(username, password)) });
+    const status = await api.login(username, password);
+    setState({ phase: "ready", signedInUser: getSignedInUser(status) });
   }, []);
 
   const logout = useCallback(async () => {
-    await api.logout().catch(() => {}); // signed out locally either way
+    await api.logout().catch(() => {}); // we show the login page either way
     setState({ phase: "login" });
   }, []);
 
@@ -47,5 +62,5 @@ export function useAuth() {
     setState({ phase: "login", notice: "Signed out on every device." });
   }, []);
 
-  return { state, login, logout, logoutEverywhere, retry: check };
+  return { state, login, logout, logoutEverywhere, retry: checkAuth };
 }

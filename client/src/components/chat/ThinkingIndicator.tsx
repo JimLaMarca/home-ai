@@ -1,12 +1,14 @@
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
-import { useElapsed } from "../../hooks/useElapsed";
+import { useElapsedSeconds } from "../../hooks/useElapsedSeconds";
 
-/** "◌ thinking… 4s", shown while the agent works. */
+/**
+ * "◌ thinking… 4s", shown while the agent works.
+ */
 export function ThinkingIndicator() {
-  const seconds = useElapsed();
+  const seconds = useElapsedSeconds();
   return (
-    <Box sx={{ color: "text.secondary", mt: 1, display: "flex", alignItems: "center", gap: 1 }}>
+    <Box sx={{ color: "text.secondary", marginTop: 1, display: "flex", alignItems: "center", gap: 1 }}>
       <CircularProgress size={12} color="inherit" />
       thinking… {seconds}s
     </Box>

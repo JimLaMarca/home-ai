@@ -1,7 +1,7 @@
 node_modules/
-logs/
+/logs/
 .DS_Store
 client/dist/
 .env
-data/
-certs/
+/data/
+/certs/

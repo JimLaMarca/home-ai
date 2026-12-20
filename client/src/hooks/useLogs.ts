@@ -1,58 +1,63 @@
-// The Logs tab's data: the list of runs, the selected run's events, and live updates for the
-// current run while it's on screen.
-
 import { useCallback, useEffect, useState } from "react";
 import { api, type LogEvent, type LogSummary } from "../api/client";
 
-const LIVE_INTERVAL_MS = 2000;
+const LIVE_REFRESH_MS = 2000;
 
-export function useLogs(active: boolean) {
+/**
+ * The Logs tab's data: the list of runs, the selected run's events, and live updates for
+ * the current run while it's on screen. Does nothing while the tab isn't showing.
+ *
+ * @param tabIsShowing whether the Logs tab is on screen; nothing loads while it's hidden
+ * @returns the runs, which one is current and selected, the selected run's events, selectRun, and
+ *   any error
+ */
+export function useLogs(tabIsShowing: boolean) {
   const [runs, setRuns] = useState<LogSummary[]>([]);
   const [currentRunId, setCurrentRunId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [events, setEvents] = useState<LogEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const loadRuns = useCallback(async () => {
-    const { current, logs } = await api.logs();
+  const loadRunList = useCallback(async () => {
+    const { current, logs } = await api.listLogs();
     setRuns(logs);
     setCurrentRunId(current);
-    setSelected((prev) => prev ?? current); // open the current run by default
+    setSelectedRunId((previous) => previous ?? current); // open the current run by default
   }, []);
 
-  // Load the run list whenever the tab is opened.
+  // Load the run list whenever the tab opens.
   useEffect(() => {
-    if (!active) return;
-    loadRuns().catch((err: Error) => setError(err.message));
-  }, [active, loadRuns]);
+    if (!tabIsShowing) return;
+    loadRunList().catch((requestError: Error) => setError(requestError.message));
+  }, [tabIsShowing, loadRunList]);
 
-  // Load the selected run, and keep reloading it while it's the live one and visible.
+  // Load the selected run, and keep reloading it while it's the live one and on screen.
   useEffect(() => {
-    if (!active || !selected) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!tabIsShowing || !selectedRunId) return;
+    let stopped = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const load = async () => {
+    const loadSelectedRun = async () => {
       try {
-        const log = await api.log(selected);
-        if (cancelled) return;
+        const log = await api.getLog(selectedRunId);
+        if (stopped) return;
         setEvents(log.events);
         setError(null);
         if (log.current) {
-          await loadRuns(); // keep the list's counts fresh too
-          if (!cancelled) timer = setTimeout(load, LIVE_INTERVAL_MS);
+          await loadRunList(); // keeps the counts in the list fresh too
+          if (!stopped) refreshTimer = setTimeout(loadSelectedRun, LIVE_REFRESH_MS);
         }
-      } catch (err) {
-        if (!cancelled) setError((err as Error).message);
+      } catch (requestError) {
+        if (!stopped) setError((requestError as Error).message);
       }
     };
-    void load();
+    void loadSelectedRun();
 
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      stopped = true;
+      clearTimeout(refreshTimer);
     };
-  }, [active, selected, loadRuns]);
+  }, [tabIsShowing, selectedRunId, loadRunList]);
 
-  return { runs, currentRunId, selected, select: setSelected, events, error };
+  return { runs, currentRunId, selectedRunId, selectRun: setSelectedRunId, events, error };
 }

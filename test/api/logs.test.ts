@@ -51,9 +51,9 @@ test("an empty or missing folder lists nothing", async () => {
   assert.deepEqual(await listLogs(path.join(dir, "nope")), []);
 });
 
-test("runOwner reads the user from run_start; older runs have none", async () => {
-  const { runOwner } = await import("../../src/api/logs.ts");
-  assert.equal(runOwner([{ event: "run_start", user: "jim" }]), "jim");
-  assert.equal(runOwner([{ event: "run_start", user: null }]), null);
-  assert.equal(runOwner([{ event: "run_start" }]), null);
+test("getRunOwner reads the user from run_start; older runs have none", async () => {
+  const { getRunOwner } = await import("../../src/api/logs.ts");
+  assert.equal(getRunOwner([{ event: "run_start", user: "jim" }]), "jim");
+  assert.equal(getRunOwner([{ event: "run_start", user: null }]), null);
+  assert.equal(getRunOwner([{ event: "run_start" }]), null);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeTime, systemTimeZone, TimeZoneError } from "../../src/server/tools/get-time.ts";
+import { describeTime, getSystemTimeZone, TimeZoneError } from "../../src/server/tools/get-time.ts";
 
 const winter = new Date("2026-01-15T17:30:00Z");
 const summer = new Date("2026-07-15T17:30:00Z");
@@ -21,7 +21,7 @@ test("handles UTC and zones with odd offsets", () => {
 });
 
 test("defaults to the system zone", () => {
-  assert.equal(describeTime(winter).timeZone, systemTimeZone());
+  assert.equal(describeTime(winter).timeZone, getSystemTimeZone());
 });
 
 test("rejects unknown zones", () => {

@@ -1,12 +1,14 @@
-// get_time: the current date and time, in the user's time zone or a named one.
-//
-// Why a tool at all? The model has no clock. Its sense of "now" is its training data, so asked
-// the time it will guess (or confidently invent) one. A tool gives it the real value.
-// describeTime takes `now` as a parameter so tests can pass a fixed time.
-
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+/**
+ * get_time: the current date and time, in the user's time zone or a named one.
+ *
+ * Why a tool at all? The model has no clock. Its sense of "now" comes from its training data,
+ * so if you ask it the time it'll guess (or confidently make one up). This gives it the real one.
+ *
+ * @param server the MCP server to add the tool to
+ */
 export function registerGetTime(server: McpServer): void {
   server.registerTool(
     "get_time",
@@ -14,7 +16,7 @@ export function registerGetTime(server: McpServer): void {
       // The description is the model's only guide to when and how to use the tool, so say both.
       description:
         "Get the current date and time. Use it whenever the answer depends on today's date or the " +
-        `current time; you do not know them otherwise. Defaults to the user's time zone (${systemTimeZone()}).`,
+        `current time; you do not know them otherwise. Defaults to the user's time zone (${getSystemTimeZone()}).`,
       inputSchema: {
         timeZone: z
           .string()
@@ -27,8 +29,8 @@ export function registerGetTime(server: McpServer): void {
         const info = describeTime(new Date(), timeZone);
         // JSON is easy for the model to read field by field.
         return { content: [{ type: "text", text: JSON.stringify(info) }] };
-      } catch (err) {
-        const message = err instanceof TimeZoneError ? err.message : `get_time failed: ${String(err)}`;
+      } catch (error) {
+        const message = error instanceof TimeZoneError ? error.message : `get_time failed: ${String(error)}`;
         return { content: [{ type: "text", text: message }], isError: true };
       }
     },
@@ -38,18 +40,41 @@ export function registerGetTime(server: McpServer): void {
 export class TimeZoneError extends Error {}
 
 export type TimeInfo = {
-  timeZone: string; // IANA name, e.g. "America/New_York"
-  local: string; // human-readable, e.g. "Saturday, December 19, 2026 at 8:51:35 PM EST"
-  utcOffset: string; // e.g. "-05:00"
-  utc: string; // ISO 8601 in UTC
+  /**
+   * IANA name, like "America/New_York"
+   */
+  timeZone: string;
+  /**
+   * readable, like "Saturday, December 19, 2026 at 8:51:35 PM EST"
+   */
+  local: string;
+  /**
+   * like "-05:00"
+   */
+  utcOffset: string;
+  /**
+   * ISO 8601, in UTC
+   */
+  utc: string;
 };
 
-/** The zone this machine is set to, e.g. "America/New_York". */
-export function systemTimeZone(): string {
+/**
+ * The zone this machine is set to, e.g. "America/New_York".
+ */
+export function getSystemTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-export function describeTime(now: Date, timeZone: string = systemTimeZone()): TimeInfo {
+/**
+ * Describes a moment in a time zone.
+ *
+ * @param now the moment to describe (a parameter, not the clock, so tests can pass a fixed time)
+ * @param timeZone an IANA name; defaults to this machine's zone
+ * @throws TimeZoneError if the zone name isn't one it knows
+ *
+ * @returns the zone, a readable local time, the UTC offset, and the time in UTC
+ */
+export function describeTime(now: Date, timeZone: string = getSystemTimeZone()): TimeInfo {
   let local: string;
   try {
     // Throws RangeError for a zone name it doesn't know, which is our validation.
@@ -63,7 +88,7 @@ export function describeTime(now: Date, timeZone: string = systemTimeZone()): Ti
   // "longOffset" gives "GMT-05:00", or plain "GMT" for UTC itself.
   const offsetPart = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
     .formatToParts(now)
-    .find((p) => p.type === "timeZoneName")?.value;
+    .find((part) => part.type === "timeZoneName")?.value;
   const utcOffset = offsetPart && offsetPart !== "GMT" ? offsetPart.replace("GMT", "") : "+00:00";
 
   return { timeZone, local, utcOffset, utc: now.toISOString() };

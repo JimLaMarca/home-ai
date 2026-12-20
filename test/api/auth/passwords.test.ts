@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashPassword, passwordProblem, verifyPassword } from "../../../src/api/auth/passwords.ts";
+import { hashPassword, getPasswordProblem, verifyPassword } from "../../../src/api/auth/passwords.ts";
 
 test("a hash verifies its own password and nothing else", async () => {
   const hash = await hashPassword("correct horse battery");
@@ -20,7 +20,7 @@ test("malformed stored hashes never verify", async () => {
 });
 
 test("weak passwords are refused", () => {
-  assert.match(passwordProblem("short")!, /at least 10/);
-  assert.match(passwordProblem("aaaaaaaaaaaa")!, /repeated/);
-  assert.equal(passwordProblem("a fine long passphrase"), null);
+  assert.match(getPasswordProblem("short")!, /at least 10/);
+  assert.match(getPasswordProblem("aaaaaaaaaaaa")!, /repeated/);
+  assert.equal(getPasswordProblem("a fine long passphrase"), null);
 });

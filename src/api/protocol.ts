@@ -16,7 +16,9 @@ export type Status = {
   limits: { maxTurns: number; runCapMinutes: number };
 };
 
-/** One line of the POST /api/chat response stream. */
+/**
+ * One line of the POST /api/chat response stream.
+ */
 export type ChatEvent =
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; name: string; ok: boolean; error?: string }
@@ -36,7 +38,9 @@ export type LogSummary = {
   errors: number;
 };
 
-/** One line of a run log: always has ts and event, plus event-specific fields. */
+/**
+ * One line of a run log: always has ts and event, plus event-specific fields.
+ */
 export type LogEvent = { ts?: string; event?: string; [key: string]: unknown };
 
 export type LogsResponse = { current: string; logs: LogSummary[] };
