@@ -20,6 +20,8 @@ export const config = {
   modelTimeoutMs: num("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model
   toolTimeoutMs: num("HOME_AI_TOOL_TIMEOUT_MS", 15_000),
   runCapMs: num("HOME_AI_RUN_CAP_MS", 30 * 60_000), // whole chat session
+
+  webPort: num("HOME_AI_PORT", 4321), // the web UI, on 127.0.0.1 only
 };
 
 export type Config = typeof config;

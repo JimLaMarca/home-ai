@@ -1,5 +1,7 @@
 {
-  // Node runs the .ts files directly (type stripping), so tsc is only a type checker here.
+  // The Node side (harness, tool server, API server, scripts). Node runs the .ts files directly
+  // (type stripping), so tsc is only a type checker here. The browser app has its own config
+  // in web/tsconfig.json.
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
@@ -12,5 +14,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "scripts", "vite.config.ts"]
 }

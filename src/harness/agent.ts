@@ -12,7 +12,13 @@ import { describeError } from "./logger.ts";
 import { chat, type Message } from "./ollama.ts";
 import type { ToolRegistry, ToolResult } from "./registry.ts";
 
-export type AgentOptions = {
+/** Progress callbacks, so a front end can show tool calls as they happen. */
+export type AgentEvents = {
+  onToolCall?: (name: string, args: Record<string, unknown>) => void;
+  onToolResult?: (name: string, result: ToolResult) => void;
+};
+
+export type AgentOptions = AgentEvents & {
   host: string;
   model: string;
   maxTurns: number;
@@ -21,7 +27,6 @@ export type AgentOptions = {
   runSignal: AbortSignal; // aborted when the whole run hits its time cap
   registry: ToolRegistry;
   logger: Logger;
-  onToolCall?: (name: string, args: Record<string, unknown>) => void; // for the UI only
 };
 
 export class MaxTurnsError extends Error {}
@@ -97,6 +102,7 @@ export async function runAgent(messages: Message[], opts: AgentOptions): Promise
         resultChars: result.text.length,
         ...(result.ok ? {} : { error: result.text }),
       });
+      opts.onToolResult?.(name, result);
       messages.push({ role: "tool", tool_name: name, content: result.text });
     }
   }
