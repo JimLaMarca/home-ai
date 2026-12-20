@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { PathError, resolveInsideRoot } from "../src/server/paths.ts";
+import { PathError, resolveInsideRoot } from "../../src/server/shared/file-access.ts";
 
 const base = mkdtempSync(path.join(os.tmpdir(), "home-ai-"));
 const root = path.join(base, "docs");

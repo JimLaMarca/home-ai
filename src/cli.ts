@@ -14,9 +14,11 @@ import type { Message } from "./harness/ollama.ts";
 import { registerMcpTools, ToolRegistry } from "./harness/registry.ts";
 
 const SYSTEM_PROMPT = `You are a helpful assistant running on the user's own computer.
-You can read files in the user's docs folder (${config.docsRoot}) with the read_file tool.
-Use it when the question is about the user's files; pass paths relative to that folder.
-If a read fails, say what went wrong rather than guessing the contents.`;
+You can see the user's docs folder (${config.docsRoot}): list_files shows what is in it and
+read_file reads a file. When the question is about the user's files, look for yourself with
+list_files rather than asking the user for file names. Paths are relative to that folder.
+If a read fails, say what went wrong rather than guessing the contents.
+You have no clock of your own: use get_time for anything that depends on the current date or time.`;
 
 const logger = new Logger(config.logDir);
 logger.log("run_start", {
@@ -39,7 +41,7 @@ const capTimer = setTimeout(
 const client = new Client({ name: "home-ai-harness", version: "0.1.0" });
 const transport = new StdioClientTransport({
   command: process.execPath, // this same node binary
-  args: [path.resolve(import.meta.dirname, "server/read-file-server.ts")],
+  args: [path.resolve(import.meta.dirname, "server/tools-server.ts")],
   env: { ...getDefaultEnvironment(), HOME_AI_DOCS: config.docsRoot },
   stderr: "ignore", // the server's stderr is diagnostics only
 });
