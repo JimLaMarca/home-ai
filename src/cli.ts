@@ -1,6 +1,6 @@
 // Terminal chat: start the tool server, open a session, then read a line, ask, print.
 // One process = one session = one run (one run ID, one log file, one time cap).
-// The web UI (src/web/server.ts) uses the same session and tool-server modules.
+// The web UI (src/api/server.ts) uses the same session and tool-server modules.
 
 import path from "node:path";
 import readline from "node:readline/promises";

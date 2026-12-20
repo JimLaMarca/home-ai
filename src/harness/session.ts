@@ -1,6 +1,6 @@
 // A chat session is one "run": one run ID, one log file, one conversation, and one run-wide
-// time cap. The terminal chat has one session per process. The web UI starts a new session
-// for each "new chat", and when a session reaches its cap.
+// time cap. The terminal chat has one session per process. The web UI keeps one per signed-in
+// user, and replaces it on "new chat" or when it reaches its cap.
 //
 // This is the piece both front ends share, so the CLI and the web page behave the same way.
 
@@ -32,13 +32,17 @@ export class ChatSession {
   #capTimer: NodeJS.Timeout;
   #busy = false;
   #closed = false;
+  /** The signed-in user this run belongs to; null for the terminal chat or open local mode. */
+  readonly user: string | null;
 
-  constructor(registry: ToolRegistry, cfg: Config) {
+  constructor(registry: ToolRegistry, cfg: Config, user: string | null = null) {
     this.#cfg = cfg;
     this.#registry = registry;
+    this.user = user;
     this.#messages = [{ role: "system", content: systemPrompt(cfg) }];
     this.logger = new Logger(cfg.logDir);
     this.logger.log("run_start", {
+      user,
       model: cfg.model,
       tools: registry.names(),
       maxTurns: cfg.maxTurns,

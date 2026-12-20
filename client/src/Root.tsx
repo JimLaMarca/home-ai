@@ -10,7 +10,7 @@ import { LoginPage } from "./components/LoginPage";
 import { useAuth } from "./hooks/useAuth";
 
 export function Root() {
-  const { state, login, logout, retry } = useAuth();
+  const { state, login, logout, logoutEverywhere, retry } = useAuth();
 
   switch (state.phase) {
     case "checking":
@@ -30,6 +30,10 @@ export function Root() {
     case "login":
       return <LoginPage onLogin={login} notice={state.notice} />;
     case "ready":
-      return <App onLogout={state.required ? logout : undefined} />;
+      return (
+        <App
+          account={state.account ? { ...state.account, onLogout: logout, onLogoutEverywhere: logoutEverywhere } : null}
+        />
+      );
   }
 }

@@ -10,7 +10,7 @@ import type {
   LogResponse,
   LogsResponse,
   Status,
-} from "../../../src/web/protocol.ts";
+} from "../../../src/api/protocol.ts";
 import { readNdjson } from "./ndjson";
 
 export type {
@@ -21,13 +21,10 @@ export type {
   LogsResponse,
   LogSummary,
   Status,
-} from "../../../src/web/protocol.ts";
-
-/** Thrown when the server says we're not logged in (HTTP 401). */
-export class UnauthorizedError extends Error {}
+} from "../../../src/api/protocol.ts";
 
 // Called whenever a request comes back 401, so the app can show the login page, e.g. after
-// the server restarts and forgets its sessions.
+// signing out everywhere from another device, or when a session expires.
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
@@ -40,10 +37,7 @@ async function errorMessage(res: Response): Promise<string> {
 
 async function fail(res: Response): Promise<never> {
   const message = await errorMessage(res);
-  if (res.status === 401) {
-    onUnauthorized();
-    throw new UnauthorizedError(message);
-  }
+  if (res.status === 401) onUnauthorized();
   throw new Error(message);
 }
 
@@ -59,19 +53,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   auth: () => request<AuthStatus>("/api/auth"),
 
-  /** Throws with the server's message on a wrong password or too many tries. */
-  async login(password: string): Promise<AuthStatus> {
+  /** Throws with the server's message on a wrong username/password or too many tries. */
+  async login(username: string, password: string): Promise<AuthStatus> {
     const res = await fetch("/api/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password } satisfies LoginRequest),
+      body: JSON.stringify({ username, password } satisfies LoginRequest),
     });
-    // A 401 here means "wrong password", not "session expired", so don't call fail().
+    // A 401 here means "wrong username or password", not "session expired", so don't call fail().
     if (!res.ok) throw new Error(await errorMessage(res));
     return (await res.json()) as AuthStatus;
   },
 
   logout: () => request<AuthStatus>("/api/logout", { method: "POST", body: "{}" }),
+  logoutEverywhere: () => request<AuthStatus>("/api/logout-everywhere", { method: "POST", body: "{}" }),
   status: () => request<Status>("/api/status"),
   newRun: () => request<Status>("/api/new", { method: "POST", body: "{}" }),
   logs: () => request<LogsResponse>("/api/logs"),

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { listLogs, readLog } from "../../src/web/logs.ts";
+import { listLogs, readLog } from "../../src/api/logs.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
 const line = (o: object) => JSON.stringify(o) + "\n";
@@ -49,4 +49,11 @@ test("refuses IDs that could name another file", async () => {
 
 test("an empty or missing folder lists nothing", async () => {
   assert.deepEqual(await listLogs(path.join(dir, "nope")), []);
+});
+
+test("runOwner reads the user from run_start; older runs have none", async () => {
+  const { runOwner } = await import("../../src/api/logs.ts");
+  assert.equal(runOwner([{ event: "run_start", user: "jim" }]), "jim");
+  assert.equal(runOwner([{ event: "run_start", user: null }]), null);
+  assert.equal(runOwner([{ event: "run_start" }]), null);
 });

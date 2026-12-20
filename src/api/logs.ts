@@ -28,6 +28,13 @@ function isError(e: LogEvent): boolean {
   return e.event === "model_error" || e.event === "fatal" || (e.event === "tool_call" && e.ok === false);
 }
 
+/** Who a run belongs to, from its run_start event. null: the terminal chat, open local mode,
+ *  or a run from before accounts existed. */
+export function runOwner(events: LogEvent[]): string | null {
+  const start = events.find((e) => e.event === "run_start");
+  return typeof start?.user === "string" ? start.user : null;
+}
+
 /** Newest first. */
 export async function listLogs(dir: string): Promise<LogSummary[]> {
   let names: string[];
@@ -48,6 +55,7 @@ export async function listLogs(dir: string): Promise<LogSummary[]> {
       const events = parseLines(await readFile(path.join(dir, `${runId}.jsonl`), "utf8"));
       return {
         runId,
+        user: runOwner(events),
         startedAt: events[0]?.ts ?? null,
         lastAt: events.at(-1)?.ts ?? null,
         questions: events.filter((e) => e.event === "user_message").length,

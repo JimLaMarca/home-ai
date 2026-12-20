@@ -46,11 +46,11 @@ export function isAllowedHost(header: string | undefined, allowed: Set<string>, 
 }
 
 /** Addresses to print at startup so you know what to type on another device. */
-export function lanUrls(port: number): string[] {
-  const urls = [`http://${os.hostname().toLowerCase().replace(/\.local$/, "")}.local:${port}`];
+export function lanUrls(port: number, scheme: "http" | "https"): string[] {
+  const urls = [`${scheme}://${os.hostname().toLowerCase().replace(/\.local$/, "")}.local:${port}`];
   for (const addresses of Object.values(os.networkInterfaces())) {
     for (const a of addresses ?? []) {
-      if (a.family === "IPv4" && !a.internal) urls.push(`http://${a.address}:${port}`);
+      if (a.family === "IPv4" && !a.internal) urls.push(`${scheme}://${a.address}:${port}`);
     }
   }
   return urls;

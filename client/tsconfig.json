@@ -18,5 +18,5 @@
     "types": ["vite/client"]
   },
   // protocol.ts holds the API types shared with the server.
-  "include": ["src", "../src/web/protocol.ts"]
+  "include": ["src", "../src/api/protocol.ts"]
 }

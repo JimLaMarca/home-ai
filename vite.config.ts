@@ -1,13 +1,17 @@
-// Vite builds the React app in web/ into web/dist, which src/web/server.ts serves.
+// Vite builds the React app in client/ into client/dist, which src/api/server.ts serves.
 //
 // In development (`npm run dev`) Vite serves the app itself on :5173 with instant reloads and
 // forwards /api requests to the Node server on :4321.
 
 import react from "@vitejs/plugin-react";
+import { existsSync } from "node:fs";
 import { defineConfig } from "vite";
 
+// The API server speaks HTTPS once `npm run cert` has made a certificate.
+const apiScheme = existsSync("certs/server.crt") && process.env.HOME_AI_TLS !== "off" ? "https" : "http";
+
 export default defineConfig({
-  root: "web",
+  root: "client",
   plugins: [react()],
   build: {
     outDir: "dist",
@@ -21,8 +25,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      // changeOrigin sets the Host header to the API server's, which it requires.
-      "/api": { target: "http://127.0.0.1:4321", changeOrigin: true },
+      // changeOrigin sets the Host header to the API server's, which it requires. secure: false
+      // because Vite itself doesn't trust your local CA; this hop never leaves this machine.
+      "/api": { target: `${apiScheme}://127.0.0.1:4321`, changeOrigin: true, secure: false },
     },
   },
 });
