@@ -1,0 +1,24 @@
+{
+  "name": "home-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A minimal local agent harness: Ollama + one MCP tool server, no frameworks.",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "chat": "node src/cli.ts",
+    "server": "node src/server/read-file-server.ts",
+    "typecheck": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
