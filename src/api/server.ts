@@ -1,6 +1,6 @@
 // The web UI's server: plain node:http/https, no framework. Serves the built React app and the API.
 //
-//   GET  /api/auth                who is signed in, and is login required
+//   GET  /api/auth                requester is signed in, and is login required
 //   POST /api/login               {username, password} -> sets the session cookie
 //   POST /api/logout              ends this browser's session
 //   POST /api/logout-everywhere   ends all of this user's sessions, on every device
@@ -36,19 +36,22 @@ import { config } from "../harness/config.ts";
 import { describeError } from "../harness/logger.ts";
 import { BusyError, ChatSession } from "../harness/session.ts";
 import { startToolServer } from "../harness/tool-server.ts";
-import { Auth, clearedSessionCookie, sessionCookie, type Identity } from "./auth/auth.ts";
+import { Auth, buildClearedSessionCookie, buildSessionCookie, type Identity } from "./auth/auth.ts";
 import { SESSION_TTL_MS, SessionStore } from "./auth/sessions.ts";
 import { UserStore } from "./auth/users.ts";
-import { allowedHostnames, isAllowedHost, isLoopback, lanUrls } from "./hosts.ts";
-import { listLogs, readLog, runOwner } from "./logs.ts";
+import { getAllowedHostnames, getNetworkUrls, isAllowedHost, isLoopback } from "./hosts.ts";
+import { getRunOwner, listLogs, readLog } from "./logs.ts";
 import type { AuthStatus, ChatEvent, ErrorResponse, LogResponse, LogsResponse, Status } from "./protocol.ts";
 
 const HOST = config.webHost;
 const PORT = config.webPort;
-const ALLOWED_HOSTS = allowedHostnames(config.webAllowedHosts);
+const ALLOWED_HOSTS = getAllowedHostnames(config.webAllowedHosts);
 const MAX_BODY = 64 * 1024;
 
-function fatal(message: string): never {
+/**
+ * Prints a startup problem and stops the server.
+ */
+function exitWithError(message: string): never {
   console.error(`[fatal] ${message}`);
   process.exit(1);
 }
@@ -61,7 +64,7 @@ const userCount = await users.count();
 const certsGiven = process.env.HOME_AI_TLS_CERT || process.env.HOME_AI_TLS_KEY;
 const certsExist = existsSync(config.tlsCertFile) && existsSync(config.tlsKeyFile);
 if (config.tlsEnabled && certsGiven && !certsExist) {
-  fatal(`HOME_AI_TLS_CERT / HOME_AI_TLS_KEY point at files that don't exist.`);
+  exitWithError(`HOME_AI_TLS_CERT / HOME_AI_TLS_KEY point at files that don't exist.`);
 }
 const TLS = config.tlsEnabled && certsExist;
 const SCHEME = TLS ? "https" : "http";
@@ -69,13 +72,13 @@ const SCHEME = TLS ? "https" : "http";
 if (!isLoopback(HOST)) {
   // Never open the agent to the network unencrypted or without accounts.
   if (!TLS) {
-    fatal(
+    exitWithError(
       `HOME_AI_HOST=${HOST} opens the web UI to your network, which needs HTTPS so passwords\n` +
         "        can't be read off the Wi-Fi. Run `npm run cert` once, then start again.",
     );
   }
   if (userCount === 0) {
-    fatal(
+    exitWithError(
       `HOME_AI_HOST=${HOST} opens the web UI to your network, which needs an account.\n` +
         "        Create one: npm run user -- add <name>",
     );
@@ -105,46 +108,65 @@ const MIME: Record<string, string> = {
 const tools = await startToolServer(config);
 
 // --- Conversations: one per signed-in user ----------------------------------------------------
-// Keyed by username; "" is the single shared conversation when login is off. Each is created on
-// first use, so a server that nobody talks to leaves no empty run logs.
 
+/**
+ * Each user's conversation, keyed by username ("" is the one shared conversation when login is
+ * off). Each one is created on first use, so a server nobody talks to leaves no empty run logs.
+ */
 const sessions = new Map<string, ChatSession>();
 
-function sessionFor(who: Identity): ChatSession {
-  const key = who.user ?? "";
-  let session = sessions.get(key);
+/**
+ * Gets this person's conversation, starting one if they don't have one yet.
+ */
+function getSessionFor(requester: Identity): ChatSession {
+  const sessionKey = requester.user ?? "";
+  let session = sessions.get(sessionKey);
   if (!session) {
-    session = new ChatSession(tools.registry, config, who.user);
-    sessions.set(key, session);
+    session = new ChatSession(tools.registry, config, requester.user);
+    sessions.set(sessionKey, session);
   }
   return session;
 }
 
-function newSessionFor(who: Identity): ChatSession {
-  sessions.get(who.user ?? "")?.close();
-  sessions.delete(who.user ?? "");
-  return sessionFor(who);
+/**
+ * Closes this person's conversation (ending its run log) and starts a fresh one.
+ */
+function startNewSessionFor(requester: Identity): ChatSession {
+  const sessionKey = requester.user ?? "";
+  sessions.get(sessionKey)?.close();
+  sessions.delete(sessionKey);
+  return getSessionFor(requester);
 }
 
-/** Whose run logs can this person see? Their own; admins (and open local mode) see all. */
-function canSee(who: Identity, owner: string | null): boolean {
-  return who.admin || owner === who.user;
+/**
+ * People see their own run logs. Admins (and open local mode) see everyone's.
+ *
+ * @param runOwner the run's username, or null for terminal and local runs
+ */
+function canSeeRun(requester: Identity, runOwner: string | null): boolean {
+  return requester.admin || runOwner === requester.user;
 }
 
 // --- Helpers ----------------------------------------------------------------------------------
 
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-  res.end(JSON.stringify(body));
+function sendJson(response: http.ServerResponse, status: number, body: unknown): void {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  response.end(JSON.stringify(body));
 }
 
-const sendError = (res: http.ServerResponse, status: number, error: string) =>
-  sendJson(res, status, { error } satisfies ErrorResponse);
+const sendError = (response: http.ServerResponse, status: number, error: string) =>
+  sendJson(response, status, { error } satisfies ErrorResponse);
 
-async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+/**
+ * Reads a request's JSON body (up to 64 KB). Anything that isn't a JSON object comes back as {}.
+ *
+ * @returns the parsed body
+ * @throws if the body is over 64 KB or isn't valid JSON (the request handler turns that into a 500)
+ */
+async function readJsonBody(request: http.IncomingMessage): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
-  for await (const chunk of req) {
+  for await (const chunk of request) {
     size += (chunk as Buffer).length;
     if (size > MAX_BODY) throw new Error("Request body too large");
     chunks.push(chunk as Buffer);
@@ -153,16 +175,22 @@ async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, u
   return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
 }
 
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-function authStatus(who: Identity): AuthStatus {
-  return { required: who.required, authenticated: !who.required || who.user !== null, user: who.user, admin: who.admin };
+/**
+ * The value if it's a string, otherwise "". For reading fields out of request bodies.
+ */
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
-function status(session: ChatSession): Status {
+function buildAuthStatus(requester: Identity): AuthStatus {
+  const authenticated = !requester.required || requester.user !== null;
+  return { required: requester.required, authenticated, user: requester.user, admin: requester.admin };
+}
+
+function buildStatus(session: ChatSession): Status {
   return {
     model: config.model,
-    tools: tools.registry.names(),
+    tools: tools.registry.listToolNames(),
     runId: session.runId,
     startedAt: session.startedAt.toISOString(),
     busy: session.busy,
@@ -172,47 +200,54 @@ function status(session: ChatSession): Status {
 
 // --- Routes -----------------------------------------------------------------------------------
 
-// POST /api/chat streams one JSON object per line as things happen, so the page can show tool
-// calls live instead of staring at a spinner until the final answer.
-async function chat(who: Identity, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-  const body = await readJsonBody(req);
-  const message = str(body.message).trim();
-  if (!message) return sendError(res, 400, "message is required");
-  let session = sessionFor(who);
-  if (session.busy) return sendError(res, 409, "Still working on the previous message.");
+/**
+ * POST /api/chat. Streams one JSON object per line as things happen, so the page can show tool
+ * calls live instead of a spinner until the final answer.
+ *
+ * @param requester who's asking; their own conversation gets the message
+ */
+async function handleChat(requester: Identity, request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+  const body = await readJsonBody(request);
+  const message = asString(body.message).trim();
+  if (!message) return sendError(response, 400, "message is required");
+  let session = getSessionFor(requester);
+  if (session.busy) return sendError(response, 409, "Still working on the previous message.");
 
-  res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
-  const send = (event: ChatEvent) => res.write(JSON.stringify(event) + "\n");
+  response.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
+  const sendEvent = (event: ChatEvent) => response.write(JSON.stringify(event) + "\n");
 
   if (session.ended) {
     // The last run hit its time cap; start a fresh one rather than refusing.
     const old = session.runId;
-    session = newSessionFor(who);
-    send({ type: "info", text: `Run ${old} reached its time cap. Started a new run.`, runId: session.runId });
+    session = startNewSessionFor(requester);
+    sendEvent({ type: "info", text: `Run ${old} reached its time cap. Started a new run.`, runId: session.runId });
   }
 
   try {
     const answer = await session.ask(message, {
-      onToolCall: (name, args) => send({ type: "tool_call", name, args }),
+      onToolCall: (name, args) => sendEvent({ type: "tool_call", name, args }),
       onToolResult: (name, result) =>
-        send({ type: "tool_result", name, ok: result.ok, ...(result.ok ? {} : { error: result.text }) }),
+        sendEvent({ type: "tool_result", name, ok: result.ok, ...(result.ok ? {} : { error: result.text }) }),
     });
-    send({ type: "answer", text: answer });
-  } catch (err) {
-    send({ type: "error", message: describeError(err), busy: err instanceof BusyError });
+    sendEvent({ type: "answer", text: answer });
+  } catch (error) {
+    sendEvent({ type: "error", message: describeError(error), busy: error instanceof BusyError });
   }
-  res.end();
+  response.end();
 }
 
-// Serves a file from client/dist. Any path that isn't a file gets index.html, so the app can add
-// its own client-side routes later. The containment check means no URL can reach a file
-// outside client/dist.
-async function serveApp(pathname: string, res: http.ServerResponse): Promise<void> {
+/**
+ * Serves a file from client/dist. Any path that isn't a file gets index.html, so the app can add
+ * its own routes later. The containment check means no URL can reach a file outside client/dist.
+ *
+ * @param pathname the URL path, like "/assets/index-abc123.js"
+ */
+async function serveAppFile(pathname: string, response: http.ServerResponse): Promise<void> {
   let rel: string;
   try {
     rel = decodeURIComponent(pathname).replace(/^\/+/, "") || "index.html";
   } catch {
-    return sendError(res, 400, "Bad URL");
+    return sendError(response, 400, "Bad URL");
   }
   const file = path.resolve(DIST, rel);
   const target = file.startsWith(DIST + path.sep) ? file : path.join(DIST, "index.html");
@@ -223,126 +258,136 @@ async function serveApp(pathname: string, res: http.ServerResponse): Promise<voi
       const ext = path.extname(candidate);
       // Vite puts a content hash in asset file names, so those can be cached forever.
       const immutable = candidate.includes(`${path.sep}assets${path.sep}`);
-      res.writeHead(200, {
+      response.writeHead(200, {
         "content-type": MIME[ext] ?? "application/octet-stream",
         "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-store",
       });
-      return void res.end(data);
+      return void response.end(data);
     } catch {
       // not a file: fall through to index.html
     }
   }
-  res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
-  res.end("The web app isn't built yet. Run `npm run build`, or use `npm run dev` while developing.\n");
+  response.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+  response.end("The web app isn't built yet. Run `npm run build`, or use `npm run dev` while developing.\n");
 }
 
-async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-  if (!isAllowedHost(req.headers.host, ALLOWED_HOSTS, PORT)) return sendError(res, 403, "Forbidden host");
+/**
+ * Routes one request. See the route list at the top of this file.
+ */
+async function handleRequest(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+  if (!isAllowedHost(request.headers.host, ALLOWED_HOSTS, PORT)) return sendError(response, 403, "Forbidden host");
 
-  const url = new URL(req.url ?? "/", `${SCHEME}://${req.headers.host}`);
-  const route = `${req.method} ${url.pathname}`;
+  const url = new URL(request.url ?? "/", `${SCHEME}://${request.headers.host}`);
+  const route = `${request.method} ${url.pathname}`;
 
-  if (req.method === "POST" && !req.headers["content-type"]?.startsWith("application/json")) {
-    return sendError(res, 415, "POST bodies must be application/json");
+  if (request.method === "POST" && !request.headers["content-type"]?.startsWith("application/json")) {
+    return sendError(response, 415, "POST bodies must be application/json");
   }
 
   // The CA certificate is public on purpose: devices download it here to trust this server.
   if (route === "GET /ca.crt" && existsSync(CA_FILE)) {
-    res.writeHead(200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="home-ai-ca.crt"' });
-    return void res.end(await readFile(CA_FILE));
+    response.writeHead(200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="home-ai-ca.crt"' });
+    return void response.end(await readFile(CA_FILE));
   }
 
   // Login routes, open to everyone.
-  const cookies = req.headers.cookie;
-  if (route === "GET /api/auth") return sendJson(res, 200, authStatus(await auth.identify(cookies)));
+  const cookies = request.headers.cookie;
+  if (route === "GET /api/auth") return sendJson(response, 200, buildAuthStatus(await auth.identify(cookies)));
   if (route === "POST /api/login") {
-    const body = await readJsonBody(req);
-    const ip = req.socket.remoteAddress ?? "unknown";
-    const result = await auth.login(ip, str(body.username), str(body.password));
+    const body = await readJsonBody(request);
+    const ip = request.socket.remoteAddress ?? "unknown";
+    const result = await auth.login(ip, asString(body.username), asString(body.password));
     if (!result.ok) {
-      console.warn(`[auth] failed sign-in for "${str(body.username).slice(0, 40)}" from ${ip} (${result.status})`);
-      if (result.retryAfterSec) res.setHeader("retry-after", String(result.retryAfterSec));
-      return sendError(res, result.status, result.error);
+      console.warn(`[auth] failed sign-in for "${asString(body.username).slice(0, 40)}" from ${ip} (${result.status})`);
+      if (result.retryAfterSec) response.setHeader("retry-after", String(result.retryAfterSec));
+      return sendError(response, result.status, result.error);
     }
     console.log(`[auth] ${result.user} signed in from ${ip}`);
-    res.setHeader("set-cookie", sessionCookie(result.token, TLS, SESSION_TTL_MS / 1000));
+    response.setHeader("set-cookie", buildSessionCookie(result.token, TLS, SESSION_TTL_MS / 1000));
     const user = await users.get(result.user);
-    return sendJson(res, 200, { required: true, authenticated: true, user: result.user, admin: user?.admin ?? false } satisfies AuthStatus);
+    return sendJson(response, 200, { required: true, authenticated: true, user: result.user, admin: user?.admin ?? false } satisfies AuthStatus);
   }
   if (route === "POST /api/logout") {
     auth.logout(cookies);
-    res.setHeader("set-cookie", clearedSessionCookie(TLS));
-    return sendJson(res, 200, { required: await auth.required(), authenticated: false, user: null, admin: false } satisfies AuthStatus);
+    response.setHeader("set-cookie", buildClearedSessionCookie(TLS));
+    return sendJson(response, 200, { required: await auth.required(), authenticated: false, user: null, admin: false } satisfies AuthStatus);
   }
 
   // Everything else under /api needs a signed-in user (when login is required).
-  const who = await auth.identify(cookies);
-  if (url.pathname.startsWith("/api/") && who.required && !who.user) return sendError(res, 401, "Not signed in");
+  const requester = await auth.identify(cookies);
+  if (url.pathname.startsWith("/api/") && requester.required && !requester.user) return sendError(response, 401, "Not signed in");
 
   if (route === "POST /api/logout-everywhere") {
-    if (who.user) {
-      await auth.logoutEverywhere(who.user);
-      console.log(`[auth] ${who.user} signed out everywhere`);
+    if (requester.user) {
+      await auth.logoutEverywhere(requester.user);
+      console.log(`[auth] ${requester.user} signed out everywhere`);
     }
-    res.setHeader("set-cookie", clearedSessionCookie(TLS));
-    return sendJson(res, 200, { required: who.required, authenticated: false, user: null, admin: false } satisfies AuthStatus);
+    response.setHeader("set-cookie", buildClearedSessionCookie(TLS));
+    return sendJson(response, 200, { required: requester.required, authenticated: false, user: null, admin: false } satisfies AuthStatus);
   }
-  if (route === "GET /api/status") return sendJson(res, 200, status(sessionFor(who)));
-  if (route === "POST /api/chat") return chat(who, req, res);
+  if (route === "GET /api/status") return sendJson(response, 200, buildStatus(getSessionFor(requester)));
+  if (route === "POST /api/chat") return handleChat(requester, request, response);
   if (route === "POST /api/new") {
-    if (sessionFor(who).busy) return sendError(res, 409, "Still working on the previous message.");
-    return sendJson(res, 200, status(newSessionFor(who)));
+    if (getSessionFor(requester).busy) return sendError(response, 409, "Still working on the previous message.");
+    return sendJson(response, 200, buildStatus(startNewSessionFor(requester)));
   }
   if (route === "GET /api/logs") {
-    const logs = (await listLogs(config.logDir)).filter((l) => canSee(who, l.user));
-    return sendJson(res, 200, { current: sessionFor(who).runId, logs } satisfies LogsResponse);
+    const logs = (await listLogs(config.logDir)).filter((logSummary) => canSeeRun(requester, logSummary.user));
+    return sendJson(response, 200, { current: getSessionFor(requester).runId, logs } satisfies LogsResponse);
   }
-  if (req.method === "GET" && url.pathname.startsWith("/api/logs/")) {
+  if (request.method === "GET" && url.pathname.startsWith("/api/logs/")) {
     const runId = decodeURIComponent(url.pathname.slice("/api/logs/".length));
     const events = await readLog(config.logDir, runId);
     // Someone else's log answers exactly like a missing one, so IDs reveal nothing.
-    if (!events || !canSee(who, runOwner(events))) return sendError(res, 404, "No such log");
-    return sendJson(res, 200, { runId, current: runId === sessionFor(who).runId, events } satisfies LogResponse);
+    if (!events || !canSeeRun(requester, getRunOwner(events))) return sendError(response, 404, "No such log");
+    return sendJson(response, 200, { runId, current: runId === getSessionFor(requester).runId, events } satisfies LogResponse);
   }
-  if (url.pathname.startsWith("/api/")) return sendError(res, 404, "Not found");
-  if (req.method === "GET") return serveApp(url.pathname, res);
-  sendError(res, 405, "Method not allowed");
+  if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
+  if (request.method === "GET") return serveAppFile(url.pathname, response);
+  sendError(response, 405, "Method not allowed");
 }
 
 // --- Listening --------------------------------------------------------------------------------
 
-const app = (req: http.IncomingMessage, res: http.ServerResponse) => {
-  handle(req, res).catch((err) => {
-    if (res.headersSent) return void res.end();
-    sendError(res, 500, describeError(err));
+/**
+ * The HTTPS (or local HTTP) handler. Any unexpected error becomes a 500 instead of crashing the
+ * server.
+ */
+function handleAppRequest(request: http.IncomingMessage, response: http.ServerResponse): void {
+  handleRequest(request, response).catch((error) => {
+    if (response.headersSent) return void response.end();
+    sendError(response, 500, describeError(error));
   });
-};
+}
 
-// Plain-HTTP visitors (old bookmarks, typing the address without https://) get redirected.
-// Only to an allowed host, so this can't be used to bounce people to another site.
-const redirect = (req: http.IncomingMessage, res: http.ServerResponse) => {
-  if (!isAllowedHost(req.headers.host, ALLOWED_HOSTS, PORT)) return sendError(res, 403, "Forbidden host");
-  res.writeHead(308, { location: `https://${req.headers.host}${req.url ?? "/"}` });
-  res.end();
-};
+/**
+ * Sends plain-HTTP visitors (old bookmarks, or typing the address without https://) to HTTPS.
+ * Only to an allowed host, so this can't be used to bounce people to some other site.
+ */
+function redirectToHttps(request: http.IncomingMessage, response: http.ServerResponse): void {
+  if (!isAllowedHost(request.headers.host, ALLOWED_HOSTS, PORT)) return sendError(response, 403, "Forbidden host");
+  response.writeHead(308, { location: `https://${request.headers.host}${request.url ?? "/"}` });
+  response.end();
+}
 
 let server: net.Server;
 if (TLS) {
-  const tlsServer = https.createServer({ cert: readFileSync(config.tlsCertFile), key: readFileSync(config.tlsKeyFile) }, app);
-  const redirectServer = http.createServer(redirect);
+  const tlsServer = https.createServer({ cert: readFileSync(config.tlsCertFile), key: readFileSync(config.tlsKeyFile) }, handleAppRequest);
+  const redirectServer = http.createServer(redirectToHttps);
   // One port, both protocols: an HTTPS connection always starts with byte 0x16 (a TLS
   // handshake), so peek at the first byte and hand the connection to the right server.
   server = net.createServer((socket) => {
-    socket.once("data", (first) => {
+    socket.once("data", (firstChunk) => {
       socket.pause();
-      socket.unshift(first);
-      (first[0] === 0x16 ? tlsServer : redirectServer).emit("connection", socket);
+      socket.unshift(firstChunk);
+      const isTlsHandshake = firstChunk[0] === 0x16;
+      (isTlsHandshake ? tlsServer : redirectServer).emit("connection", socket);
       process.nextTick(() => socket.resume());
     });
     socket.on("error", () => socket.destroy());
   });
 } else {
-  server = http.createServer(app);
+  server = http.createServer(handleAppRequest);
 }
 
 try {
@@ -350,26 +395,29 @@ try {
     server.once("error", reject);
     server.listen(PORT, HOST, resolve);
   });
-} catch (err) {
-  const inUse = (err as NodeJS.ErrnoException).code === "EADDRINUSE";
+} catch (error) {
+  const portInUse = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
   console.error(
-    inUse
+    portInUse
       ? `[fatal] port ${PORT} is already in use. Is the web UI already running? Or set HOME_AI_PORT.`
-      : `[fatal] could not start the web server: ${describeError(err)}`,
+      : `[fatal] could not start the web server: ${describeError(error)}`,
   );
   await tools.close();
   process.exit(1);
 }
 
 console.log(`home-ai · ${SCHEME}://localhost:${PORT}`);
-if (!isLoopback(HOST)) console.log(`  on your network: ${lanUrls(PORT, SCHEME).join("  ")}`);
+if (!isLoopback(HOST)) console.log(`  on your network: ${getNetworkUrls(PORT, SCHEME).join("  ")}`);
 const loginRequired = await auth.required();
 console.log(`  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`);
 if (TLS) console.log(`  HTTPS on · new devices: install ${SCHEME}://<this address>:${PORT}/ca.crt once`);
-console.log(`  model ${config.model} · tools: ${tools.registry.names().join(", ")}`);
+console.log(`  model ${config.model} · tools: ${tools.registry.listToolNames().join(", ")}`);
 
+/**
+ * Closes every conversation (so their logs get a run_end line), the server, and the tool server.
+ */
 async function shutdown(): Promise<void> {
-  for (const s of sessions.values()) s.close();
+  for (const session of sessions.values()) session.close();
   server.close();
   await tools.close();
   process.exit(0);

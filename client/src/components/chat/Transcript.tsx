@@ -1,45 +1,59 @@
 import Box from "@mui/material/Box";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type UIEvent } from "react";
 import type { TranscriptEntry } from "../../hooks/useChat";
 import { monoFont } from "../../theme";
 import { ThinkingIndicator } from "./ThinkingIndicator";
 import { TranscriptLine } from "./TranscriptLine";
 
-type Props = {
+/**
+ * How close to the bottom (in pixels) still counts as "at the bottom".
+ */
+const STICK_TO_BOTTOM_THRESHOLD = 80;
+
+type TranscriptProps = {
   entries: TranscriptEntry[];
   busy: boolean;
   onBackgroundClick?: () => void;
 };
 
-/** The scrolling terminal output. Sticks to the bottom unless you've scrolled up to read. */
-export function Transcript({ entries, busy, onBackgroundClick }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
+/**
+ * The scrolling terminal output. Sticks to the bottom as new lines come in, unless you've scrolled
+ * up to read.
+ */
+export function Transcript({ entries, busy, onBackgroundClick }: TranscriptProps) {
+  const scrollBoxRef = useRef<HTMLDivElement>(null);
+  const isAtBottom = useRef(true);
 
   useEffect(() => {
-    const el = ref.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+    const scrollBox = scrollBoxRef.current;
+    if (scrollBox && isAtBottom.current) scrollBox.scrollTop = scrollBox.scrollHeight;
   }, [entries, busy]);
+
+  const trackScrollPosition = (event: UIEvent<HTMLDivElement>) => {
+    const scrollBox = event.currentTarget;
+    const distanceFromBottom = scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight;
+    isAtBottom.current = distanceFromBottom < STICK_TO_BOTTOM_THRESHOLD;
+  };
+
+  // Clicking the terminal focuses the prompt, unless you're selecting text to copy.
+  const focusPromptUnlessSelecting = () => {
+    const selectedText = window.getSelection()?.toString();
+    if (!selectedText) onBackgroundClick?.();
+  };
 
   return (
     <Box
-      ref={ref}
+      ref={scrollBoxRef}
       role="log"
       aria-live="polite"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-      onMouseUp={() => {
-        // Clicking the terminal focuses the prompt, unless you're selecting text to copy.
-        if (!window.getSelection()?.toString()) onBackgroundClick?.();
-      }}
+      onScroll={trackScrollPosition}
+      onMouseUp={focusPromptUnlessSelecting}
       sx={{
         flex: 1,
         overflowY: "auto",
-        px: 2,
-        pt: 2,
-        pb: 0.5,
+        paddingX: 2,
+        paddingTop: 2,
+        paddingBottom: 0.5,
         fontFamily: monoFont,
         fontSize: 14,
         lineHeight: 1.55,

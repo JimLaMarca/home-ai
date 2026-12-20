@@ -16,24 +16,24 @@ import os from "node:os";
 import path from "node:path";
 import { config } from "../src/harness/config.ts";
 
-const dir = config.certDir;
-const file = (name: string) => path.join(dir, name);
+const certDir = config.certDir;
+const certPath = (fileName: string) => path.join(certDir, fileName);
 const openssl = (args: string[]) => execFileSync("openssl", args, { stdio: ["ignore", "ignore", "pipe"] });
 const EC_KEY = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
 
-mkdirSync(dir, { recursive: true, mode: 0o700 });
+mkdirSync(certDir, { recursive: true, mode: 0o700 });
 
 // 1. The CA, made only once.
-if (!existsSync(file("ca.crt")) || !existsSync(file("ca.key"))) {
+if (!existsSync(certPath("ca.crt")) || !existsSync(certPath("ca.key"))) {
   openssl([
     "req", "-x509", ...EC_KEY,
-    "-keyout", file("ca.key"), "-out", file("ca.crt"),
+    "-keyout", certPath("ca.key"), "-out", certPath("ca.crt"),
     "-days", "3650",
     "-subj", `/CN=home-ai local CA (${os.hostname()})`,
     "-addext", "basicConstraints=critical,CA:TRUE",
     "-addext", "keyUsage=critical,keyCertSign,cRLSign",
   ]);
-  chmodSync(file("ca.key"), 0o600);
+  chmodSync(certPath("ca.key"), 0o600);
   console.log("Made a new local certificate authority: certs/ca.crt");
 } else {
   console.log("Using the existing certificate authority: certs/ca.crt");
@@ -41,17 +41,21 @@ if (!existsSync(file("ca.crt")) || !existsSync(file("ca.key"))) {
 
 // 2. The server certificate, for every name and address devices might use to reach this machine.
 const host = os.hostname().toLowerCase().replace(/\.local$/, "");
-const dnsNames = new Set(["localhost", host, `${host}.local`, ...config.webAllowedHosts.map((h) => h.trim().toLowerCase())]);
+const dnsNames = new Set(["localhost", host, `${host}.local`, ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase())]);
 const ips = new Set(["127.0.0.1"]);
 for (const addresses of Object.values(os.networkInterfaces())) {
-  for (const a of addresses ?? []) if (a.family === "IPv4" && !a.internal) ips.add(a.address);
+  for (const networkAddress of addresses ?? []) {
+    if (networkAddress.family === "IPv4" && !networkAddress.internal) ips.add(networkAddress.address);
+  }
 }
-const altNames = [
-  ...[...dnsNames].filter((n) => !/^\d+\.\d+\.\d+\.\d+$/.test(n)).map((n) => `DNS:${n}`),
-  ...[...ips, ...[...dnsNames].filter((n) => /^\d+\.\d+\.\d+\.\d+$/.test(n))].map((ip) => `IP:${ip}`),
-];
+// Names go in as DNS: entries and IP addresses as IP: entries. A name you added in
+// HOME_AI_ALLOWED_HOSTS might be an IP address, so sort those out.
+const isIpAddress = (name: string) => /^\d+\.\d+\.\d+\.\d+$/.test(name);
+const hostnames = [...dnsNames].filter((name) => !isIpAddress(name));
+const ipAddresses = [...ips, ...[...dnsNames].filter(isIpAddress)];
+const altNames = [...hostnames.map((name) => `DNS:${name}`), ...ipAddresses.map((ip) => `IP:${ip}`)];
 
-const extFile = file("server.ext");
+const extFile = certPath("server.ext");
 writeFileSync(
   extFile,
   [
@@ -61,19 +65,19 @@ writeFileSync(
     `subjectAltName=${altNames.join(",")}`,
   ].join("\n"),
 );
-openssl(["req", "-new", ...EC_KEY, "-keyout", file("server.key"), "-out", file("server.csr"), "-subj", `/CN=${host}.local`]);
+openssl(["req", "-new", ...EC_KEY, "-keyout", certPath("server.key"), "-out", certPath("server.csr"), "-subj", `/CN=${host}.local`]);
 openssl([
-  "x509", "-req", "-in", file("server.csr"),
-  "-CA", file("ca.crt"), "-CAkey", file("ca.key"), "-CAcreateserial",
-  "-out", file("server.crt"),
+  "x509", "-req", "-in", certPath("server.csr"),
+  "-CA", certPath("ca.crt"), "-CAkey", certPath("ca.key"), "-CAcreateserial",
+  "-out", certPath("server.crt"),
   "-days", "825", // Apple devices reject server certificates valid for longer
   "-extfile", extFile,
 ]);
-chmodSync(file("server.key"), 0o600);
-rmSync(file("server.csr"));
+chmodSync(certPath("server.key"), 0o600);
+rmSync(certPath("server.csr"));
 rmSync(extFile);
 
-console.log(`Made certs/server.crt, valid for 825 days, for:\n  ${altNames.map((n) => n.replace(/^\w+:/, "")).join("\n  ")}`);
+console.log(`Made certs/server.crt, valid for 825 days, for:\n  ${[...hostnames, ...ipAddresses].join("\n  ")}`);
 console.log(`
 Next: so your devices trust it without warnings, install certs/ca.crt on each one once.
 With the server running, open https://${host}.local:${config.webPort}/ca.crt on the device:

@@ -1,12 +1,12 @@
 // A thin client for Ollama's /api/chat. Just fetch, no SDK.
 //
-// Tool calling with Ollama works like this:
+// How tool calling works with Ollama:
 //   - You send `tools`: a list of { type: "function", function: { name, description, parameters } }
 //     where `parameters` is a JSON Schema.
 //   - If the model wants a tool, the reply's message has `tool_calls` instead of (or alongside)
 //     text content.
-//   - You run the tool and append { role: "tool", tool_name, content } to the history, then call
-//     the model again. When a reply has no tool_calls, that's the final answer.
+//   - You run the tool, add { role: "tool", tool_name, content } to the history, and call the
+//     model again. When a reply has no tool_calls, that's the final answer.
 
 export type ToolCall = {
   function: { name: string; arguments: Record<string, unknown> | string };
@@ -15,9 +15,15 @@ export type ToolCall = {
 export type Message = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
-  thinking?: string; // gpt-oss returns its reasoning here
+  /**
+   * gpt-oss puts its reasoning here
+   */
+  thinking?: string;
   tool_calls?: ToolCall[];
-  tool_name?: string; // set on role: "tool" messages
+  /**
+   * set on role: "tool" messages
+   */
+  tool_name?: string;
 };
 
 export type ToolSpec = {
@@ -28,28 +34,45 @@ export type ToolSpec = {
 export type ChatResponse = {
   message: Message;
   done_reason?: string;
-  prompt_eval_count?: number; // input tokens
-  eval_count?: number; // output tokens
+  /**
+   * input tokens
+   */
+  prompt_eval_count?: number;
+  /**
+   * output tokens
+   */
+  eval_count?: number;
 };
 
-export async function chat(opts: {
+type ChatRequest = {
   host: string;
   model: string;
   messages: Message[];
   tools: ToolSpec[];
-  signal: AbortSignal; // carries the per-call timeout and the run cap
-}): Promise<ChatResponse> {
-  const res = await fetch(`${opts.host}/api/chat`, {
+  /**
+   * carries the per-call timeout and the run cap
+   */
+  signal: AbortSignal;
+};
+
+/**
+ * Sends the conversation and the tool specs to the model.
+ *
+ * @returns the model's reply: either text (the answer) or tool calls, plus token counts
+ * @throws if Ollama isn't reachable, returns an error, or the signal fires
+ */
+export async function callOllamaChat(request: ChatRequest): Promise<ChatResponse> {
+  const response = await fetch(`${request.host}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      model: opts.model,
-      messages: opts.messages,
-      tools: opts.tools,
-      stream: false, // one JSON reply; simpler to reason about than a token stream
+      model: request.model,
+      messages: request.messages,
+      tools: request.tools,
+      stream: false, // one JSON reply, which is simpler to work with than a stream of tokens
     }),
-    signal: opts.signal,
+    signal: request.signal,
   });
-  if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status}: ${await res.text()}`);
-  return (await res.json()) as ChatResponse;
+  if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}: ${await response.text()}`);
+  return (await response.json()) as ChatResponse;
 }

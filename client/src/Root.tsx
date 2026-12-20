@@ -1,6 +1,3 @@
-// Decides what to show: a spinner while checking, the login page, or the app.
-// The app (and everything that calls the API) only mounts once we're signed in.
-
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -9,6 +6,10 @@ import { App } from "./App";
 import { LoginPage } from "./components/LoginPage";
 import { useAuth } from "./hooks/useAuth";
 
+/**
+ * Picks what to show: a spinner while checking, the login page, or the app. The app (and
+ * everything that calls the API) only mounts once you're signed in.
+ */
 export function Root() {
   const { state, login, logout, logoutEverywhere, retry } = useAuth();
 
@@ -19,21 +20,29 @@ export function Root() {
           <CircularProgress />
         </Box>
       );
-    case "error":
+
+    case "error": {
+      const retryButton = (
+        <Button color="inherit" onClick={() => void retry()}>
+          Retry
+        </Button>
+      );
       return (
-        <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", p: 2 }}>
-          <Alert severity="error" action={<Button color="inherit" onClick={() => void retry()}>Retry</Button>}>
+        <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 2 }}>
+          <Alert severity="error" action={retryButton}>
             Can't reach the server: {state.message}
           </Alert>
         </Box>
       );
+    }
+
     case "login":
       return <LoginPage onLogin={login} notice={state.notice} />;
-    case "ready":
-      return (
-        <App
-          account={state.account ? { ...state.account, onLogout: logout, onLogoutEverywhere: logoutEverywhere } : null}
-        />
-      );
+
+    case "ready": {
+      const { signedInUser } = state;
+      const account = signedInUser && { ...signedInUser, onLogout: logout, onLogoutEverywhere: logoutEverywhere };
+      return <App account={account} />;
+    }
   }
 }

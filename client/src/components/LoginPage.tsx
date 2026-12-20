@@ -8,26 +8,30 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useState, type FormEvent } from "react";
 
-type Props = {
+type LoginPageProps = {
   onLogin: (username: string, password: string) => Promise<void>;
   notice?: string;
 };
 
-export function LoginPage({ onLogin, notice }: Props) {
+/**
+ * The sign-in form. Shows the server's message when sign-in fails, like a wrong password or too
+ * many tries.
+ */
+export function LoginPage({ onLogin, notice }: LoginPageProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
     if (!username || !password || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
       await onLogin(username, password);
-    } catch (err) {
-      setError((err as Error).message);
+    } catch (loginError) {
+      setError((loginError as Error).message);
       setPassword("");
     } finally {
       setSubmitting(false);
@@ -35,12 +39,12 @@ export function LoginPage({ onLogin, notice }: Props) {
   };
 
   return (
-    <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", p: 2 }}>
+    <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 2 }}>
       <Paper
         component="form"
         onSubmit={submit}
         variant="outlined"
-        sx={{ width: "100%", maxWidth: 360, p: 4, display: "flex", flexDirection: "column", gap: 2.5 }}
+        sx={{ width: "100%", maxWidth: 360, padding: 4, display: "flex", flexDirection: "column", gap: 2.5 }}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "primary.main" }}>
           <TerminalIcon />
@@ -64,7 +68,7 @@ export function LoginPage({ onLogin, notice }: Props) {
           autoFocus
           fullWidth
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(event) => setUsername(event.target.value)}
           disabled={submitting}
         />
         <TextField
@@ -73,7 +77,7 @@ export function LoginPage({ onLogin, notice }: Props) {
           autoComplete="current-password"
           fullWidth
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(event) => setPassword(event.target.value)}
           disabled={submitting}
         />
         <Button

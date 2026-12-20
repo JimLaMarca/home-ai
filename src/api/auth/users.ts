@@ -9,7 +9,7 @@
 
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { hashPassword, passwordProblem } from "./passwords.ts";
+import { hashPassword, getPasswordProblem } from "./passwords.ts";
 
 export type UserRecord = {
   username: string;
@@ -39,6 +39,9 @@ export class UserStore {
     this.#now = now;
   }
 
+  /**
+   * Every account. Only re-reads users.json when it has changed.
+   */
   async list(): Promise<UserRecord[]> {
     let info;
     try {
@@ -59,17 +62,23 @@ export class UserStore {
 
   async get(username: string): Promise<UserRecord | undefined> {
     const name = normalizeUsername(username);
-    return (await this.list()).find((u) => u.username === name);
+    return (await this.list()).find((user) => user.username === name);
   }
 
-  /** The first account is always an admin, so there's someone who can see every log. */
+  /**
+   * The first account is always an admin, so there's someone who can see every log.
+   *
+   * @param admin make this account an admin (the first account always is)
+   * @returns the new account
+   * @throws UserError if the username is taken or invalid, or the password is too weak
+   */
   async add(username: string, password: string, admin = false): Promise<UserRecord> {
     const name = normalizeUsername(username);
     if (!USERNAME.test(name)) {
       throw new UserError("Usernames are 1-32 characters: letters, digits, '.', '_' or '-', starting with a letter or digit.");
     }
     if (await this.get(name)) throw new UserError(`User "${name}" already exists.`);
-    const problem = passwordProblem(password);
+    const problem = getPasswordProblem(password);
     if (problem) throw new UserError(problem);
 
     const user: UserRecord = {
@@ -79,47 +88,53 @@ export class UserStore {
       createdAt: new Date(this.#now()).toISOString(),
       sessionsValidAfter: this.#now(),
     };
-    await this.#write([...(await this.list()), user]);
+    await this.#saveUsers([...(await this.list()), user]);
     return user;
   }
 
-  /** Sets a new password and signs the user out everywhere. */
+  /**
+   * Sets a new password and signs the user out everywhere.
+   *
+   * @throws UserError if there's no such user or the password is too weak
+   */
   async setPassword(username: string, password: string): Promise<void> {
-    const problem = passwordProblem(password);
+    const problem = getPasswordProblem(password);
     if (problem) throw new UserError(problem);
     const passwordHash = await hashPassword(password);
-    await this.#update(username, (u) => ({ ...u, passwordHash, sessionsValidAfter: this.#now() }));
+    await this.#updateUser(username, (user) => ({ ...user, passwordHash, sessionsValidAfter: this.#now() }));
   }
 
-  /** Signs the user out on every device. */
+  /**
+   * Signs the user out on every device.
+   */
   async signOutEverywhere(username: string): Promise<void> {
-    await this.#update(username, (u) => ({ ...u, sessionsValidAfter: this.#now() }));
+    await this.#updateUser(username, (user) => ({ ...user, sessionsValidAfter: this.#now() }));
   }
 
   async setAdmin(username: string, admin: boolean): Promise<void> {
-    await this.#update(username, (u) => ({ ...u, admin }));
+    await this.#updateUser(username, (user) => ({ ...user, admin }));
   }
 
   async remove(username: string): Promise<void> {
     const name = normalizeUsername(username);
     const users = await this.list();
-    if (!users.some((u) => u.username === name)) throw new UserError(`No user "${name}".`);
-    await this.#write(users.filter((u) => u.username !== name));
+    if (!users.some((user) => user.username === name)) throw new UserError(`No user "${name}".`);
+    await this.#saveUsers(users.filter((user) => user.username !== name));
   }
 
-  async #update(username: string, change: (u: UserRecord) => UserRecord): Promise<void> {
+  async #updateUser(username: string, makeChange: (user: UserRecord) => UserRecord): Promise<void> {
     const name = normalizeUsername(username);
     const users = await this.list();
-    const i = users.findIndex((u) => u.username === name);
-    if (i < 0) throw new UserError(`No user "${name}".`);
-    const next = [...users];
-    next[i] = change(users[i]!);
-    await this.#write(next);
+    const index = users.findIndex((user) => user.username === name);
+    if (index === -1) throw new UserError(`No user "${name}".`);
+    const updatedUsers = [...users];
+    updatedUsers[index] = makeChange(users[index]!);
+    await this.#saveUsers(updatedUsers);
   }
 
   // Write a temp file, then rename it over the old one, so a crash mid-write can never leave a
   // half-written users.json. Mode 0600: only your user account can read it.
-  async #write(users: UserRecord[]): Promise<void> {
+  async #saveUsers(users: UserRecord[]): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify({ version: 1, users } satisfies UsersFile, null, 2) + "\n", { mode: 0o600 });

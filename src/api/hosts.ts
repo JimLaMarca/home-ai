@@ -15,43 +15,60 @@ export function isLoopback(bindHost: string): boolean {
  * The hostnames to accept: localhost, this machine's name (with and without .local, which is
  * how other devices find it over mDNS/Bonjour), its IP addresses, and any extras you list in
  * HOME_AI_ALLOWED_HOSTS.
+ *
+ * @param extraHostnames more names to allow, from HOME_AI_ALLOWED_HOSTS
  */
-export function allowedHostnames(extra: string[] = []): Set<string> {
+export function getAllowedHostnames(extraHostnames: string[] = []): Set<string> {
   const names = new Set(["localhost", "127.0.0.1", "[::1]"]);
-  const host = os.hostname().toLowerCase();
-  names.add(host);
-  names.add(host.endsWith(".local") ? host.slice(0, -".local".length) : `${host}.local`);
-  for (const addresses of Object.values(os.networkInterfaces())) {
-    for (const a of addresses ?? []) {
-      if (a.family === "IPv4") names.add(a.address);
-      else if (a.family === "IPv6" && !a.scopeid) names.add(`[${a.address}]`);
-    }
+  const machineName = os.hostname().toLowerCase();
+  names.add(machineName);
+  names.add(machineName.endsWith(".local") ? machineName.slice(0, -".local".length) : `${machineName}.local`);
+  for (const networkAddress of listNetworkAddresses()) {
+    if (networkAddress.family === "IPv4") names.add(networkAddress.address);
+    else if (networkAddress.family === "IPv6" && !networkAddress.scopeid) names.add(`[${networkAddress.address}]`);
   }
-  for (const name of extra) names.add(name.trim().toLowerCase());
+  for (const name of extraHostnames) names.add(name.trim().toLowerCase());
   return names;
 }
 
-/** True if the Host header names an allowed hostname on our port. */
-export function isAllowedHost(header: string | undefined, allowed: Set<string>, port: number): boolean {
-  if (!header) return false;
+/**
+ * Checks a request's Host header against the allowed list.
+ *
+ * @param hostHeader the request's Host header, like "macbook.local:4321"
+ * @param allowedHostnames from getAllowedHostnames()
+ * @param port the port this server listens on; the header has to name it too
+ * @returns true if the header names an allowed hostname on our port
+ */
+export function isAllowedHost(hostHeader: string | undefined, allowedHostnames: Set<string>, port: number): boolean {
+  if (!hostHeader) return false;
   let url: URL;
   try {
-    url = new URL(`http://${header}`);
+    url = new URL(`http://${hostHeader}`);
   } catch {
     return false;
   }
   if (url.username || url.password || url.pathname !== "/" || url.search) return false;
   const requestPort = url.port || "80";
-  return requestPort === String(port) && allowed.has(url.hostname.toLowerCase());
+  return requestPort === String(port) && allowedHostnames.has(url.hostname.toLowerCase());
 }
 
-/** Addresses to print at startup so you know what to type on another device. */
-export function lanUrls(port: number, scheme: "http" | "https"): string[] {
-  const urls = [`${scheme}://${os.hostname().toLowerCase().replace(/\.local$/, "")}.local:${port}`];
-  for (const addresses of Object.values(os.networkInterfaces())) {
-    for (const a of addresses ?? []) {
-      if (a.family === "IPv4" && !a.internal) urls.push(`${scheme}://${a.address}:${port}`);
-    }
+/**
+ * The addresses to print at startup, so you know what to type on another device.
+ *
+ * @param scheme "https" when the server runs HTTPS, otherwise "http"
+ */
+export function getNetworkUrls(port: number, scheme: "http" | "https"): string[] {
+  const machineName = os.hostname().toLowerCase().replace(/\.local$/, "");
+  const urls = [`${scheme}://${machineName}.local:${port}`];
+  for (const networkAddress of listNetworkAddresses()) {
+    if (networkAddress.family === "IPv4" && !networkAddress.internal) urls.push(`${scheme}://${networkAddress.address}:${port}`);
   }
   return urls;
+}
+
+/**
+ * Every address on every network interface (Wi-Fi, Ethernet, loopback).
+ */
+function listNetworkAddresses(): os.NetworkInterfaceInfo[] {
+  return Object.values(os.networkInterfaces()).flatMap((addresses) => addresses ?? []);
 }

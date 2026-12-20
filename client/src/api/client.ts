@@ -1,5 +1,4 @@
-// Typed wrappers around the server's API. Components and hooks call these, never fetch
-// directly, so the URLs and response shapes live in one place.
+// Every call to the server goes through here, so the URLs and response shapes live in one place.
 
 import type {
   AuthStatus,
@@ -23,64 +22,105 @@ export type {
   Status,
 } from "../../../src/api/protocol.ts";
 
-// Called whenever a request comes back 401, so the app can show the login page, e.g. after
+// Runs whenever a request comes back 401, so the app can show the login page, like after
 // signing out everywhere from another device, or when a session expires.
-let onUnauthorized: () => void = () => {};
+let handleUnauthorized: () => void = () => {};
+
+/**
+ * Sets what happens when the server says we're not signed in (the login page, in practice).
+ */
 export function setUnauthorizedHandler(handler: () => void): void {
-  onUnauthorized = handler;
+  handleUnauthorized = handler;
 }
 
-async function errorMessage(res: Response): Promise<string> {
-  const body = (await res.json().catch(() => null)) as ErrorResponse | null;
-  return body?.error ?? `HTTP ${res.status}`;
+/**
+ * Pulls the error message out of a failed response, falling back to the HTTP status.
+ *
+ * @returns the server's error message, or "HTTP <status>" if the reply didn't have one
+ */
+async function getErrorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as Partial<ErrorResponse>;
+    return body.error ?? `HTTP ${response.status}`;
+  } catch {
+    return `HTTP ${response.status}`; // the body wasn't the JSON we expected
+  }
 }
 
-async function fail(res: Response): Promise<never> {
-  const message = await errorMessage(res);
-  if (res.status === 401) onUnauthorized();
+/**
+ * Throws the server's error message. A 401 also sends the app back to the login page.
+ */
+async function throwResponseError(response: Response): Promise<never> {
+  const message = await getErrorMessage(response);
+  if (response.status === 401) handleUnauthorized();
   throw new Error(message);
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", ...init.headers },
+/**
+ * Sends a request to the server.
+ *
+ * @returns the parsed JSON reply
+ * @throws the server's error message if the request fails
+ */
+async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
+    ...options,
+    headers: { "content-type": "application/json", ...options.headers },
   });
-  if (!res.ok) await fail(res);
-  return (await res.json()) as T;
+  if (!response.ok) await throwResponseError(response);
+  return (await response.json()) as T;
+}
+
+/**
+ * A POST with an empty JSON body, for actions that don't need any input.
+ */
+function postAction<T>(path: string): Promise<T> {
+  return requestJson<T>(path, { method: "POST", body: "{}" });
 }
 
 export const api = {
-  auth: () => request<AuthStatus>("/api/auth"),
+  getAuthStatus: () => requestJson<AuthStatus>("/api/auth"),
 
-  /** Throws with the server's message on a wrong username/password or too many tries. */
+  /**
+   * Throws with the server's message on a wrong username or password, or too many tries.
+   *
+   * @returns who's signed in now
+   * @throws the server's message, like "Wrong username or password."
+   */
   async login(username: string, password: string): Promise<AuthStatus> {
-    const res = await fetch("/api/login", {
+    const response = await fetch("/api/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ username, password } satisfies LoginRequest),
     });
-    // A 401 here means "wrong username or password", not "session expired", so don't call fail().
-    if (!res.ok) throw new Error(await errorMessage(res));
-    return (await res.json()) as AuthStatus;
+    // A 401 here means "wrong username or password", not "session expired", so it shouldn't
+    // trigger the unauthorized handler.
+    if (!response.ok) throw new Error(await getErrorMessage(response));
+    return (await response.json()) as AuthStatus;
   },
 
-  logout: () => request<AuthStatus>("/api/logout", { method: "POST", body: "{}" }),
-  logoutEverywhere: () => request<AuthStatus>("/api/logout-everywhere", { method: "POST", body: "{}" }),
-  status: () => request<Status>("/api/status"),
-  newRun: () => request<Status>("/api/new", { method: "POST", body: "{}" }),
-  logs: () => request<LogsResponse>("/api/logs"),
-  log: (runId: string) => request<LogResponse>(`/api/logs/${encodeURIComponent(runId)}`),
+  logout: () => postAction<AuthStatus>("/api/logout"),
+  logoutEverywhere: () => postAction<AuthStatus>("/api/logout-everywhere"),
+  getStatus: () => requestJson<Status>("/api/status"),
+  startNewRun: () => postAction<Status>("/api/new"),
+  listLogs: () => requestJson<LogsResponse>("/api/logs"),
+  getLog: (runId: string) => requestJson<LogResponse>(`/api/logs/${encodeURIComponent(runId)}`),
 
-  /** Sends a message and calls onEvent for each event as it streams in. */
-  async chat(message: string, onEvent: (event: ChatEvent) => void, signal?: AbortSignal): Promise<void> {
-    const res = await fetch("/api/chat", {
+  /**
+   * Sends a chat message and streams back what the agent does.
+   *
+   * @param onEvent called for each event as it arrives: tool calls, tool results, then the answer
+   * @returns once the stream ends
+   */
+  async sendChatMessage(message: string, onEvent: (event: ChatEvent) => void): Promise<void> {
+    const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ message } satisfies ChatRequest),
-      signal,
     });
-    if (!res.ok || !res.body) await fail(res);
-    for await (const event of readNdjson(res.body!)) onEvent(event as ChatEvent);
+    if (!response.ok || !response.body) return throwResponseError(response);
+    for await (const event of readNdjson(response.body)) {
+      onEvent(event as ChatEvent);
+    }
   },
 };

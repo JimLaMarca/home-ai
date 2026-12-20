@@ -1,23 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Status } from "../api/client";
 
-/** The server's status: model, tools and the current run. */
+/**
+ * The server's status: the model, its tools, and your current run. Loads on mount.
+ *
+ * @returns the status (null until it loads), setStatus, any error, and refreshStatus to load it
+ *   again
+ */
 export function useStatus() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refreshStatus = useCallback(async () => {
     try {
-      setStatus(await api.status());
+      setStatus(await api.getStatus());
       setError(null);
-    } catch (err) {
-      setError((err as Error).message);
+    } catch (requestError) {
+      setError((requestError as Error).message);
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void refreshStatus();
+  }, [refreshStatus]);
 
-  return { status, setStatus, error, refresh };
+  return { status, setStatus, error, refreshStatus };
 }

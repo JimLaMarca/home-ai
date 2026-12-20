@@ -1,6 +1,5 @@
-// Terminal chat: start the tool server, open a session, then read a line, ask, print.
+// The terminal chat: start the tool server, open a session, then read a line, ask, print.
 // One process = one session = one run (one run ID, one log file, one time cap).
-// The web UI (src/api/server.ts) uses the same session and tool-server modules.
 
 import path from "node:path";
 import readline from "node:readline/promises";
@@ -12,18 +11,18 @@ import { startToolServer } from "./harness/tool-server.ts";
 let tools;
 try {
   tools = await startToolServer(config);
-} catch (err) {
-  console.error(`[fatal] could not start the tool server: ${describeError(err)}`);
+} catch (error) {
+  console.error(`[fatal] could not start the tool server: ${describeError(error)}`);
   process.exit(1);
 }
 const session = new ChatSession(tools.registry, config);
 
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+const terminal = readline.createInterface({ input: process.stdin, output: process.stdout });
 const inputClosed = new AbortController();
-rl.on("close", () => inputClosed.abort()); // Ctrl+D
-rl.on("SIGINT", () => rl.close()); // Ctrl+C
+terminal.on("close", () => inputClosed.abort()); // Ctrl+D
+terminal.on("SIGINT", () => terminal.close()); // Ctrl+C
 
-console.log(`home-ai · ${config.model} · tools: ${tools.registry.names().join(", ")}`);
+console.log(`home-ai · ${config.model} · tools: ${tools.registry.listToolNames().join(", ")}`);
 console.log(`run ${session.runId} · log: ${path.relative(process.cwd(), session.logger.file)}`);
 console.log(`Type a question. /reset clears the conversation, /exit quits.\n`);
 
@@ -32,7 +31,7 @@ try {
     let input: string;
     try {
       const signal = AbortSignal.any([session.signal, inputClosed.signal]);
-      input = (await rl.question("you › ", { signal })).trim();
+      input = (await terminal.question("you › ", { signal })).trim();
     } catch {
       break; // input closed or run cap reached
     }
@@ -49,14 +48,14 @@ try {
         onToolCall: (name, args) => console.log(`  ↳ ${name} ${JSON.stringify(args)}`),
       });
       console.log(`\nai › ${answer}\n`);
-    } catch (err) {
-      console.log(`\n[error] ${describeError(err)}\n`);
+    } catch (error) {
+      console.log(`\n[error] ${describeError(error)}\n`);
       if (session.ended) break;
     }
   }
 } finally {
   if (session.signal.aborted) console.log(`[stopped] ${describeError(session.signal.reason)}`);
   session.close();
-  rl.close();
+  terminal.close();
   await tools.close();
 }

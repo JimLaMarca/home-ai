@@ -17,7 +17,9 @@ export const SESSION_COOKIE = "home_ai_session";
 const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 
-/** user is null when login isn't required (local-only, no accounts): then everything is open. */
+/**
+ * user is null when login isn't required (local-only, no accounts): then everything is open.
+ */
 export type Identity = { required: boolean; user: string | null; admin: boolean };
 
 export type LoginResult =
@@ -32,19 +34,27 @@ export class Auth {
   #dummyHash: Promise<string>;
   #now: () => number;
 
-  constructor(opts: { users: UserStore; sessions: SessionStore; alwaysRequired: boolean; now?: () => number }) {
-    this.#users = opts.users;
-    this.#sessions = opts.sessions;
-    this.#alwaysRequired = opts.alwaysRequired;
-    this.#now = opts.now ?? Date.now;
+  constructor(options: { users: UserStore; sessions: SessionStore; alwaysRequired: boolean; now?: () => number }) {
+    this.#users = options.users;
+    this.#sessions = options.sessions;
+    this.#alwaysRequired = options.alwaysRequired;
+    this.#now = options.now ?? Date.now;
     this.#dummyHash = hashPassword("not a real password, only used to even out timing");
   }
 
+  /**
+   * Login is required on the network, or once any account exists.
+   */
   async required(): Promise<boolean> {
     return this.#alwaysRequired || (await this.#users.count()) > 0;
   }
 
-  /** Who sent this request. */
+  /**
+   * Who sent this request.
+   *
+   * @param cookieHeader the request's Cookie header
+   * @returns whether login is required, and who's signed in (user is null if nobody is)
+   */
   async identify(cookieHeader: string | undefined): Promise<Identity> {
     if (!(await this.required())) return { required: false, user: null, admin: true };
     const token = readCookie(cookieHeader, SESSION_COOKIE);
@@ -58,6 +68,12 @@ export class Auth {
     return { required: true, user: user.username, admin: user.admin };
   }
 
+  /**
+   * Checks a username and password, with the lockout rules.
+   *
+   * @param ip the address the attempt came from, for the per-device lockout
+   * @returns a session token on success, or the status and message to send back
+   */
   async login(ip: string, username: string, password: string): Promise<LoginResult> {
     const name = normalizeUsername(username);
     const keys = [`ip:${ip}`, `user:${name}`];
@@ -82,35 +98,57 @@ export class Auth {
     return { ok: true, token: this.#sessions.create(user.username), user: user.username };
   }
 
+  /**
+   * Ends the session in this cookie, if there is one.
+   */
   logout(cookieHeader: string | undefined): void {
     const token = readCookie(cookieHeader, SESSION_COOKIE);
     if (token) this.#sessions.delete(token);
   }
 
+  /**
+   * Ends every session this user has, on every device.
+   */
   async logoutEverywhere(username: string): Promise<void> {
     this.#sessions.deleteForUser(username);
     await this.#users.signOutEverywhere(username);
   }
 
   #recentFailures(key: string, now: number): number[] {
-    return (this.#failures.get(key) ?? []).filter((t) => t > now - FAILURE_WINDOW_MS);
+    return (this.#failures.get(key) ?? []).filter((failureTime) => failureTime > now - FAILURE_WINDOW_MS);
   }
 }
 
-/** Secure: only send the cookie over HTTPS. Set it whenever the server runs HTTPS. */
-export function sessionCookie(token: string, secure: boolean, maxAgeSec: number): string {
+/**
+ * Secure: only send the cookie over HTTPS. Set it whenever the server runs HTTPS.
+ *
+ * @param token the session token, or "" to clear the cookie
+ * @param secure true over HTTPS, so the browser only sends it over HTTPS
+ * @param maxAgeSec how long the browser keeps it; 0 deletes it
+ * @returns the Set-Cookie header value
+ */
+export function buildSessionCookie(token: string, secure: boolean, maxAgeSec: number): string {
   return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}${secure ? "; Secure" : ""}`;
 }
 
-export function clearedSessionCookie(secure: boolean): string {
-  return sessionCookie("", secure, 0);
+export function buildClearedSessionCookie(secure: boolean): string {
+  return buildSessionCookie("", secure, 0);
 }
 
+/**
+ * Finds one cookie's value in a request's Cookie header.
+ *
+ * @param header the request's Cookie header
+ * @param name the cookie to find
+ * @returns its value, or undefined if it isn't there
+ */
 export function readCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq > 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim() || undefined;
+    const equalsIndex = part.indexOf("=");
+    if (equalsIndex > 0 && part.slice(0, equalsIndex).trim() === name) {
+      return part.slice(equalsIndex + 1).trim() || undefined;
+    }
   }
   return undefined;
 }

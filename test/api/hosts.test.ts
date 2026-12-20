@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import { test } from "node:test";
-import { allowedHostnames, isAllowedHost, isLoopback } from "../../src/api/hosts.ts";
+import { getAllowedHostnames, isAllowedHost, isLoopback } from "../../src/api/hosts.ts";
 
-const allowed = allowedHostnames(["home-ai.lan"]);
+const allowed = getAllowedHostnames(["home-ai.lan"]);
 
 test("allows localhost, this machine's names and IPs, and extras, on our port", () => {
   assert.ok(isAllowedHost("localhost:4321", allowed, 4321));
