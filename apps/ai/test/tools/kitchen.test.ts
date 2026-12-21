@@ -7,6 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerMcpTools, ToolRegistry } from "../../harness/registry.ts";
 import { registerAddRecipeFromLink, simplifyLink } from "../../tools/add-recipe-from-link.ts";
+import { registerEditRecipe } from "../../tools/edit-recipe.ts";
 import { allTools } from "../../tools/index.ts";
 import { registerKitchenMealPlan } from "../../tools/kitchen-meal-plan.ts";
 import { registerKitchenRecipes } from "../../tools/kitchen-recipes.ts";
@@ -78,6 +79,7 @@ before(async () => {
       recipes.push({ ...makeRecipe("Pancakes", "None", ["flour", "milk"]), orgURL: (JSON.parse(body) as { url: string }).url });
       return send(201, "pancakes");
     }
+    if (url.pathname.endsWith("/duplicate")) return send(201, { slug: "the-copy" });
     if (request.method === "PATCH") return send(200, {});
     send(404, {});
   });
@@ -110,6 +112,7 @@ async function callTool(name: string, args: Record<string, unknown>, app: Mealie
     registerKitchenRecipes(server, app);
     registerKitchenMealPlan(server, app, () => NOW);
     registerAddRecipeFromLink(server, app);
+    registerEditRecipe(server, app);
   });
   try {
     const result = await client.callTool({ name, arguments: args });
@@ -199,6 +202,43 @@ test("a link without a full recipe, a wrong category or a bad address saves noth
   assert.notEqual(simplifyLink("https://food.example/view?id=1"), simplifyLink("https://food.example/view?id=2"));
 });
 
+test("edits a recipe in place, or saves a changed copy when asked", async () => {
+  const edit = { recipe: "Greek Salad", replacements: [{ find: "feta", replaceWith: "goat cheese" }] };
+  assert.match((await callTool("edit_recipe", edit)).text, /^Saved\. Greek Salad\n\nIngredient\n- feta\n\+ goat cheese/);
+  assert.deepEqual(changes, ["PATCH /api/recipes/greek-salad"]);
+  changes = [];
+  assert.match((await callTool("edit_recipe", { ...edit, saveAsCopy: true })).text, /needs a newName/);
+  assert.match((await callTool("edit_recipe", { ...edit, newName: "Lemon Chicken" })).text, /already has a recipe named/);
+  assert.deepEqual(changes, []);
+  await callTool("edit_recipe", { ...edit, saveAsCopy: true, newName: "Goat Cheese Salad" });
+  assert.deepEqual(changes, ["POST /api/recipes/greek-salad/duplicate", "PATCH /api/recipes/the-copy"]);
+});
+
+test("previews show the change without making it, and saving fails if the recipe changed since", async () => {
+  const client = await connect((server) => {
+    registerEditRecipe(server, mealie);
+    registerAddRecipeFromLink(server, mealie);
+  });
+  const registry = new ToolRegistry();
+  await registerMcpTools(registry, client, 1000);
+  const signal = AbortSignal.timeout(5000);
+  assert.deepEqual(registry.listToolNames(), ["edit_recipe", "add_recipe_from_link"], "the model doesn't get the previews");
+
+  const page = await registry.previewTool("add_recipe_from_link", { link: "https://food.example/pancakes" }, signal);
+  assert.match(page!.text, /^Pancakes\n.*\n\nIngredients \(2\):\n• flour\n• milk$/);
+  assert.equal((await registry.previewTool("add_recipe_from_link", { link: "https://food.example/empty" }, signal))!.ok, false);
+
+  const edit = { recipe: "Greek Salad", replacements: [{ find: "feta", replaceWith: "goat cheese" }] };
+  assert.ok((await registry.previewTool("edit_recipe", edit, signal))!.ok);
+  assert.ok(!changes.some((change) => change.startsWith("PATCH")));
+  const salad = recipes.find((recipe) => recipe.name === "Greek Salad")!;
+  salad.recipeIngredient.push({ display: "extra feta" });
+  assert.match((await registry.callTool("edit_recipe", edit, signal)).text, /changed by someone else/);
+  assert.ok(!changes.some((change) => change.startsWith("PATCH")));
+  salad.recipeIngredient.pop();
+  await client.close();
+});
+
 test("explains when Kitchen is off, not connected, or refuses the token", async () => {
   assert.match((await callTool("search_recipes", {}, new Mealie("http://127.0.0.1:1", "good-token"))).text, /isn't running/);
   assert.match((await callTool("search_recipes", {}, new Mealie("http://127.0.0.1:1", ""))).text, /isn't connected to Kitchen yet/);
@@ -219,8 +259,9 @@ test("only people who can open Kitchen get its tools, and its changes need appro
   assert.ok(kitchenOnly.length >= 4);
   assert.deepEqual(registry.limitToApps((app) => app === "kitchen").listToolNames(), allNames);
   assert.ok(!(await withoutKitchen.callTool("search_recipes", {}, AbortSignal.timeout(1000))).ok, "calling it anyway fails");
-  assert.ok(registry.needsApproval("add_to_meal_plan"));
-  assert.ok(registry.needsApproval("add_recipe_from_link"));
+  const needApproval = allNames.filter((name) => registry.needsApproval(name));
+  assert.deepEqual(needApproval.sort(), ["add_grocery_items", "add_recipe_from_link", "add_to_meal_plan", "check_off_grocery_items", "edit_recipe"]);
+  for (const name of needApproval) assert.match(registry.getTitle(name), /^(Add|Check|Change) .*\?$/, "asks a clear question");
   assert.equal(registry.getTimeoutMs("add_recipe_from_link"), 90_000);
   assert.equal(registry.getTimeoutMs("read_recipe"), undefined);
   assert.ok(!registry.needsApproval("read_recipe"));

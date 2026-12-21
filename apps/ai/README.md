@@ -19,7 +19,9 @@ scratch, without an agent framework.
   `.env`.
 - **Logs** are in `logs/`, and are deleted after 30 days. You see your own, and admins see everyone's.
 - **Recipes and meal plans** come from Kitchen. Only people who can open Kitchen get those tools. The
-  AI can add recipes from a link, but can't delete recipes or take meals off the plan.
+  AI can add recipes from a link and edit the ones you have, but can't delete recipes or take meals
+  off the plan. Edits change the recipe itself unless you ask for a copy. The Changes tab keeps the
+  old lines for as long as the logs.
 
 ## Using Kitchen
 
@@ -30,6 +32,10 @@ Then you can say things like:
 - "What's for dinner this week?"
 - "Add this week's food to my grocery list"
 - "Add this recipe to my dinners: <link>"
+- "Swap the heavy cream for yogurt in Butter Chicken"
+
+A tool that changes something needs a `title`, which is the question on its card. To show exactly what
+would change, add a preview tool too, like in `tools/edit-recipe.ts`.
 
 A new tool that uses Kitchen needs `_meta: KITCHEN_TOOL` (`tools/shared/mealie.ts`), or everyone who can
 open the AI gets it.

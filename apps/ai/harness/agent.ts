@@ -23,7 +23,18 @@ export type AgentEvents = {
 /**
  * A tool call waiting for the user's OK.
  */
-export type ApprovalRequest = { name: string; args: Record<string, unknown>; description: string };
+export type ApprovalRequest = {
+  name: string;
+  /**
+   * What the user is asked, like "Add this recipe to Kitchen?"
+   */
+  title: string;
+  args: Record<string, unknown>;
+  /**
+   * What exactly would change, for tools that can work it out beforehand
+   */
+  preview?: string;
+};
 
 /**
  * How the user answered: approved (and how), or declined.
@@ -130,12 +141,17 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       // Tools that change something wait here for the user. The model can't skip this: the
       // answer comes from the person, through the front end, never from the model's reply.
       let approval: ApprovalAnswer | undefined;
+      let preview: ToolResult | null = null;
       const call = JSON.stringify([name, args]);
       if (callToChange?.call === call) {
         // Models sometimes send the same thing again. Don't make the user turn it down twice.
         approval = { approved: false, reason: "not_changed", message: callToChange.message };
       } else if (registry.needsApproval(name)) {
-        const request = { name, args, description: registry.describeTool(name) };
+        preview = await previewToolCall(name, args, options);
+        if (runSignal.aborted) throw runSignal.reason;
+      }
+      if (!approval && registry.needsApproval(name) && preview?.ok !== false) {
+        const request = { name, title: registry.getTitle(name), args, ...(preview ? { preview: preview.text } : {}) };
         approval = options.approveToolCall
           ? await options.approveToolCall(request, runSignal)
           : { approved: false, reason: "no_answer" };
@@ -147,6 +163,8 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       let result: ToolResult;
       if (approval && !approval.approved) {
         result = { ok: false, declined: true, text: describeRefusal(approval) };
+      } else if (preview && !preview.ok) {
+        result = preview; // it can't work, so the user wasn't asked and it doesn't run
       } else {
         try {
           const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs)]);
@@ -167,7 +185,7 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
         ms: millisecondsSince(toolStartedAt),
         resultChars: result.text.length,
         ...(approval ? { approval: approval.approved ? approval.how : approval.reason } : {}),
-        ...(approval?.approved && result.ok ? { result: result.text.slice(0, 2000) } : {}), // what the change did, for the Changes tab
+        ...(approval?.approved && result.ok ? { result: result.text.slice(0, 10_000) } : {}), // what the change did, for the Changes tab
         ...(result.ok ? {} : { error: result.text }),
       });
       options.onToolResult?.(name, result);
@@ -180,6 +198,21 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
 
   logger.log("max_turns", { maxTurns: options.maxTurns });
   throw new MaxTurnsError(`Stopped after ${options.maxTurns} turns without a final answer.`);
+}
+
+/**
+ * Works out what a call would change, for the user to approve.
+ *
+ * @returns null if the tool has no preview, or a failed result if the call can't work
+ */
+async function previewToolCall(name: string, args: Record<string, unknown>, options: AgentOptions): Promise<ToolResult | null> {
+  const { registry, runSignal } = options;
+  try {
+    const signal = AbortSignal.any([runSignal, AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs)]);
+    return await registry.previewTool(name, args, signal);
+  } catch (error) {
+    return { ok: false, text: `Tool "${name}" failed: ${describeError(error)}` };
+  }
 }
 
 /**

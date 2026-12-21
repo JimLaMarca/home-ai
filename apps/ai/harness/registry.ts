@@ -17,6 +17,10 @@ export interface Tool {
   name: string;
   description: string;
   /**
+   * What to ask on the approval card, like "Add this recipe to Kitchen?"
+   */
+  title?: string;
+  /**
    * JSON Schema for the tool's arguments
    */
   inputSchema: Record<string, unknown>;
@@ -33,6 +37,11 @@ export interface Tool {
    * For a slow tool that needs longer than the usual limit
    */
   timeoutMs?: number;
+  /**
+   * Shows what a call would change, for the approval card. A failed result means the call can't
+   * work, so there's nothing to ask the user.
+   */
+  preview?: (args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolResult>;
   call(args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
 }
 
@@ -77,10 +86,19 @@ export class ToolRegistry {
   }
 
   /**
-   * A tool's description, for showing the user what they're approving.
+   * Works out what a call would change, without changing anything.
+   *
+   * @returns null if the tool has no preview
    */
-  describeTool(name: string): string {
-    return this.#tools.get(name)?.description ?? "";
+  async previewTool(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult | null> {
+    return (await this.#tools.get(name)?.preview?.(args, signal)) ?? null;
+  }
+
+  /**
+   * What to ask the user when a tool needs their OK.
+   */
+  getTitle(name: string): string {
+    return this.#tools.get(name)?.title ?? `Approve this change? (${name})`;
   }
 
   /**
@@ -116,12 +134,28 @@ export class ToolRegistry {
  */
 export async function registerMcpTools(registry: ToolRegistry, client: Client, timeoutMs: number): Promise<void> {
   const { tools } = await client.listTools();
+  const callMcpTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal, timeout: number): Promise<ToolResult> => {
+    // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
+    const result = await client.callTool({ name, arguments: args }, undefined, { signal, timeout });
+    const contentParts = (result.content ?? []) as Array<{ type: string; text?: string }>;
+    const text = contentParts
+      .map((part) => (part.type === "text" ? part.text : `[${part.type} content omitted]`))
+      .join("\n");
+    return { ok: !result.isError, text };
+  };
+
+  // Previews are for the approval card, so the model doesn't get them as tools of their own.
+  const getPreviewName = (tool: (typeof tools)[number]) => tool._meta?.["home-ai/preview-tool"];
+  const previewNames = new Set(tools.map(getPreviewName).filter((name) => name !== undefined));
   for (const mcpTool of tools) {
+    if (previewNames.has(mcpTool.name)) continue;
     const app = mcpTool._meta?.["home-ai/app"];
     const ownTimeoutMs = Number(mcpTool._meta?.["home-ai/timeout-ms"]) || undefined;
+    const previewName = getPreviewName(mcpTool);
     registry.register({
       name: mcpTool.name,
       description: mcpTool.description ?? "",
+      ...(mcpTool.title ? { title: mcpTool.title } : {}),
       inputSchema: mcpTool.inputSchema,
       // Fails closed: anything not marked read-only needs the user's OK, so a new tool that writes
       // is gated even if nobody thought about it. This trusts the server's own marking, which is
@@ -129,18 +163,8 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       needsApproval: mcpTool.annotations?.readOnlyHint !== true,
       ...(app === undefined ? {} : { app: String(app) }),
       timeoutMs: ownTimeoutMs,
-      async call(args, signal) {
-        // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
-        const result = await client.callTool({ name: mcpTool.name, arguments: args }, undefined, {
-          signal,
-          timeout: ownTimeoutMs ?? timeoutMs,
-        });
-        const contentParts = (result.content ?? []) as Array<{ type: string; text?: string }>;
-        const text = contentParts
-          .map((part) => (part.type === "text" ? part.text : `[${part.type} content omitted]`))
-          .join("\n");
-        return { ok: !result.isError, text };
-      },
+      ...(previewName === undefined ? {} : { preview: (args, signal) => callMcpTool(String(previewName), args, signal, ownTimeoutMs ?? timeoutMs) }),
+      call: (args, signal) => callMcpTool(mcpTool.name, args, signal, ownTimeoutMs ?? timeoutMs),
     });
   }
 }

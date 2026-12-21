@@ -17,7 +17,7 @@ export type Status = {
 export type ChatEvent =
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; name: string; ok: boolean; declined?: boolean; error?: string }
-  | { type: "approval_request"; id: string; name: string; args: Record<string, unknown>; description: string }
+  | { type: "approval_request"; id: string; name: string; title: string; args: Record<string, unknown>; preview?: string }
   | { type: "approval_result"; id: string; outcome: ApprovalOutcome; message?: string }
   | { type: "answer"; text: string }
   | { type: "info"; text: string; runId?: string }

@@ -55,6 +55,7 @@ export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = conn
   server.registerTool(
     "add_to_meal_plan",
     {
+      title: "Add this to your meal plan in Kitchen?",
       description:
         "Put one of the user's recipes on a day in Kitchen's meal plan. When the user says what they want to eat on " +
         "a day, that's a request to add it. Never ask \"shall I add it?\" in your reply: call this, and the app " +

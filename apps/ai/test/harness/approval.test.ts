@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { config } from "../../config.ts";
 import type { Message } from "../../harness/ollama.ts";
-import { ToolRegistry } from "../../harness/registry.ts";
+import { ToolRegistry, type ToolResult } from "../../harness/registry.ts";
 import { ChatSession, readRules, type ApprovalReply } from "../../harness/session.ts";
 
 // A pretend Ollama: whenever the conversation doesn't end with a tool result, it asks for the
@@ -47,7 +47,7 @@ after(() => {
  * A chat with two pretend tools: change_list (needs approval) and read_list (read-only).
  * calls counts how many times each actually ran.
  */
-function makeSession() {
+function makeSession(preview?: ToolResult) {
   const calls = { change_list: 0, read_list: 0 };
   const registry = new ToolRegistry();
   for (const [name, needsApproval] of [["change_list", true], ["read_list", false]] as const) {
@@ -56,6 +56,8 @@ function makeSession() {
       description: `pretend ${name}`,
       inputSchema: { type: "object" },
       needsApproval,
+      title: "Change the list?",
+      ...(preview ? { preview: async () => preview } : {}),
       async call() {
         calls[name]++;
         return { ok: true, text: `${name} ran` };
@@ -120,6 +122,21 @@ test("sending the same thing again after a change request doesn't ask the user t
   assert.match(answer, /same values.*"not milk"/s);
   assert.deepEqual(loggedApprovals(session), ["change_requested", "not_changed"]);
   session.close();
+});
+
+test("shows the preview, and doesn't ask about a call that can't work", async () => {
+  const { session, calls } = makeSession({ ok: true, text: "- old\n+ new" });
+  const shown: (string | undefined)[] = [];
+  await session.ask("change_list", { onApprovalNeeded: async (request) => (shown.push(request.title, request.preview), "approve") });
+  assert.deepEqual(shown, ["Change the list?", "- old\n+ new"]);
+  assert.equal(calls.change_list, 1);
+  session.close();
+
+  const broken = makeSession({ ok: false, text: "no such recipe" });
+  const answer = await broken.session.ask("change_list", { onApprovalNeeded: async () => assert.fail("shouldn't ask") });
+  assert.equal(answer, "tool said: no such recipe");
+  assert.equal(broken.calls.change_list, 0);
+  broken.session.close();
 });
 
 test("approving runs it once, and asks again next time", async () => {

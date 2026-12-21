@@ -5,6 +5,7 @@ import Stack from "@mui/material/Stack";
 import { describeCalendarDate } from "../../../../shared/calendar-date";
 import type { ApprovalDecision } from "../../api/client";
 import type { TranscriptEntry } from "../../hooks/useChat";
+import { ChangePreview } from "./ChangePreview";
 import { ChangeRequestField } from "./ChangeRequestField";
 
 type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
@@ -45,12 +46,10 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
     >
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: isOpen ? "warning.main" : "text.secondary" }}>
         <ShieldOutlinedIcon sx={{ fontSize: 18 }} />
-        <span>
-          Approve this change? <Box component="span" sx={{ color: "text.secondary" }}>({entry.name})</Box>
-        </span>
+        <span>{entry.title}</span>
       </Box>
 
-      <ToolArguments args={entry.args} />
+      {entry.preview ? <ChangePreview text={entry.preview} /> : <ToolArguments args={entry.args} />}
 
       {isOpen ? (
         <>

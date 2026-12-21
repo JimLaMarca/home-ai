@@ -18,6 +18,7 @@ import type { Identity } from "../../../src/auth/auth.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../../../src/http/json.ts";
 import type { AppRequest } from "../../../src/http/mounted-app.ts";
 import { config } from "../config.ts";
+import type { ApprovalRequest } from "../harness/agent.ts";
 import { describeError } from "../harness/logger.ts";
 import { BusyError, ChatSession, type ApprovalReply } from "../harness/session.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
@@ -112,7 +113,7 @@ export function createAiApi(tools: ToolServer) {
    */
   function waitForApproval(
     requester: Identity,
-    request: { name: string; args: Record<string, unknown>; description: string },
+    request: ApprovalRequest,
     sendEvent: (event: ChatEvent) => void,
     response: http.ServerResponse,
     signal: AbortSignal,

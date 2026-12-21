@@ -58,6 +58,7 @@ export function registerGroceryList(server: McpServer, reminders: AppleReminders
   server.registerTool(
     "add_grocery_items",
     {
+      title: `Add these to your ${LIST_NAME} list?`,
       description:
         `Add items to the user's grocery list (the "${LIST_NAME}" list in Apple Reminders). ` +
         "The user is shown exactly what you're adding and approves it before anything changes, so call this " +
@@ -96,6 +97,7 @@ export function registerGroceryList(server: McpServer, reminders: AppleReminders
   server.registerTool(
     "check_off_grocery_items",
     {
+      title: `Check these off your ${LIST_NAME} list?`,
       description: `Mark items on the user's grocery list (the "${LIST_NAME}" list in Apple Reminders) as done. Use the item names as read_grocery_list shows them. The user approves each change before it happens.`,
       inputSchema: {
         items: z.array(itemSchema).min(1).max(MAX_ITEMS_PER_CALL).describe("The items to check off, as plain text"),

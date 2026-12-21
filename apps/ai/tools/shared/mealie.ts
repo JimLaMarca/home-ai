@@ -11,9 +11,13 @@ export type RecipeSummary = {
   orgURL: string | null;
   recipeCategory: Category[];
 };
+/**
+ * One ingredient line. Mealie can split it into parts, but display is always the whole line.
+ */
+export type Ingredient = { display?: string | null; note?: string | null; quantity?: number | null; unit?: unknown; food?: unknown };
 export type Recipe = RecipeSummary & {
   recipeServings?: number | null;
-  recipeIngredient: { display?: string | null; note?: string | null }[];
+  recipeIngredient: Ingredient[];
   recipeInstructions: { text: string }[] | null;
   notes: { title: string; text: string }[] | null;
 };
@@ -33,7 +37,7 @@ export const KITCHEN_TOOL = { "home-ai/app": "kitchen" };
 
 /**
  * The few things the AI may do in Mealie, through its own account. There's nothing here to
- * delete recipes or remove meals, and the only edit is a recipe's category.
+ * delete recipes or remove meals.
  */
 export class Mealie {
   #baseUrl: string;
@@ -96,6 +100,20 @@ export class Mealie {
     return this.#send("POST", "/api/recipes/create/url", { url, includeTags: false }, PAGE_TIMEOUT_MS);
   }
 
+  /**
+   * Replaces some of a recipe's fields. Changing the name changes its slug too.
+   */
+  async updateRecipe(slug: string, changes: Partial<Pick<Recipe, "name" | "recipeIngredient" | "recipeInstructions" | "notes">>): Promise<void> {
+    await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, changes);
+  }
+
+  /**
+   * @returns the copy's slug
+   */
+  async copyRecipe(slug: string, name: string): Promise<string> {
+    return (await this.#send<Recipe>("POST", `/api/recipes/${encodeURIComponent(slug)}/duplicate`, { name })).slug;
+  }
+
   async setCategory(slug: string, { id, name, slug: categorySlug }: Category): Promise<void> {
     await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, { recipeCategory: [{ id, name, slug: categorySlug }] });
   }
@@ -114,6 +132,7 @@ export class Mealie {
       if ((error as Error).name === "TimeoutError") throw new KitchenError("Kitchen took too long to answer.");
       throw new KitchenError("Kitchen isn't running. Start it with `npm run kitchen:up`.");
     }
+    if (response.status === 403) throw new KitchenError("Kitchen didn't allow that. The recipe may be locked by its owner.");
     if (response.status === 401) throw new KitchenError("Kitchen no longer accepts the AI's token. Run `npm run kitchen:connect-ai` again, then restart the server.");
     if (!response.ok) throw new KitchenError(`Kitchen answered with an error (${response.status}).`);
     return (await response.json()) as T;
@@ -131,7 +150,11 @@ export function getShoppingLines(recipe: Recipe): string[] {
 }
 
 export function getIngredientLines(recipe: Recipe): string[] {
-  return recipe.recipeIngredient.map((ingredient) => (ingredient.display || ingredient.note || "").trim()).filter(Boolean);
+  return recipe.recipeIngredient.map(getIngredientText).filter(Boolean);
+}
+
+export function getIngredientText(ingredient: Ingredient): string {
+  return (ingredient.display || ingredient.note || "").trim();
 }
 
 /**

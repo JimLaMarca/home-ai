@@ -13,8 +13,9 @@ export type TranscriptEntry =
       kind: "approval";
       approvalId: string;
       name: string;
+      title: string;
       args: Record<string, unknown>;
-      description: string;
+      preview?: string; // exactly what would change, when the tool can say
       state: "waiting" | "sending" | ApprovalOutcome;
       changeRequest?: string; // what you asked to change, once you have
     }
@@ -85,7 +86,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
           else finishToolCall(event.name, event.ok ? "ok" : "failed", event.error);
           break;
         case "approval_request":
-          addEntry({ kind: "approval", approvalId: event.id, name: event.name, args: event.args, description: event.description, state: "waiting" });
+          addEntry({ kind: "approval", approvalId: event.id, name: event.name, title: event.title, args: event.args, preview: event.preview, state: "waiting" });
           break;
         case "approval_result":
           setApprovalState(event.id, event.outcome, event.message);

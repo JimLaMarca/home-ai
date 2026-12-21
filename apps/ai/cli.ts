@@ -5,6 +5,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { config } from "./config.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
+import type { ApprovalRequest } from "./harness/agent.ts";
 import { describeError } from "./harness/logger.ts";
 import { ChatSession, type ApprovalReply } from "./harness/session.ts";
 import { startToolServer } from "./harness/tool-server.ts";
@@ -26,9 +27,10 @@ const session = new ChatSession(tools.registry, config);
  * @param signal gives up (counts as no) when the wait times out or the run ends
  * @returns the user's decision
  */
-async function askForApproval(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ApprovalReply> {
-  console.log(`\n  ⚠ ${name} wants to make a change:`);
-  for (const [key, value] of Object.entries(args)) {
+async function askForApproval({ title, args, preview }: ApprovalRequest, signal: AbortSignal): Promise<ApprovalReply> {
+  console.log(`\n  ⚠ ${title}`);
+  if (preview) console.log(preview.replace(/^/gm, "    "));
+  for (const [key, value] of preview ? [] : Object.entries(args)) {
     const lines = Array.isArray(value) ? value.map((entry) => `      - ${String(entry)}`) : [`      ${describeCalendarDate(String(value))}`];
     console.log(`    ${key}:\n${lines.join("\n")}`);
   }
@@ -69,7 +71,7 @@ try {
     try {
       const answer = await session.ask(input, {
         onToolCall: (name, args) => console.log(`  ↳ ${name} ${JSON.stringify(args)}`),
-        onApprovalNeeded: (request, signal) => askForApproval(request.name, request.args, signal),
+        onApprovalNeeded: (request, signal) => askForApproval(request, signal),
       });
       console.log(`\nai › ${answer}\n`);
     } catch (error) {
