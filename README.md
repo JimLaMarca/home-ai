@@ -1,0 +1,93 @@
+# home-ai
+
+A server for your home: one login, a home page, and apps behind it. It all runs on this computer.
+
+| App | What it is | Where |
+|---|---|---|
+| [AI](apps/ai/README.md) | A chat assistant that runs on a local model | `/ai/` |
+| [Kitchen](apps/kitchen/README.md) | Recipes, meal plans and shopping lists, using [Mealie](https://mealie.io) | port 9925 |
+
+## Running it
+
+You need Node 23.6 or newer, [Ollama](https://ollama.com) for the AI, and Docker (such as OrbStack)
+for Kitchen.
+
+```bash
+npm install
+npm run user -- add <name>   # the first account is an admin
+npm run cert                 # HTTPS, needed for Kitchen and for other devices
+npm run kitchen:up           # starts Mealie; it comes back by itself after a restart
+npm start
+```
+
+Settings go in `.env`. Copy `.env.example` to start; it explains each one.
+
+To use the server from other devices, set `HOME_AI_HOST=0.0.0.0`, then install the certificate from
+`https://<this computer>.local:4321/ca.crt` once on each device.
+
+| Command | What it does |
+|---|---|
+| `npm start` | Builds the pages and starts the server |
+| `npm run start-low` | The same, with a lighter AI model |
+| `npm run dev` | Development, with instant reloads, at http://localhost:5173 |
+| `npm run chat` | The AI in the terminal |
+| `npm run user` | Accounts: add, remove, passwords, who can open which app |
+| `npm run kitchen:up` / `kitchen:down` | Starts and stops Mealie |
+| `npm run typecheck` / `npm test` | Checks |
+
+## How login works
+
+You sign in once, on the home page. Every request to an app is then checked on the server: are you
+signed in, and are you allowed to open this app?
+
+```bash
+npm run user -- apps dani ai,kitchen   # choose what dani can open
+npm run user -- list
+```
+
+- **Apps inside the server**, like the AI, get the checked username with each request.
+- **Apps with their own server**, like Kitchen, sit behind a gateway (`src/gateway`) that makes the
+  same check. Mealie keeps its own accounts, so `src/oidc` signs you in to yours automatically.
+- **Signing out at home** locks everything right away.
+- **Changing who can open an app** takes effect on their next click. Making someone an admin reaches
+  Kitchen the next time they sign in.
+
+Always open the home page at the computer's `.local` name. Your login doesn't carry over to Kitchen
+from `localhost` or an IP address, so you'd have to sign in again.
+
+If the server's name changes, for example when you host it somewhere, set `HOME_AI_PUBLIC_HOST` and
+run `npm run cert` and `npm run kitchen:up` again.
+
+## How it's organized
+
+```
+src/          the home server: login, home page, gateway, app list
+web/          the home and login pages; web/shared is for every app's pages
+apps/ai/      the AI
+apps/kitchen/ Mealie's setup and the recipe import
+scripts/      certificates, accounts, development
+data/         accounts, logins, Mealie's recipes and photos (never in git)
+```
+
+Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
+
+1. The home server uses an app only through that app's `index.ts`.
+2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/http/` and `web/shared/`.
+3. Apps never use each other.
+
+## Add a new app
+
+1. Make `apps/<name>/index.ts`:
+   - **To run inside the server,** export a `MountedApp` (`src/http/mounted-app.ts`), with functions
+     to start, stop and answer requests. `apps/ai/index.ts` is an example.
+   - **To run as its own server,** export an `ExternalApp` (`src/http/external-app.ts`), with its port
+     and address. `apps/kitchen/index.ts` is an example.
+2. Add it to the list in `src/apps.ts`, with an access rule: `{ kind: "signed-in", app: "<name>" }`.
+3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the
+   `build` and `typecheck` scripts and to `scripts/dev.ts`.
+
+Accounts without an app list can open every app, including new ones. Everyone else needs
+`npm run user -- apps`.
+
+There's also a `public` access rule for pages that need no login. Nothing uses it yet, and the server
+hasn't been checked for it, so review that before you do.

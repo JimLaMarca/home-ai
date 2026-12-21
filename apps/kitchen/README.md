@@ -1,0 +1,63 @@
+# Kitchen
+
+Recipes, meal plans and shopping lists. Kitchen is [Mealie](https://docs.mealie.io), running in
+Docker, with your home login in front of it.
+
+```bash
+npm run kitchen:up     # start it, or apply changed settings
+npm run kitchen:down   # stop it; your recipes stay
+```
+
+The first `kitchen:up` adds a login secret to `.env`. Restart the home server afterwards.
+
+## How it's protected
+
+Mealie only accepts connections from this computer (`127.0.0.1:9000`). Everyone else goes through the
+home server's gateway on port 9925, which checks the home login on every request. Home admins are
+admins in Mealie too.
+
+**Signing out inside Mealie signs you straight back in,** because you're still signed in at home. To
+really sign out, use the home page.
+
+Mealie's phone apps can't get through the gateway. Use the website instead.
+
+## Importing the Food Planner
+
+`import/food-planner.json` has 73 recipes from the Google Sheet. The import needs its own Mealie
+account, so its access is limited and easy to remove.
+
+1. In Kitchen, as an admin, open **Settings → Manage Users → Create**. Name it `food-import`, choose a
+   password, and turn on **User can organize group data** and **Enable advanced features**. Leave
+   **Administrator** off.
+2. On this computer, open http://127.0.0.1:9000/login?direct=1 and sign in as `food-import`.
+3. Open http://127.0.0.1:9000/user/profile/api-tokens, name the token `import`, and choose
+   **Generate**.
+4. Add it to `.env` as `MEALIE_API_TOKEN=<the token>`.
+
+```bash
+npm run kitchen:import              # shows what it would do
+npm run kitchen:import -- --apply   # does it
+```
+
+Recipes with a link are read from the web page, with your own list kept as a note. If a page can't be
+read, your list becomes the ingredients. Running it again skips what's done and finishes what isn't.
+It never touches a recipe someone else made.
+
+Afterwards, delete the token in Mealie and take it out of `.env`. Keep the account, since the recipes
+belong to it.
+
+## Backups
+
+Everything is in `data/kitchen/`, including the photos. To back it up, stop Kitchen first so the
+database isn't being written to:
+
+```bash
+npm run kitchen:down
+cp -R data/kitchen ~/kitchen-backup
+npm run kitchen:up
+```
+
+## Updating Mealie
+
+Back up, change the version in `docker-compose.yml`, and run `npm run kitchen:up`. Read Mealie's
+release notes first.
