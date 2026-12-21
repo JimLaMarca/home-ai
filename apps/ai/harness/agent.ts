@@ -73,6 +73,11 @@ export type AgentOptions = AgentEvents & {
 export class MaxTurnsError extends Error {}
 
 /**
+ * The answer when an approval times out. Written here, not by the model.
+ */
+export const NO_ANSWER_REPLY = "I didn't get an answer to that approval, so I stopped there and didn't make that change. Ask again when you're ready.";
+
+/**
  * Milliseconds since `startedAt` (from performance.now()), rounded for the logs.
  */
 function millisecondsSince(startedAt: number): number {
@@ -133,6 +138,7 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
     }
 
     const changeRequests: string[] = [];
+    let wentUnanswered = false; // the user didn't answer an approval, so they've likely walked away
     for (const toolCall of toolCalls) {
       const name = toolCall.function.name;
       const args = parseToolArguments(toolCall.function.arguments);
@@ -146,6 +152,8 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       if (callToChange?.call === call) {
         // Models sometimes send the same thing again. Don't make the user turn it down twice.
         approval = { approved: false, reason: "not_changed", message: callToChange.message };
+      } else if (wentUnanswered && registry.needsApproval(name)) {
+        approval = { approved: false, reason: "no_answer" }; // don't make them sit through another wait
       } else if (registry.needsApproval(name)) {
         preview = await previewToolCall(name, args, options);
         if (runSignal.aborted) throw runSignal.reason;
@@ -191,6 +199,13 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       options.onToolResult?.(name, result);
       messages.push({ role: "tool", tool_name: name, content: result.text });
       if (approval && "message" in approval) changeRequests.push(writeChangeRequest(name, approval.message));
+      if (approval && !approval.approved && approval.reason === "no_answer") wentUnanswered = true;
+    }
+    // Stop here instead of going back to the model, which tends to just ask the same thing again.
+    if (wentUnanswered) {
+      messages.push({ role: "assistant", content: NO_ANSWER_REPLY });
+      logger.log("final_answer", { turn, chars: NO_ANSWER_REPLY.length });
+      return NO_ANSWER_REPLY;
     }
     // After all the tool results, so they stay next to the calls they belong to.
     if (changeRequests.length > 0) messages.push({ role: "user", content: changeRequests.join("\n\n") });

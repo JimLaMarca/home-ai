@@ -34,6 +34,7 @@ export type ChatEvents = AgentEvents & {
 
 export class BusyError extends Error {}
 export class RunEndedError extends Error {}
+export class StoppedError extends Error {}
 
 /**
  * Your own rules from the rules file, without the "#" note lines.
@@ -72,6 +73,10 @@ export class ChatSession {
   #run = new AbortController();
   #capTimer: NodeJS.Timeout;
   #busy = false;
+  /**
+   * Stops the message being worked on; null when there isn't one.
+   */
+  #stopper: AbortController | null = null;
   #closed = false;
   /**
    * Tools the user chose "allow for this chat" for. Cleared on reset; a new chat starts empty.
@@ -129,12 +134,15 @@ export class ChatSession {
    * @param events optional callbacks for tool calls as they happen
    * @param tools the tools for this one message, when the person may not use all of them
    * @returns the model's final answer
-   * @throws BusyError if a message is already in progress, RunEndedError if the run has ended
+   * @throws BusyError if a message is already in progress, RunEndedError if the run has ended,
+   *   StoppedError if stop() was called
    */
   async ask(input: string, events: ChatEvents = {}, tools: ToolRegistry = this.#registry): Promise<string> {
     if (this.ended) throw new RunEndedError("This run has ended. Start a new chat.");
     if (this.#busy) throw new BusyError("Still working on the previous message.");
     this.#busy = true;
+    const stopper = new AbortController();
+    this.#stopper = stopper;
 
     this.logger.log("user_message", { chars: input.length });
     const checkpoint = this.#messages.length;
@@ -146,7 +154,7 @@ export class ChatSession {
         maxTurns: this.#config.maxTurns,
         modelTimeoutMs: this.#config.modelTimeoutMs,
         toolTimeoutMs: this.#config.toolTimeoutMs,
-        runSignal: this.#run.signal,
+        runSignal: AbortSignal.any([this.#run.signal, stopper.signal]),
         registry: tools,
         logger: this.logger,
         onToolCall: events.onToolCall,
@@ -156,9 +164,11 @@ export class ChatSession {
     } catch (error) {
       // Roll back this question so a half-finished exchange doesn't confuse the next one.
       this.#messages.length = checkpoint;
+      if (stopper.signal.aborted) throw stopper.signal.reason;
       throw error;
     } finally {
       this.#busy = false;
+      this.#stopper = null;
     }
   }
 
@@ -184,6 +194,16 @@ export class ChatSession {
       return { approved: true, how: "allowed_for_chat" };
     }
     return reply === "approve" ? { approved: true, how: "approved" } : { approved: false, reason: "declined" };
+  }
+
+  /**
+   * Cancels the message being worked on: the model call, the tool, or the wait for approval. The
+   * conversation carries on. Changes that were already approved and made stay made.
+   */
+  stop(): void {
+    if (!this.#stopper || this.#stopper.signal.aborted) return;
+    this.logger.log("stopped");
+    this.#stopper.abort(new StoppedError("Stopped. Anything you had already approved stays done."));
   }
 
   /**

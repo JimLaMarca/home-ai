@@ -24,5 +24,13 @@ export function useStatus() {
     void refreshStatus();
   }, [refreshStatus]);
 
+  // A page opened mid-answer doesn't get that reply, so keep checking until the server is free.
+  const isBusy = status?.busy ?? false;
+  useEffect(() => {
+    if (!isBusy) return;
+    const timer = setInterval(() => void refreshStatus(), 3000);
+    return () => clearInterval(timer);
+  }, [isBusy, refreshStatus]);
+
   return { status, setStatus, error, refreshStatus };
 }

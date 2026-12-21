@@ -1,10 +1,17 @@
+import StopIcon from "@mui/icons-material/Stop";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import InputBase from "@mui/material/InputBase";
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { monoFont } from "../../../../../../web/shared/theme";
 
 type PromptBarProps = {
   disabled: boolean;
+  /**
+   * shows the Stop button
+   */
+  running: boolean;
+  onStop: () => void;
   onSubmit: (text: string) => void;
   onClearScreen: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -14,7 +21,7 @@ type PromptBarProps = {
  * The "you ›" input line. Works like a shell: ↑/↓ go through what you've typed, Ctrl+L clears the
  * screen.
  */
-export function PromptBar({ disabled, onSubmit, onClearScreen, inputRef }: PromptBarProps) {
+export function PromptBar({ disabled, running, onStop, onSubmit, onClearScreen, inputRef }: PromptBarProps) {
   const [value, setValue] = useState("");
   const history = useRef<string[]>([]);
   const historyPosition = useRef(0); // history.length means "past the newest entry": a blank line
@@ -70,7 +77,7 @@ export function PromptBar({ disabled, onSubmit, onClearScreen, inputRef }: Promp
         fullWidth
         autoFocus
         autoComplete="off"
-        placeholder="ask something, or /help"
+        placeholder={running ? "working…" : "ask something, or /help"}
         value={value}
         disabled={disabled}
         onChange={(event) => setValue(event.target.value)}
@@ -78,6 +85,11 @@ export function PromptBar({ disabled, onSubmit, onClearScreen, inputRef }: Promp
         inputRef={inputRef}
         sx={{ fontFamily: monoFont, fontSize: 14, "& input": { caretColor: (theme) => theme.palette.primary.main } }}
       />
+      {running && (
+        <Button size="small" variant="outlined" color="error" startIcon={<StopIcon />} onClick={onStop} sx={{ flexShrink: 0 }}>
+          Stop
+        </Button>
+      )}
     </Box>
   );
 }

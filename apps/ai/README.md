@@ -19,6 +19,8 @@ scratch, without an agent framework.
   `.env`.
 - **"How's the server doing?"** works for admins only (`check_server`). It runs a few fixed commands
   and can't change anything.
+- **Stop** cancels whatever it's working on, even from a page opened partway through. An approval
+  nobody answers in 5 minutes ends the turn without making the change.
 - **Logs** are in `logs/`, and are deleted after 30 days. You see your own, and admins see everyone's.
 - **Recipes and meal plans** come from Kitchen. Only people who can open Kitchen get those tools. The
   AI can add recipes from a link, and edit or add notes to the ones you have, but can't delete recipes or take meals

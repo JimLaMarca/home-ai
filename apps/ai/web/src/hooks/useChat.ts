@@ -43,6 +43,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const nextId = useRef(0);
+  const stream = useRef<AbortController | null>(null); // the reply being read right now
 
   const addEntry = useCallback((entry: NewTranscriptEntry) => {
     const id = nextId.current++;
@@ -112,10 +113,12 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
     async (message: string) => {
       addEntry({ kind: "user", text: message });
       setBusy(true);
+      const controller = new AbortController();
+      stream.current = controller;
       try {
-        await api.sendChatMessage(message, handleChatEvent);
+        await api.sendChatMessage(message, handleChatEvent, controller.signal);
       } catch (error) {
-        addEntry({ kind: "error", text: (error as Error).message });
+        if (!controller.signal.aborted) addEntry({ kind: "error", text: (error as Error).message });
       } finally {
         setBusy(false);
         onSettled?.();
@@ -123,6 +126,21 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
     },
     [addEntry, handleChatEvent, onSettled],
   );
+
+  /**
+   * Asks the server to cancel what it's doing. If our copy of the reply has gone quiet (a phone
+   * that slept, say), gives up on it too, so the prompt unlocks.
+   */
+  const stopMessage = useCallback(async () => {
+    const controller = stream.current;
+    try {
+      await api.stopChat();
+    } catch (error) {
+      addEntry({ kind: "error", text: (error as Error).message });
+      return;
+    }
+    setTimeout(() => controller?.abort(), 2000);
+  }, [addEntry]);
 
   /**
    * Sends your answer to a change that's waiting for approval. The card updates when the server
@@ -147,7 +165,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
   const addError = useCallback((text: string) => addEntry({ kind: "error", text }), [addEntry]);
   const clearScreen = useCallback(() => setEntries([]), []);
 
-  return { entries, busy, waitingForApproval, sendMessage, answerApproval, addInfo, addError, clearScreen };
+  return { entries, busy, waitingForApproval, sendMessage, stopMessage, answerApproval, addInfo, addError, clearScreen };
 }
 
 export type Chat = ReturnType<typeof useChat>;

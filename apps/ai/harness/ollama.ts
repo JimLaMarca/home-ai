@@ -70,6 +70,9 @@ export async function callOllamaChat(request: ChatRequest): Promise<ChatResponse
       messages: request.messages,
       tools: request.tools,
       stream: false, // one JSON reply, which is simpler to work with than a stream of tokens
+      // Ollama's default is 5 minutes, the same as the wait for an approval. Reloading the model and
+      // rereading a long chat can take 2 minutes, so keep it in memory past that wait.
+      keep_alive: "10m",
     }),
     signal: request.signal,
   });
