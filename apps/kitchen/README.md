@@ -16,6 +16,9 @@ Mealie only accepts connections from this computer (`127.0.0.1:9000`). Everyone 
 home server's gateway on port 9925, which checks the home login on every request. Home admins are
 admins in Mealie too.
 
+Mealie's own password login is turned off, so the home login is the only way in. To turn it back on
+in an emergency, see `ALLOW_PASSWORD_LOGIN` in `docker-compose.yml`.
+
 **Signing out inside Mealie signs you straight back in,** because you're still signed in at home. To
 really sign out, use the home page.
 
@@ -23,16 +26,12 @@ Mealie's phone apps can't get through the gateway. Use the website instead.
 
 ## Importing the Food Planner
 
-`import/food-planner.json` has 73 recipes from the Google Sheet. The import needs its own Mealie
-account, so its access is limited and easy to remove.
+`import/food-planner.json` has 73 recipes from the Google Sheet. The import needs a token from your
+Mealie account. The recipes will belong to that account.
 
-1. In Kitchen, as an admin, open **Settings → Manage Users → Create**. Name it `food-import`, choose a
-   password, and turn on **User can organize group data** and **Enable advanced features**. Leave
-   **Administrator** off.
-2. On this computer, open http://127.0.0.1:9000/login?direct=1 and sign in as `food-import`.
-3. Open http://127.0.0.1:9000/user/profile/api-tokens, name the token `import`, and choose
-   **Generate**.
-4. Add it to `.env` as `MEALIE_API_TOKEN=<the token>`.
+1. In Kitchen, open your profile, choose to edit it, and turn on **Show advanced features**.
+2. Open **API Tokens** on your profile, name the token `import`, and choose **Generate**.
+3. Add it to `.env` as `MEALIE_API_TOKEN=<the token>`.
 
 ```bash
 npm run kitchen:import              # shows what it would do
@@ -43,8 +42,7 @@ Recipes with a link are read from the web page, with your own list kept as a not
 read, your list becomes the ingredients. Running it again skips what's done and finishes what isn't.
 It never touches a recipe someone else made.
 
-Afterwards, delete the token in Mealie and take it out of `.env`. Keep the account, since the recipes
-belong to it.
+Afterwards, delete the token in Mealie and take it out of `.env`. It can do anything your account can.
 
 ## Backups
 
