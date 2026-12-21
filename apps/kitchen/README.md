@@ -23,6 +23,9 @@ breaks: see `ALLOW_PASSWORD_LOGIN` in `docker-compose.yml`.
 **Signing out inside Mealie signs you straight back in,** because you're still signed in at home. To
 really sign out, use the home page.
 
+The house icon at the top left goes back to the home page. The gateway adds it, so Mealie itself is
+unchanged.
+
 Mealie's phone apps can't get through the gateway. Use the website instead.
 
 ## Letting the AI use Kitchen
@@ -72,4 +75,5 @@ npm run kitchen:up
 ## Updating Mealie
 
 Back up, change the version in `docker-compose.yml`, and run `npm run kitchen:up`. Read Mealie's
-release notes first.
+release notes first. If the house icon disappears, Mealie changed its top bar: update `topBarSelector` in
+`index.ts`.
