@@ -9,9 +9,24 @@ export type RecipeEdit = {
   addIngredients?: string[] | undefined;
   removeIngredients?: string[] | undefined;
   addNotes?: { title?: string | undefined; text: string }[] | undefined;
+  /**
+   * Step numbers are the ones read_recipe shows. afterStep 0 puts it first; left out, it goes last.
+   */
+  addSteps?: { text: string; afterStep?: number | undefined }[] | undefined;
+  removeSteps?: number[] | undefined;
+  servings?: number | undefined;
+  prepTime?: string | undefined;
+  cookTime?: string | undefined;
+  totalTime?: string | undefined;
 };
 
-type EditedFields = Pick<Recipe, "recipeIngredient" | "recipeInstructions" | "notes">;
+type EditedFields = Pick<Recipe, "recipeIngredient" | "recipeInstructions" | "notes"> &
+  Partial<Pick<Recipe, "recipeServings" | "prepTime" | "performTime" | "totalTime">>;
+
+/**
+ * Adds one change to the summary. before is null for something new, after is null for something removed.
+ */
+type RecordChange = (heading: string, before: string | null, after: string | null) => void;
 
 /**
  * Works out an edit without saving anything.
@@ -25,7 +40,7 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
   const removals = (edit.removeIngredients ?? []).map(simplify);
   const replaceText = makeReplacer(replacements);
   const summary: string[] = [];
-  const recordChange = (heading: string, before: string | null, after: string | null) => {
+  const recordChange: RecordChange = (heading, before, after) => {
     summary.push("", heading, ...(before === null ? [] : [`- ${before}`]), ...(after === null ? [] : [`+ ${after}`]));
   };
 
@@ -52,11 +67,7 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
     recipeIngredient.push({ quantity: 0, note: line });
   }
 
-  const recipeInstructions = (recipe.recipeInstructions ?? []).map((step, index) => {
-    const text = replaceText(step.text);
-    if (text !== step.text) recordChange(`Step ${index + 1}`, step.text, text);
-    return { ...step, text };
-  });
+  const recipeInstructions = editSteps(recipe, edit, replaceText, recordChange);
   const notes = (recipe.notes ?? []).map((note) => {
     const text = replaceText(note.text);
     if (text !== note.text) {
@@ -75,9 +86,84 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
     notes.push({ title: title.trim(), text: text.trim() });
   }
 
+  const details = editDetails(recipe, edit, recordChange);
   if (summary.length === 0) throw new KitchenError("That wouldn't change anything in the recipe.");
-  const fields = { recipeIngredient, recipeInstructions, notes };
+  const fields = { recipeIngredient, recipeInstructions, notes, ...details };
   return { fields, summary: [...summary, ...describeLeftovers(fields, replacements)].join("\n").trim() };
+}
+
+/**
+ * Rewords, removes and adds steps. Numbers count the steps read_recipe shows, so blank ones are
+ * skipped, and they all mean the recipe as it was before this edit.
+ *
+ * @throws KitchenError if there's no step with one of the numbers
+ */
+function editSteps(recipe: Recipe, edit: RecipeEdit, replaceText: (text: string) => string, recordChange: RecordChange): { text: string }[] {
+  const oldSteps = recipe.recipeInstructions ?? [];
+  const stepCount = oldSteps.filter((step) => step.text.trim()).length;
+  const removals = new Set(edit.removeSteps ?? []);
+  const additions = (edit.addSteps ?? []).filter(({ text }) => text.trim());
+  checkStepNumbers([...removals], 1, stepCount);
+  checkStepNumbers(additions.map(({ afterStep }) => afterStep ?? stepCount), 0, stepCount);
+
+  const newSteps: { text: string }[] = [];
+  const addStepsAfter = (stepNumber: number) => {
+    for (const { text, afterStep = stepCount } of additions) {
+      if (afterStep !== stepNumber) continue;
+      const where = stepNumber === 0 ? "first" : stepNumber === stepCount ? "at the end" : `after step ${stepNumber}`;
+      recordChange(`New step, ${where}`, null, text.trim());
+      newSteps.push({ text: text.trim() });
+    }
+  };
+
+  let stepNumber = 0;
+  addStepsAfter(0);
+  for (const step of oldSteps) {
+    if (!step.text.trim()) {
+      newSteps.push(step);
+      continue;
+    }
+    stepNumber++;
+    if (removals.has(stepNumber)) {
+      recordChange(`Step ${stepNumber}, removed`, step.text, null);
+    } else {
+      const text = replaceText(step.text);
+      if (text !== step.text) recordChange(`Step ${stepNumber}`, step.text, text);
+      newSteps.push({ ...step, text });
+    }
+    addStepsAfter(stepNumber);
+  }
+  return newSteps;
+}
+
+function checkStepNumbers(stepNumbers: number[], lowest: number, highest: number): void {
+  const wrong = stepNumbers.find((stepNumber) => !Number.isInteger(stepNumber) || stepNumber < lowest || stepNumber > highest);
+  if (wrong !== undefined) throw new KitchenError(`The recipe has no step ${wrong}. It has ${highest} steps.`);
+}
+
+/**
+ * Changes servings and times.
+ *
+ * @returns only the fields that change
+ */
+function editDetails(recipe: Recipe, edit: RecipeEdit, recordChange: RecordChange): Partial<EditedFields> {
+  const changes: Partial<EditedFields> = {};
+  if (edit.servings !== undefined && edit.servings > 0 && edit.servings !== recipe.recipeServings) {
+    recordChange("Servings", recipe.recipeServings ? String(recipe.recipeServings) : null, String(edit.servings));
+    changes.recipeServings = edit.servings;
+  }
+  const times = [
+    ["Prep time", "prepTime", edit.prepTime],
+    ["Cook time", "performTime", edit.cookTime],
+    ["Total time", "totalTime", edit.totalTime],
+  ] as const;
+  for (const [label, field, value] of times) {
+    const after = value?.trim();
+    if (!after || after === recipe[field]) continue;
+    recordChange(label, recipe[field] || null, after);
+    changes[field] = after;
+  }
+  return changes;
 }
 
 /**

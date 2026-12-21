@@ -66,3 +66,24 @@ test("adds a new note after the ones already there", () => {
   assert.match(summary, /New note, Cooking time\n\+ Takes 10 minutes longer\.[^]*\+ Check it early\./);
   assert.deepEqual(fields.recipeIngredient, butterChicken.recipeIngredient);
 });
+
+test("adds and removes steps by the numbers read_recipe shows", () => {
+  const recipe = { ...butterChicken, recipeInstructions: [{ text: "One." }, { text: "" }, { text: "Two." }, { text: "Three." }] };
+  const { fields, summary } = planRecipeEdit(recipe, {
+    removeSteps: [2],
+    addSteps: [{ text: "Start.", afterStep: 0 }, { text: "Instead of two.", afterStep: 2 }, { text: "End." }],
+  });
+  assert.deepEqual(fields.recipeInstructions!.map((step) => step.text), ["Start.", "One.", "", "Instead of two.", "Three.", "End."]);
+  assert.match(summary, /New step, first\n\+ Start\.[^]*Step 2, removed\n- Two\.[^]*New step, after step 2\n\+ Instead of two\.[^]*New step, at the end\n\+ End\./);
+  assert.throws(() => planRecipeEdit(recipe, { removeSteps: [4] }), /no step 4\. It has 3/);
+  assert.throws(() => planRecipeEdit(recipe, { addSteps: [{ text: "x", afterStep: 9 }] }), /no step 9/);
+});
+
+test("sets servings and times, and only the ones given", () => {
+  const { fields, summary } = planRecipeEdit({ ...butterChicken, recipeServings: 4 }, { servings: 8, cookTime: "40 minutes" });
+  assert.equal(fields.recipeServings, 8);
+  assert.equal(fields.performTime, "40 minutes");
+  assert.ok(!("prepTime" in fields));
+  assert.match(summary, /Servings\n- 4\n\+ 8\n\nCook time\n\+ 40 minutes/);
+  assert.throws(() => planRecipeEdit({ ...butterChicken, recipeServings: 4 }, { servings: 4 }), /wouldn't change anything/);
+});

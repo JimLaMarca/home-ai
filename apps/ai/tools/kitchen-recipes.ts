@@ -86,11 +86,17 @@ function describeResults(heading: string, recipes: RecipeSummary[], limit: numbe
   return [`${heading}:`, ...lines].join("\n");
 }
 
+function describeTimes({ prepTime, performTime, totalTime }: Recipe): string[] {
+  const times = [["Prep", prepTime], ["Cook", performTime], ["Total", totalTime]].filter(([, time]) => time);
+  return times.length > 0 ? [times.map(([label, time]) => `${label} time: ${time}`).join(", ")] : [];
+}
+
 function describeRecipe(recipe: Recipe): string {
   const ingredients = getIngredientLines(recipe);
   const steps = (recipe.recipeInstructions ?? []).map((step) => step.text.trim()).filter(Boolean);
   const sections = [
     recipe.name + (recipe.recipeServings ? ` (serves ${recipe.recipeServings})` : ""),
+    ...describeTimes(recipe),
     ingredients.length > 0 ? `Ingredients:\n${ingredients.map((line) => `- ${line}`).join("\n")}` : "No ingredients are saved for this recipe.",
     steps.length > 0 ? `Steps:\n${steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}` : "No steps are saved for this recipe.",
     ...(recipe.notes ?? []).map((note) => `Note, ${note.title || "untitled"}:\n${note.text}`),
