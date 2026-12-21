@@ -12,6 +12,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerFetchPage } from "./fetch-page.ts";
 import { registerGetTime } from "./get-time.ts";
 import { registerGroceryList } from "./grocery-list.ts";
+import { registerKitchenMealPlan } from "./kitchen-meal-plan.ts";
+import { registerKitchenRecipes } from "./kitchen-recipes.ts";
 import { registerListFiles } from "./list-files.ts";
 import { registerReadFile } from "./read-file.ts";
 import { registerReadSheet } from "./read-sheet.ts";
@@ -23,4 +25,6 @@ export const allTools: Array<(server: McpServer) => void> = [
   registerFetchPage,
   registerReadSheet,
   registerGroceryList,
+  registerKitchenRecipes,
+  registerKitchenMealPlan,
 ];

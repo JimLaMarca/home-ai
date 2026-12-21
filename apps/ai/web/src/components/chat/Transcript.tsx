@@ -17,7 +17,7 @@ type TranscriptProps = {
    * shows the thinking dots
    */
   busy: boolean;
-  onAnswerApproval: (approvalId: string, decision: ApprovalDecision) => void;
+  onAnswerApproval: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
   onBackgroundClick?: () => void;
 };
 

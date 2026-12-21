@@ -31,11 +31,11 @@ export const api = {
   listLogs: () => requestJson<LogsResponse>("/ai/api/logs"),
   listChanges: () => requestJson<ChangesResponse>("/ai/api/changes"),
   getLog: (runId: string) => requestJson<LogResponse>(`/ai/api/logs/${encodeURIComponent(runId)}`),
-  answerApproval: (id: string, decision: ApprovalDecision) =>
+  answerApproval: (id: string, decision: ApprovalDecision, message?: string) =>
     requestJson<{ ok: true }>("/ai/api/approve", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, decision } satisfies ApprovalRequestBody),
+      body: JSON.stringify({ id, decision, message } satisfies ApprovalRequestBody),
     }),
   deleteLog: (runId: string) => requestJson<{ deleted: string }>(`/ai/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
 

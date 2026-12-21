@@ -2,26 +2,30 @@ import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
+import { describeCalendarDate } from "../../../../shared/calendar-date";
 import type { ApprovalDecision } from "../../api/client";
 import type { TranscriptEntry } from "../../hooks/useChat";
+import { ChangeRequestField } from "./ChangeRequestField";
 
 type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
 
 type ApprovalCardProps = {
   entry: ApprovalEntry;
-  onAnswer: (approvalId: string, decision: ApprovalDecision) => void;
+  onAnswer: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
 };
 
 const OUTCOME_TEXT: Record<string, string> = {
   approved: "✓ Approved",
   allowed_for_chat: "✓ Approved, and allowed for the rest of this chat",
+  change_requested: "✎ Not yet, you asked for something different",
   declined: "✗ Cancelled, nothing was changed",
   no_answer: "✗ No answer in time, nothing was changed",
 };
 
 /**
  * A change the model wants to make, waiting for your OK: what it is, and Approve / Allow for this
- * chat / Cancel. Nothing happens until you click.
+ * chat / Cancel. You can also say what to change, and it comes back with a new version. Nothing
+ * happens until you approve.
  */
 export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
   const isOpen = entry.state === "waiting" || entry.state === "sending";
@@ -49,20 +53,24 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
       <ToolArguments args={entry.args} />
 
       {isOpen ? (
-        <Stack direction="row" spacing={1} sx={{ marginTop: 1.5, flexWrap: "wrap", rowGap: 1 }}>
-          <Button size="small" variant="contained" color="success" disabled={entry.state === "sending"} onClick={() => answer("approve")}>
-            Approve
-          </Button>
-          <Button size="small" variant="outlined" disabled={entry.state === "sending"} onClick={() => answer("allow_for_chat")}>
-            Allow for this chat
-          </Button>
-          <Button size="small" color="inherit" disabled={entry.state === "sending"} onClick={() => answer("decline")}>
-            Cancel
-          </Button>
-        </Stack>
+        <>
+          <Stack direction="row" spacing={1} sx={{ marginTop: 1.5, flexWrap: "wrap", rowGap: 1 }}>
+            <Button size="small" variant="contained" color="success" disabled={entry.state === "sending"} onClick={() => answer("approve")}>
+              Approve
+            </Button>
+            <Button size="small" variant="outlined" disabled={entry.state === "sending"} onClick={() => answer("allow_for_chat")}>
+              Allow for this chat
+            </Button>
+            <Button size="small" color="inherit" disabled={entry.state === "sending"} onClick={() => answer("decline")}>
+              Cancel
+            </Button>
+          </Stack>
+          <ChangeRequestField disabled={entry.state === "sending"} onSend={(message) => onAnswer(entry.approvalId, "change", message)} />
+        </>
       ) : (
         <Box sx={{ marginTop: 1, color: entry.state === "approved" || entry.state === "allowed_for_chat" ? "success.main" : "text.secondary" }}>
           {OUTCOME_TEXT[entry.state]}
+          {entry.changeRequest && `: "${entry.changeRequest}"`}
         </Box>
       )}
     </Box>
@@ -70,7 +78,8 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
 }
 
 /**
- * The tool call's arguments in plain words: lists as bullets, anything else as text.
+ * The tool call's arguments in plain words: lists as bullets, dates with their weekday,
+ * anything else as text.
  */
 function ToolArguments({ args }: { args: Record<string, unknown> }) {
   return (
@@ -85,7 +94,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
               ))}
             </Box>
           ) : (
-            <Box sx={{ paddingLeft: "2ch" }}>{typeof value === "string" ? value : JSON.stringify(value)}</Box>
+            <Box sx={{ paddingLeft: "2ch" }}>{typeof value === "string" ? describeCalendarDate(value) : JSON.stringify(value)}</Box>
           )}
         </Box>
       ))}

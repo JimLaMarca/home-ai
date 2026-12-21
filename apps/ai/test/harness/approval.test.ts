@@ -8,12 +8,16 @@ import { after, before, test } from "node:test";
 import { config } from "../../config.ts";
 import type { Message } from "../../harness/ollama.ts";
 import { ToolRegistry } from "../../harness/registry.ts";
-import { ChatSession, readRules, type ApprovalDecision } from "../../harness/session.ts";
+import { ChatSession, readRules, type ApprovalReply } from "../../harness/session.ts";
 
 // A pretend Ollama: whenever the conversation doesn't end with a tool result, it asks for the
 // tool named in the last user message; once it has a result, it answers with that result.
 let fakeOllama: http.Server;
 let ollamaHost = "";
+/**
+ * How many times in a row the pretend model asks for its tool before it answers.
+ */
+let repeatCalls = 1;
 const logDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-approval-"));
 
 before(async () => {
@@ -22,10 +26,13 @@ before(async () => {
     for await (const chunk of request) body += chunk;
     const messages = (JSON.parse(body) as { messages: Message[] }).messages;
     const last = messages.at(-1)!;
+    const lastQuestion = messages.findLastIndex((message) => message.role === "user" && /^\w+$/.test(message.content));
+    const callsSoFar = messages.slice(lastQuestion).filter((message) => message.role === "tool").length;
+    const lastResult = messages.findLast((message) => message.role === "tool");
     const message =
-      last.role === "tool"
-        ? { role: "assistant", content: `tool said: ${last.content}` }
-        : { role: "assistant", content: "", tool_calls: [{ function: { name: last.content, arguments: { items: ["milk"] } } }] };
+      callsSoFar >= repeatCalls
+        ? { role: "assistant", content: `tool said: ${lastResult!.content}${last.role === "user" ? ` user said: ${last.content}` : ""}` }
+        : { role: "assistant", content: "", tool_calls: [{ function: { name: messages[lastQuestion]!.content, arguments: { items: ["milk"] } } }] };
     response.end(JSON.stringify({ message, done_reason: "stop" }));
   });
   await new Promise<void>((resolve) => fakeOllama.listen(0, "127.0.0.1", resolve));
@@ -75,7 +82,7 @@ test("a tool that changes something never runs without a way to ask the user", a
   const { session, calls } = makeSession();
   const answer = await session.ask("change_list");
   assert.equal(calls.change_list, 0);
-  assert.match(answer, /didn't approve this in time, so nothing was changed/);
+  assert.match(answer, /nothing was changed.*didn't answer in time/);
   assert.deepEqual(loggedApprovals(session), ["no_answer"]);
   session.close();
 });
@@ -84,15 +91,41 @@ test("declining means the tool doesn't run, and the model is told", async () => 
   const { session, calls } = makeSession();
   const answer = await session.ask("change_list", { onApprovalNeeded: async () => "decline" });
   assert.equal(calls.change_list, 0);
-  assert.match(answer, /declined this, so nothing was changed/);
+  assert.match(answer, /nothing was changed.*pressed Cancel/);
   assert.deepEqual(loggedApprovals(session), ["declined"]);
+  session.close();
+});
+
+test("asking for a change doesn't run the tool, and tells the model what to change", async () => {
+  const { session, calls } = makeSession();
+  const answer = await session.ask("change_list", { onApprovalNeeded: async () => ({ changeRequest: "I have garlic, add the rest" }) });
+  assert.equal(calls.change_list, 0);
+  assert.match(answer, /nothing was changed.*user said: I didn't approve.*"I have garlic, add the rest"/s);
+  assert.deepEqual(loggedApprovals(session), ["change_requested"]);
+  session.close();
+});
+
+test("sending the same thing again after a change request doesn't ask the user twice", async () => {
+  const { session, calls } = makeSession();
+  let timesAsked = 0;
+  const askForChange = async () => {
+    timesAsked++;
+    return { changeRequest: "not milk" };
+  };
+  repeatCalls = 2;
+  const answer = await session.ask("change_list", { onApprovalNeeded: askForChange });
+  repeatCalls = 1;
+  assert.equal(timesAsked, 1);
+  assert.equal(calls.change_list, 0);
+  assert.match(answer, /same values.*"not milk"/s);
+  assert.deepEqual(loggedApprovals(session), ["change_requested", "not_changed"]);
   session.close();
 });
 
 test("approving runs it once, and asks again next time", async () => {
   const { session, calls } = makeSession();
   const asked: string[] = [];
-  const approve = async (request: { name: string; args: Record<string, unknown> }): Promise<ApprovalDecision> => {
+  const approve = async (request: { name: string; args: Record<string, unknown> }): Promise<ApprovalReply> => {
     asked.push(`${request.name} ${JSON.stringify(request.args)}`);
     return "approve";
   };
@@ -107,7 +140,7 @@ test("approving runs it once, and asks again next time", async () => {
 test("allow for this chat stops asking for that tool, until the conversation resets", async () => {
   const { session, calls } = makeSession();
   let timesAsked = 0;
-  const allow = async (): Promise<ApprovalDecision> => {
+  const allow = async (): Promise<ApprovalReply> => {
     timesAsked++;
     return "allow_for_chat";
   };

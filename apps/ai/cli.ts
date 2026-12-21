@@ -6,8 +6,9 @@ import readline from "node:readline/promises";
 import { config } from "./config.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
 import { describeError } from "./harness/logger.ts";
-import { ChatSession, type ApprovalDecision } from "./harness/session.ts";
+import { ChatSession, type ApprovalReply } from "./harness/session.ts";
 import { startToolServer } from "./harness/tool-server.ts";
+import { describeCalendarDate } from "./shared/calendar-date.ts";
 
 let tools;
 try {
@@ -25,16 +26,18 @@ const session = new ChatSession(tools.registry, config);
  * @param signal gives up (counts as no) when the wait times out or the run ends
  * @returns the user's decision
  */
-async function askForApproval(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ApprovalDecision> {
+async function askForApproval(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ApprovalReply> {
   console.log(`\n  ⚠ ${name} wants to make a change:`);
   for (const [key, value] of Object.entries(args)) {
-    const lines = Array.isArray(value) ? value.map((entry) => `      - ${String(entry)}`) : [`      ${String(value)}`];
+    const lines = Array.isArray(value) ? value.map((entry) => `      - ${String(entry)}`) : [`      ${describeCalendarDate(String(value))}`];
     console.log(`    ${key}:\n${lines.join("\n")}`);
   }
-  const reply = (await terminal.question("  Approve? y = yes, a = allow for this chat, anything else = no › ", { signal })).trim().toLowerCase();
-  if (reply === "y" || reply === "yes") return "approve";
-  if (reply === "a") return "allow_for_chat";
-  return "decline";
+  const reply = (await terminal.question("  Approve? y = yes, a = allow for this chat, n = no, or say what to change › ", { signal })).trim();
+  const choice = reply.toLowerCase();
+  if (choice === "y" || choice === "yes") return "approve";
+  if (choice === "a") return "allow_for_chat";
+  if (["", "n", "no"].includes(choice)) return "decline";
+  return { changeRequest: reply };
 }
 
 const terminal = readline.createInterface({ input: process.stdin, output: process.stdout });

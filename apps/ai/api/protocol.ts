@@ -18,7 +18,7 @@ export type ChatEvent =
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; name: string; ok: boolean; declined?: boolean; error?: string }
   | { type: "approval_request"; id: string; name: string; args: Record<string, unknown>; description: string }
-  | { type: "approval_result"; id: string; outcome: ApprovalOutcome }
+  | { type: "approval_result"; id: string; outcome: ApprovalOutcome; message?: string }
   | { type: "answer"; text: string }
   | { type: "info"; text: string; runId?: string }
   | { type: "error"; message: string; busy?: boolean };
@@ -26,15 +26,16 @@ export type ChatEvent =
 export type ChatRequest = { message: string };
 
 /**
- * POST /api/approve: your answer to an approval_request.
+ * POST /api/approve: your answer to an approval_request. "change" means not like this: message says
+ * what should be different, like "I already have garlic, add the rest".
  */
-export type ApprovalDecision = "approve" | "allow_for_chat" | "decline";
-export type ApprovalRequestBody = { id: string; decision: ApprovalDecision };
+export type ApprovalDecision = "approve" | "allow_for_chat" | "decline" | "change";
+export type ApprovalRequestBody = { id: string; decision: ApprovalDecision; message?: string };
 
 /**
  * How an approval ended. no_answer: you didn't answer in time, closed the page, or the run ended.
  */
-export type ApprovalOutcome = "approved" | "allowed_for_chat" | "declined" | "no_answer";
+export type ApprovalOutcome = "approved" | "allowed_for_chat" | "declined" | "change_requested" | "no_answer";
 
 export type LogSummary = {
   runId: string;

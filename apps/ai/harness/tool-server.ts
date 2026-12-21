@@ -25,6 +25,8 @@ export async function startToolServer(config: Config): Promise<ToolServer> {
       HOME_AI_GOOGLE_CREDENTIALS: config.googleCredentials,
       HOME_AI_GROCERY_LIST: config.groceryList,
       HOME_AI_REMINDERS_LISTS: config.remindersLists,
+      HOME_AI_MEALIE_URL: config.mealieUrl,
+      HOME_AI_KITCHEN_TOKEN: config.kitchenToken,
     },
     stderr: "ignore", // the server's stderr is just diagnostics
   });

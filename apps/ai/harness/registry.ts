@@ -24,6 +24,11 @@ export interface Tool {
    * The user has to approve each call before it runs (anything that changes something).
    */
   needsApproval: boolean;
+  /**
+   * The app whose data the tool uses, like "kitchen". Only people who can open that app get the
+   * tool. Left out for tools everyone may use.
+   */
+  app?: string;
   call(args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
 }
 
@@ -33,6 +38,19 @@ export class ToolRegistry {
   register(tool: Tool): void {
     if (this.#tools.has(tool.name)) throw new Error(`Tool already registered: ${tool.name}`);
     this.#tools.set(tool.name, tool);
+  }
+
+  /**
+   * The same tools, without the ones that belong to apps this person can't open.
+   *
+   * @param canOpenApp whether they can open the app with this ID
+   */
+  limitToApps(canOpenApp: (appId: string) => boolean): ToolRegistry {
+    const limited = new ToolRegistry();
+    for (const tool of this.#tools.values()) {
+      if (tool.app === undefined || canOpenApp(tool.app)) limited.register(tool);
+    }
+    return limited;
   }
 
   listToolNames(): string[] {
@@ -88,6 +106,7 @@ export class ToolRegistry {
 export async function registerMcpTools(registry: ToolRegistry, client: Client, timeoutMs: number): Promise<void> {
   const { tools } = await client.listTools();
   for (const mcpTool of tools) {
+    const app = mcpTool._meta?.["home-ai/app"];
     registry.register({
       name: mcpTool.name,
       description: mcpTool.description ?? "",
@@ -96,6 +115,7 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       // is gated even if nobody thought about it. This trusts the server's own marking, which is
       // fine for our server; a third-party server's markings shouldn't be trusted like this.
       needsApproval: mcpTool.annotations?.readOnlyHint !== true,
+      ...(app === undefined ? {} : { app: String(app) }),
       async call(args, signal) {
         // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
         const result = await client.callTool({ name: mcpTool.name, arguments: args }, undefined, {

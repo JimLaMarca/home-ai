@@ -12,7 +12,7 @@ import { MarkdownMessage } from "./MarkdownMessage";
  * tool calls show as "↳ tool_name {args}" with their status; changes waiting for your OK show as
  * an approval card.
  */
-export function TranscriptLine({ entry, onAnswerApproval }: { entry: TranscriptEntry; onAnswerApproval: (approvalId: string, decision: ApprovalDecision) => void }) {
+export function TranscriptLine({ entry, onAnswerApproval }: { entry: TranscriptEntry; onAnswerApproval: (approvalId: string, decision: ApprovalDecision, message?: string) => void }) {
   switch (entry.kind) {
     case "user":
       return (

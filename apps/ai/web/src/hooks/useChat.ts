@@ -16,6 +16,7 @@ export type TranscriptEntry =
       args: Record<string, unknown>;
       description: string;
       state: "waiting" | "sending" | ApprovalOutcome;
+      changeRequest?: string; // what you asked to change, once you have
     }
   | { id: number; kind: "info"; text: string }
   | { id: number; kind: "error"; text: string };
@@ -67,9 +68,9 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
   /**
    * Updates an approval card's state.
    */
-  const setApprovalState = useCallback((approvalId: string, state: ApprovalEntry["state"]) => {
+  const setApprovalState = useCallback((approvalId: string, state: ApprovalEntry["state"], changeRequest?: string) => {
     setEntries((previous) =>
-      previous.map((entry) => (entry.kind === "approval" && entry.approvalId === approvalId ? { ...entry, state } : entry)),
+      previous.map((entry) => (entry.kind === "approval" && entry.approvalId === approvalId ? { ...entry, state, changeRequest } : entry)),
     );
   }, []);
 
@@ -87,7 +88,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
           addEntry({ kind: "approval", approvalId: event.id, name: event.name, args: event.args, description: event.description, state: "waiting" });
           break;
         case "approval_result":
-          setApprovalState(event.id, event.outcome);
+          setApprovalState(event.id, event.outcome, event.message);
           break;
         case "answer":
           addEntry({ kind: "ai", text: event.text });
@@ -127,10 +128,10 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
    * confirms it (the approval_result event).
    */
   const answerApproval = useCallback(
-    async (approvalId: string, decision: ApprovalDecision) => {
+    async (approvalId: string, decision: ApprovalDecision, message?: string) => {
       setApprovalState(approvalId, "sending");
       try {
-        await api.answerApproval(approvalId, decision);
+        await api.answerApproval(approvalId, decision, message);
       } catch (error) {
         setApprovalState(approvalId, "waiting");
         addEntry({ kind: "error", text: (error as Error).message });

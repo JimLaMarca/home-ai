@@ -8,16 +8,30 @@ scratch, without an agent framework.
 - `tools/` has one file per tool, served over MCP by `tools-server.ts`. To add one, see
   `tools/index.ts`.
 - `api/` and `web/` are the web version. `cli.ts` is the terminal one (`npm run chat`).
-- `rules.md` holds your own instructions for the model, such as "check my sheet first".
+- `rules.md` holds your own instructions for the model, such as "look in Kitchen first".
 
 ## Good to know
 
 - **Changes need your OK.** A tool that changes something, like adding groceries, shows a card and
-  waits for you to approve it.
+  waits for you to approve it. You can also type what to change, like "I already have garlic, add the
+  rest", and it comes back with a new version.
 - **Tools only reach what you list.** The sheets, Reminders lists and folder it can use are set in
   `.env`.
 - **Logs** are in `logs/`, and are deleted after 30 days. You see your own, and admins see everyone's.
-- **Recipes** still come from the Google Sheet. The AI can't see Kitchen yet.
+- **Recipes and meal plans** come from Kitchen. Only people who can open Kitchen get those tools. The
+  AI can't edit or delete recipes, or take meals off the plan.
+
+## Using Kitchen
+
+Connect it once, as described in the [Kitchen README](../kitchen/README.md#letting-the-ai-use-kitchen).
+Then you can say things like:
+
+- "I want tomato and mozzarella salad for dinner Friday"
+- "What's for dinner this week?"
+- "Add this week's food to my grocery list"
+
+A new tool that uses Kitchen needs `_meta: KITCHEN_TOOL` (`tools/shared/mealie.ts`), or everyone who can
+open the AI gets it.
 
 ## Models
 

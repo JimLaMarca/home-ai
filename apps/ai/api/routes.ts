@@ -2,7 +2,7 @@
 //
 //   GET  /api/status              model, tools, your current run
 //   POST /api/chat                {message} -> NDJSON stream of tool calls, then the answer
-//   POST /api/approve             {id, decision} -> answers a tool call waiting for your OK
+//   POST /api/approve             {id, decision, message?} -> answers a tool call waiting for your OK
 //   POST /api/new                 close your current run and start a fresh one
 //   GET  /api/logs                run logs you may see, newest first
 //   GET  /api/changes             changes you approved (admins: everyone's), newest first
@@ -13,17 +13,43 @@
 
 import { randomUUID } from "node:crypto";
 import type http from "node:http";
+import { canOpenApp } from "../../../src/auth/access.ts";
 import type { Identity } from "../../../src/auth/auth.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../../../src/http/json.ts";
 import type { AppRequest } from "../../../src/http/mounted-app.ts";
 import { config } from "../config.ts";
 import { describeError } from "../harness/logger.ts";
-import { BusyError, ChatSession, type ApprovalDecision } from "../harness/session.ts";
+import { BusyError, ChatSession, type ApprovalReply } from "../harness/session.ts";
+import type { ToolRegistry } from "../harness/registry.ts";
 import type { ToolServer } from "../harness/tool-server.ts";
 import { deleteLog, getRunOwner, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
-import type { ApprovalOutcome, ChangesResponse, ChatEvent, LogResponse, LogsResponse, Status } from "./protocol.ts";
+import type { ApprovalDecision, ApprovalOutcome, ChangesResponse, ChatEvent, LogResponse, LogsResponse, Status } from "./protocol.ts";
 
-const DECISIONS: ApprovalDecision[] = ["approve", "allow_for_chat", "decline"];
+/**
+ * Longest "change this" answer to an approval.
+ */
+const MAX_CHANGE_REQUEST_LENGTH = 1000;
+
+/**
+ * Reads the answer in a POST /api/approve body.
+ *
+ * @returns the reply for the agent and how the card should show it, or null if it isn't valid
+ */
+function parseApprovalReply(decision: string, message: string): { reply: ApprovalReply; outcome: ApprovalOutcome } | null {
+  switch (decision as ApprovalDecision) {
+    case "approve":
+      return { reply: "approve", outcome: "approved" };
+    case "allow_for_chat":
+      return { reply: "allow_for_chat", outcome: "allowed_for_chat" };
+    case "decline":
+      return { reply: "decline", outcome: "declined" };
+    case "change":
+      if (!message || message.length > MAX_CHANGE_REQUEST_LENGTH) return null;
+      return { reply: { changeRequest: message }, outcome: "change_requested" };
+    default:
+      return null;
+  }
+}
 
 /**
  * The AI API and the conversations behind it.
@@ -52,6 +78,14 @@ export function createAiApi(tools: ToolServer) {
   }
 
   /**
+   * The tools this person may use. Checked for every message, so a change to someone's apps counts
+   * right away.
+   */
+  function getToolsFor(requester: Identity): ToolRegistry {
+    return tools.registry.limitToApps((app) => canOpenApp(requester, { kind: "signed-in", app }));
+  }
+
+  /**
    * Closes this person's conversation (ending its run log) and starts a fresh one.
    */
   function startNewSessionFor(requester: Identity): ChatSession {
@@ -65,7 +99,7 @@ export function createAiApi(tools: ToolServer) {
    * Tool calls waiting for an answer, by a random ID that only goes to the person's own chat
    * stream. Only that person can answer it (see POST /api/approve), never the model.
    */
-  const pendingApprovals = new Map<string, { sessionKey: string; answer: (decision: ApprovalDecision) => void }>();
+  const pendingApprovals = new Map<string, { sessionKey: string; answer: (reply: ApprovalReply, outcome: ApprovalOutcome) => void }>();
 
   /**
    * Sends an approval request down the chat stream and waits for the person to answer it. Closing
@@ -74,7 +108,7 @@ export function createAiApi(tools: ToolServer) {
    * @param sendEvent writes to this person's chat stream
    * @param response the chat stream, to notice the page going away
    * @param signal aborted when the wait is over (timeout or run end)
-   * @returns the person's decision
+   * @returns the person's answer
    */
   function waitForApproval(
     requester: Identity,
@@ -82,20 +116,22 @@ export function createAiApi(tools: ToolServer) {
     sendEvent: (event: ChatEvent) => void,
     response: http.ServerResponse,
     signal: AbortSignal,
-  ): Promise<ApprovalDecision> {
+  ): Promise<ApprovalReply> {
     const id = randomUUID();
     return new Promise((resolve) => {
-      const finish = (decision: ApprovalDecision, outcome: ApprovalOutcome) => {
+      const finish = (reply: ApprovalReply, outcome: ApprovalOutcome) => {
         if (!pendingApprovals.delete(id)) return; // already answered
         signal.removeEventListener("abort", onGiveUp);
         response.off("close", onGiveUp);
-        if (!response.writableEnded) sendEvent({ type: "approval_result", id, outcome });
-        resolve(decision);
+        if (!response.writableEnded) {
+          sendEvent({ type: "approval_result", id, outcome, ...(typeof reply === "object" ? { message: reply.changeRequest } : {}) });
+        }
+        resolve(reply);
       };
       const onGiveUp = () => finish("decline", "no_answer");
       pendingApprovals.set(id, {
         sessionKey: requester.user ?? "",
-        answer: (decision) => finish(decision, decision === "approve" ? "approved" : decision === "allow_for_chat" ? "allowed_for_chat" : "declined"),
+        answer: finish,
       });
       signal.addEventListener("abort", onGiveUp, { once: true });
       response.once("close", onGiveUp);
@@ -122,10 +158,10 @@ export function createAiApi(tools: ToolServer) {
     return !isOpenConversation && !mightStillBeRunning(run, Date.now(), config.runCapMs);
   }
 
-  function buildStatus(session: ChatSession): Status {
+  function buildStatus(requester: Identity, session: ChatSession): Status {
     return {
       model: config.model,
-      tools: tools.registry.listToolNames(),
+      tools: getToolsFor(requester).listToolNames(),
       runId: session.runId,
       startedAt: session.startedAt.toISOString(),
       busy: session.busy,
@@ -168,7 +204,7 @@ export function createAiApi(tools: ToolServer) {
             ...(result.ok ? {} : { error: result.text }),
           }),
         onApprovalNeeded: (request, signal) => waitForApproval(requester, request, sendEvent, response, signal),
-      });
+      }, getToolsFor(requester));
       sendEvent({ type: "answer", text: answer });
     } catch (error) {
       sendEvent({ type: "error", message: describeError(error), busy: error instanceof BusyError });
@@ -181,21 +217,21 @@ export function createAiApi(tools: ToolServer) {
    */
   async function handleApiRequest({ request, response, path, requester }: AppRequest): Promise<void> {
     const route = `${request.method} ${path}`;
-    if (route === "GET /api/status") return sendJson(response, 200, buildStatus(getSessionFor(requester)));
+    if (route === "GET /api/status") return sendJson(response, 200, buildStatus(requester, getSessionFor(requester)));
     if (route === "POST /api/chat") return handleChat(requester, request, response);
     if (route === "POST /api/approve") {
       const body = await readJsonBody(request);
       const pending = pendingApprovals.get(asString(body.id));
-      const decision = asString(body.decision) as ApprovalDecision;
+      const answer = parseApprovalReply(asString(body.decision), asString(body.message).trim());
       // Someone else's approval answers exactly like a missing one.
       if (!pending || pending.sessionKey !== (requester.user ?? "")) return sendError(response, 404, "Nothing is waiting for that approval.");
-      if (!DECISIONS.includes(decision)) return sendError(response, 400, "decision must be approve, allow_for_chat or decline");
-      pending.answer(decision);
+      if (!answer) return sendError(response, 400, `decision must be approve, allow_for_chat, decline, or change with a message of up to ${MAX_CHANGE_REQUEST_LENGTH} characters`);
+      pending.answer(answer.reply, answer.outcome);
       return sendJson(response, 200, { ok: true });
     }
     if (route === "POST /api/new") {
       if (getSessionFor(requester).busy) return sendError(response, 409, "Still working on the previous message.");
-      return sendJson(response, 200, buildStatus(startNewSessionFor(requester)));
+      return sendJson(response, 200, buildStatus(requester, startNewSessionFor(requester)));
     }
     if (route === "GET /api/changes") {
       const changes = (await listChanges(config.logDir)).filter((change) => canSeeRun(requester, change.user));

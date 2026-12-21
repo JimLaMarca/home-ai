@@ -25,6 +25,19 @@ really sign out, use the home page.
 
 Mealie's phone apps can't get through the gateway. Use the website instead.
 
+## Letting the AI use Kitchen
+
+The AI has its own Mealie account, so it can't manage accounts and you can see what it added.
+
+1. In Kitchen, as an admin, open `/admin/manage/users` and create a user named `home-ai`. Use the same
+   group and household as yours, a made-up email like `home-ai@home.local`, and a strong password. Leave
+   every permission off.
+2. Run `npm run kitchen:connect-ai` and type that password. It saves a token in `.env`, not the
+   password.
+3. Restart the home server.
+
+Run it again any time to replace the token. To disconnect the AI, delete the account in Kitchen.
+
 ## Importing the Food Planner
 
 `import/food-planner.json` has 73 recipes from the Google Sheet. The import needs a token from your

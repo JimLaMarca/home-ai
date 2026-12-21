@@ -17,9 +17,9 @@ import type { ToolRegistry } from "./registry.ts";
 const APPROVAL_TIMEOUT_MS = 5 * 60_000;
 
 /**
- * The user's answer to an approval prompt.
+ * The user's answer to an approval prompt: a plain choice, or what they want changed.
  */
-export type ApprovalDecision = "approve" | "allow_for_chat" | "decline";
+export type ApprovalReply = "approve" | "allow_for_chat" | "decline" | { changeRequest: string };
 
 /**
  * What a front end passes to ask(): progress callbacks, plus how to ask the user for approval.
@@ -29,7 +29,7 @@ export type ChatEvents = AgentEvents & {
    * Show the request to the user and resolve with their answer. Should settle when signal aborts
    * (the run ended or the wait timed out); without it, tools that change things never run.
    */
-  onApprovalNeeded?: (request: ApprovalRequest, signal: AbortSignal) => Promise<ApprovalDecision>;
+  onApprovalNeeded?: (request: ApprovalRequest, signal: AbortSignal) => Promise<ApprovalReply>;
 };
 
 export class BusyError extends Error {}
@@ -127,10 +127,11 @@ export class ChatSession {
    *
    * @param input the user's message
    * @param events optional callbacks for tool calls as they happen
+   * @param tools the tools for this one message, when the person may not use all of them
    * @returns the model's final answer
    * @throws BusyError if a message is already in progress, RunEndedError if the run has ended
    */
-  async ask(input: string, events: ChatEvents = {}): Promise<string> {
+  async ask(input: string, events: ChatEvents = {}, tools: ToolRegistry = this.#registry): Promise<string> {
     if (this.ended) throw new RunEndedError("This run has ended. Start a new chat.");
     if (this.#busy) throw new BusyError("Still working on the previous message.");
     this.#busy = true;
@@ -146,7 +147,7 @@ export class ChatSession {
         modelTimeoutMs: this.#config.modelTimeoutMs,
         toolTimeoutMs: this.#config.toolTimeoutMs,
         runSignal: this.#run.signal,
-        registry: this.#registry,
+        registry: tools,
         logger: this.logger,
         onToolCall: events.onToolCall,
         onToolResult: events.onToolResult,
@@ -170,18 +171,19 @@ export class ChatSession {
     if (!events.onApprovalNeeded) return { approved: false, reason: "no_answer" };
 
     const waitSignal = AbortSignal.any([runSignal, AbortSignal.timeout(APPROVAL_TIMEOUT_MS)]);
-    let decision: ApprovalDecision;
+    let reply: ApprovalReply;
     try {
-      decision = await events.onApprovalNeeded(request, waitSignal);
+      reply = await events.onApprovalNeeded(request, waitSignal);
     } catch {
       return { approved: false, reason: "no_answer" };
     }
     if (waitSignal.aborted) return { approved: false, reason: "no_answer" };
-    if (decision === "allow_for_chat") {
+    if (typeof reply === "object") return { approved: false, reason: "change_requested", message: reply.changeRequest };
+    if (reply === "allow_for_chat") {
       this.#allowedForChat.add(request.name);
       return { approved: true, how: "allowed_for_chat" };
     }
-    return decision === "approve" ? { approved: true, how: "approved" } : { approved: false, reason: "declined" };
+    return reply === "approve" ? { approved: true, how: "approved" } : { approved: false, reason: "declined" };
   }
 
   /**

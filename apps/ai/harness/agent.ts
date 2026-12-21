@@ -28,7 +28,13 @@ export type ApprovalRequest = { name: string; args: Record<string, unknown>; des
 /**
  * How the user answered: approved (and how), or declined.
  */
-export type ApprovalAnswer = { approved: true; how: "approved" | "allowed_for_chat" } | { approved: false; reason: "declined" | "no_answer" };
+export type ApprovalAnswer = { approved: true; how: "approved" | "allowed_for_chat" } | Refusal;
+
+/**
+ * Why a tool call didn't run. message is what the user wants changed, in their own words.
+ * "not_changed" means the model then sent the same call again, so the user wasn't asked.
+ */
+type Refusal = { approved: false; reason: "declined" | "no_answer" } | { approved: false; reason: "change_requested" | "not_changed"; message: string };
 
 /**
  * Asks the user whether a tool may run. Must settle (declined is fine) when signal aborts.
@@ -76,6 +82,7 @@ function millisecondsSince(startedAt: number): number {
  */
 export async function runAgent(messages: Message[], options: AgentOptions): Promise<string> {
   const { logger, registry, runSignal } = options;
+  let callToChange = null as { call: string; message: string } | null; // what the user just asked to change
 
   for (let turn = 1; turn <= options.maxTurns; turn++) {
     // Each model call gets its own timeout, combined with the run-wide cap. Whichever fires first wins.
@@ -114,6 +121,7 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       return assistantMessage.content;
     }
 
+    const changeRequests: string[] = [];
     for (const toolCall of toolCalls) {
       const name = toolCall.function.name;
       const args = parseToolArguments(toolCall.function.arguments);
@@ -122,18 +130,23 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       // Tools that change something wait here for the user. The model can't skip this: the
       // answer comes from the person, through the front end, never from the model's reply.
       let approval: ApprovalAnswer | undefined;
-      if (registry.needsApproval(name)) {
+      const call = JSON.stringify([name, args]);
+      if (callToChange?.call === call) {
+        // Models sometimes send the same thing again. Don't make the user turn it down twice.
+        approval = { approved: false, reason: "not_changed", message: callToChange.message };
+      } else if (registry.needsApproval(name)) {
         const request = { name, args, description: registry.describeTool(name) };
         approval = options.approveToolCall
           ? await options.approveToolCall(request, runSignal)
           : { approved: false, reason: "no_answer" };
         if (runSignal.aborted) throw runSignal.reason; // the run ended while waiting
+        callToChange = !approval.approved && approval.reason === "change_requested" ? { call, message: approval.message } : null;
       }
 
       const toolStartedAt = performance.now(); // after approval, so waiting on the user doesn't count
       let result: ToolResult;
       if (approval && !approval.approved) {
-        result = { ok: false, declined: true, text: describeDecline(approval.reason) };
+        result = { ok: false, declined: true, text: describeRefusal(approval) };
       } else {
         try {
           const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(options.toolTimeoutMs)]);
@@ -159,7 +172,10 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       });
       options.onToolResult?.(name, result);
       messages.push({ role: "tool", tool_name: name, content: result.text });
+      if (approval && "message" in approval) changeRequests.push(writeChangeRequest(name, approval.message));
     }
+    // After all the tool results, so they stay next to the calls they belong to.
+    if (changeRequests.length > 0) messages.push({ role: "user", content: changeRequests.join("\n\n") });
   }
 
   logger.log("max_turns", { maxTurns: options.maxTurns });
@@ -169,9 +185,19 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
 /**
  * What the model hears when the user didn't approve a tool call.
  */
-function describeDecline(reason: "declined" | "no_answer"): string {
-  const why = reason === "declined" ? "The user declined this" : "The user didn't approve this in time";
-  return `${why}, so nothing was changed. Don't try it again unless they ask; check what they'd like instead.`;
+function describeRefusal(refusal: Refusal): string {
+  if (refusal.reason === "change_requested") return "Not done: nothing was changed. The user answered with a change, in their next message.";
+  if (refusal.reason === "not_changed") return "Not done: nothing was changed. These are the same values the user just asked you to change.";
+  const why = refusal.reason === "declined" ? "The user pressed Cancel" : "The user didn't answer in time";
+  return `Not done: nothing was changed, and nothing is waiting for approval. ${why}. Tell them it wasn't done and ask what they'd like instead. Don't try it again unless they ask.`;
+}
+
+/**
+ * What the user wants changed, as a message from them. Local models follow the user's own messages
+ * much better than the same words inside a tool result.
+ */
+function writeChangeRequest(toolName: string, message: string): string {
+  return `I didn't approve that ${toolName} call, so it isn't done. I want it changed: "${message}"\nCall ${toolName} again with new values that do what I said, and keep the rest the same. If I don't want it at all anymore, don't call it.`;
 }
 
 /**

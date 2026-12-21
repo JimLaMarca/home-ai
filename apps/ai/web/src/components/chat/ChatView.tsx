@@ -58,7 +58,7 @@ export function ChatView({ chat, onNewChat, onShowLogs }: ChatViewProps) {
       <Transcript
         entries={chat.entries}
         busy={chat.busy && !chat.waitingForApproval} // no thinking dots while it's waiting on you
-        onAnswerApproval={(approvalId, decision) => void chat.answerApproval(approvalId, decision)}
+        onAnswerApproval={(approvalId, decision, message) => void chat.answerApproval(approvalId, decision, message)}
         onBackgroundClick={() => inputRef.current?.focus()}
       />
       <PromptBar inputRef={inputRef} disabled={chat.busy} onClearScreen={chat.clearScreen} onSubmit={handleSubmit} />
