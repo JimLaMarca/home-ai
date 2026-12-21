@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { deleteLog, findChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "../../src/api/logs.ts";
+import { deleteLog, findChanges, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "../../src/api/logs.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
 const line = (o: object) => JSON.stringify(o) + "\n";
@@ -101,4 +101,15 @@ test("findChanges keeps only approved tool calls that worked", () => {
       ["jim", "check_off_grocery_items", "allowed_for_chat", "Checked off: milk"],
     ],
   );
+});
+
+test("changes come from every run, not just the 200 the Logs tab lists", async () => {
+  const busyDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-busy-logs-"));
+  const change = { ts: "2026-01-01T00:00:00.000Z", event: "tool_call", tool: "add_grocery_items", ok: true, approval: "approved" };
+  writeFileSync(path.join(busyDir, "2026-01-01T00-00-00-000Z-aaaa1111.jsonl"), line(change));
+  for (let index = 0; index < 200; index++) {
+    writeFileSync(path.join(busyDir, `2026-01-02T00-00-00-${String(index).padStart(3, "0")}Z-bbbb2222.jsonl`), line({ event: "run_start" }));
+  }
+  assert.equal((await listLogs(busyDir)).length, 200);
+  assert.equal((await listChanges(busyDir)).length, 1);
 });

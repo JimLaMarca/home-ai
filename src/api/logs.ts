@@ -43,25 +43,33 @@ export function getRunOwner(events: LogEvent[]): string | null {
 }
 
 /**
- * Summarizes the newest runs (up to 200), newest first, for the list in the Logs tab.
+ * Finds the ID of every run in the logs folder, newest first.
  *
- * @param logDir the logs folder
- * @returns one summary per run, or [] if there's no logs folder yet
+ * @returns the IDs, or [] if there's no logs folder yet
  */
-export async function listLogs(logDir: string): Promise<Omit<LogSummary, "canDelete">[]> {
+async function listRunIds(logDir: string): Promise<string[]> {
   let fileNames: string[];
   try {
     fileNames = await readdir(logDir);
   } catch {
     return []; // no logs folder yet
   }
-  const runIds = fileNames
+  return fileNames
     .filter((fileName) => fileName.endsWith(".jsonl"))
     .map((fileName) => fileName.slice(0, -".jsonl".length))
     .filter((runId) => ID_PATTERN.test(runId))
     .sort() // IDs start with an ISO timestamp, so this is oldest to newest
-    .reverse()
-    .slice(0, MAX_LISTED);
+    .reverse();
+}
+
+/**
+ * Summarizes the newest runs (up to 200), newest first, for the list in the Logs tab.
+ *
+ * @param logDir the logs folder
+ * @returns one summary per run, or [] if there's no logs folder yet
+ */
+export async function listLogs(logDir: string): Promise<Omit<LogSummary, "canDelete">[]> {
+  const runIds = (await listRunIds(logDir)).slice(0, MAX_LISTED);
 
   return Promise.all(
     runIds.map(async (runId) => summarizeLog(runId, parseLogLines(await readFile(path.join(logDir, `${runId}.jsonl`), "utf8")))),
@@ -87,12 +95,12 @@ export function findChanges(runId: string, events: LogEvent[]): ChangeEntry[] {
 }
 
 /**
- * Every approved change in the newest runs (up to 200), newest first.
+ * Every approved change in the logs, newest first. Old logs get deleted, so this can't grow forever.
  *
  * @param logDir the logs folder
  */
 export async function listChanges(logDir: string): Promise<ChangeEntry[]> {
-  const runIds = (await listLogs(logDir)).map((logSummary) => logSummary.runId);
+  const runIds = await listRunIds(logDir);
   const changesPerRun = await Promise.all(
     runIds.map(async (runId) => findChanges(runId, (await readLog(logDir, runId)) ?? [])),
   );

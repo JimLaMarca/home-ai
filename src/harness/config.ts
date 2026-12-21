@@ -24,6 +24,7 @@ export const config = {
   model: process.env.HOME_AI_MODEL ?? "gemma4:26b-a4b-it-qat",
   docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
+  logKeepDays: readPositiveNumber("HOME_AI_LOG_KEEP_DAYS", 30), // older logs, and the changes in them, get deleted
   dataDir: process.env.HOME_AI_DATA ?? path.join(projectRoot, "data"), // users and sessions
   certDir: path.join(projectRoot, "certs"), // made by `npm run cert`
   rulesFile: process.env.HOME_AI_RULES ?? path.join(projectRoot, "rules.md"), // your own instructions for the model

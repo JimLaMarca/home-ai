@@ -37,6 +37,7 @@ import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { config } from "../harness/config.ts";
+import { startLogCleanup } from "../harness/log-cleanup.ts";
 import { describeError } from "../harness/logger.ts";
 import { BusyError, ChatSession, type ApprovalDecision } from "../harness/session.ts";
 import { startToolServer } from "../harness/tool-server.ts";
@@ -505,6 +506,8 @@ const loginRequired = await auth.required();
 console.log(`  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`);
 if (TLS) console.log(`  HTTPS on · new devices: install ${SCHEME}://<this address>:${PORT}/ca.crt once`);
 console.log(`  model ${config.model} · tools: ${tools.registry.listToolNames().join(", ")}`);
+
+startLogCleanup(config.logDir, config.logKeepDays);
 
 /**
  * Closes every conversation (so their logs get a run_end line), the server, and the tool server.
