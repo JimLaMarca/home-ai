@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { config } from "../src/harness/config.ts";
+import { config } from "../src/config.ts";
 
 const certDir = config.certDir;
 const certPath = (fileName: string) => path.join(certDir, fileName);
@@ -41,7 +41,7 @@ if (!existsSync(certPath("ca.crt")) || !existsSync(certPath("ca.key"))) {
 
 // 2. The server certificate, for every name and address devices might use to reach this machine.
 const host = os.hostname().toLowerCase().replace(/\.local$/, "");
-const dnsNames = new Set(["localhost", host, `${host}.local`, ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase())]);
+const dnsNames = new Set(["localhost", host, `${host}.local`, config.publicHost, ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase())]);
 const ips = new Set(["127.0.0.1"]);
 for (const addresses of Object.values(os.networkInterfaces())) {
   for (const networkAddress of addresses ?? []) {
@@ -60,6 +60,9 @@ writeFileSync(
   extFile,
   [
     "basicConstraints=CA:FALSE",
+    // Which key this is, and which CA signed it. Python, which Mealie runs on, requires both.
+    "subjectKeyIdentifier=hash",
+    "authorityKeyIdentifier=keyid,issuer",
     "keyUsage=critical,digitalSignature",
     "extendedKeyUsage=serverAuth",
     `subjectAltName=${altNames.join(",")}`,

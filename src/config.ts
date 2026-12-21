@@ -1,0 +1,43 @@
+// The home server's settings. Environment variables override the defaults. Each app has its own
+// config.ts for settings only it uses.
+
+import path from "node:path";
+import { getLocalHostname } from "./http/hosts.ts";
+
+/**
+ * Reads a number setting from the environment, or uses the fallback if it isn't set.
+ *
+ * @param name the environment variable, like "HOME_AI_PORT"
+ * @param fallback the value to use when it isn't set
+ * @throws if it's set to something that isn't a positive number
+ */
+export function readPositiveNumber(name: string, fallback: number): number {
+  const rawValue = process.env[name];
+  const value = rawValue === undefined ? fallback : Number(rawValue);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a positive number`);
+  return value;
+}
+
+export const projectRoot = path.resolve(import.meta.dirname, "..");
+
+export const config = {
+  dataDir: process.env.HOME_AI_DATA ?? path.join(projectRoot, "data"), // users and sessions
+  certDir: path.join(projectRoot, "certs"), // made by `npm run cert`
+
+  // By default only this machine can reach the server. HOME_AI_HOST=0.0.0.0 opens it to your
+  // network, which requires HTTPS and at least one user account (see src/server.ts).
+  webPort: readPositiveNumber("HOME_AI_PORT", 4321),
+  webHost: process.env.HOME_AI_HOST ?? "127.0.0.1",
+  webAllowedHosts: (process.env.HOME_AI_ALLOWED_HOSTS ?? "").split(",").filter((hostname) => hostname.trim()),
+
+  // The one name to use for this server in links between apps. A login only carries over between
+  // apps on the same name.
+  publicHost: (process.env.HOME_AI_PUBLIC_HOST ?? getLocalHostname()).trim().toLowerCase(),
+
+  // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
+  // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your
+  // domain later. HOME_AI_TLS=off forces plain HTTP (only allowed for local-only use).
+  tlsEnabled: process.env.HOME_AI_TLS !== "off",
+  tlsCertFile: process.env.HOME_AI_TLS_CERT ?? path.join(projectRoot, "certs", "server.crt"),
+  tlsKeyFile: process.env.HOME_AI_TLS_KEY ?? path.join(projectRoot, "certs", "server.key"),
+};

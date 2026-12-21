@@ -1,0 +1,63 @@
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import { isAllowedHost } from "./hosts.ts";
+import { sendError } from "./json.ts";
+
+export type TlsFiles = { cert: Buffer; key: Buffer };
+
+type ListenerOptions = {
+  port: number;
+  allowedHosts: Set<string>;
+  /**
+   * null runs plain HTTP, which is only OK when nothing but this machine can connect
+   */
+  tls: TlsFiles | null;
+  onRequest: http.RequestListener;
+};
+
+/**
+ * Makes the server for one port. With a certificate it speaks HTTPS, and sends anyone who types
+ * the address without https:// to the HTTPS version.
+ *
+ * @returns the server, not listening yet
+ */
+export function createListener({ port, allowedHosts, tls, onRequest }: ListenerOptions): net.Server {
+  if (!tls) return http.createServer(onRequest);
+
+  const tlsServer = https.createServer(tls, onRequest);
+  const redirectServer = http.createServer((request, response) => {
+    // Only to an allowed host, so this can't be used to bounce people to some other site.
+    if (!isAllowedHost(request.headers.host, allowedHosts, port)) return sendError(response, 403, "Forbidden host");
+    response.writeHead(308, { location: `https://${request.headers.host}${request.url ?? "/"}` });
+    response.end();
+  });
+
+  // One port, both protocols: an HTTPS connection always starts with byte 0x16 (a TLS
+  // handshake), so peek at the first byte and hand the connection to the right server.
+  return net.createServer((socket) => {
+    socket.once("data", (firstChunk) => {
+      socket.pause();
+      socket.unshift(firstChunk);
+      const isTlsHandshake = firstChunk[0] === 0x16;
+      (isTlsHandshake ? tlsServer : redirectServer).emit("connection", socket);
+      process.nextTick(() => socket.resume());
+    });
+    socket.on("error", () => socket.destroy());
+  });
+}
+
+/**
+ * Starts listening.
+ *
+ * @throws if the port is taken or can't be opened
+ */
+export function listen(server: net.Server, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+}

@@ -1,0 +1,55 @@
+# Mealie, the recipe app behind Kitchen. Start it with `npm run kitchen:up`, which fills in the
+# ${...} values. Only the variables named here reach the container, never the whole .env file.
+
+name: kitchen
+
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0
+    container_name: kitchen-mealie
+    restart: unless-stopped
+    ports:
+      # This machine only. Everyone else goes through the gateway, which checks the home login.
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - ${KITCHEN_DATA:?run npm run kitchen:up}:/app/data/
+      - ${KITCHEN_CA:?run npm run kitchen:up}:/certs/ca.crt:ro
+    extra_hosts:
+      # So Mealie can reach the home server by the same name browsers use.
+      - ${KITCHEN_HOME_HOST:?run npm run kitchen:up}:host-gateway
+    environment:
+      BASE_URL: ${KITCHEN_URL:?run npm run kitchen:up}
+      ALLOW_SIGNUP: "false"
+      TZ: America/New_York
+      PUID: ${KITCHEN_UID:?run npm run kitchen:up}
+      PGID: ${KITCHEN_GID:?run npm run kitchen:up}
+      # Whose X-Forwarded headers to believe. Mealie's own default is everyone.
+      HOST_IP: ${KITCHEN_PROXY_IP:?run npm run kitchen:up}
+      # Signing in with the home login (src/oidc).
+      OIDC_AUTH_ENABLED: "true"
+      OIDC_CONFIGURATION_URL: ${KITCHEN_OIDC_URL:?run npm run kitchen:up}
+      OIDC_CLIENT_ID: kitchen
+      OIDC_CLIENT_SECRET: ${KITCHEN_LOGIN_SECRET:?run npm run kitchen:up}
+      OIDC_USER_CLAIM: preferred_username
+      OIDC_USER_GROUP: kitchen
+      OIDC_ADMIN_GROUP: kitchen-admin
+      OIDC_AUTO_REDIRECT: "true"
+      OIDC_REMEMBER_ME: "true"
+      OIDC_PROVIDER_NAME: Home
+      OIDC_TLS_CACERTFILE: /certs/ca.crt
+      # Hides Mealie's own password form. The gateway is what refuses passwords (index.ts). If the
+      # home login ever breaks, set this to "true", run `npm run kitchen:up`, and use the form on
+      # this computer at http://127.0.0.1:9000/login?direct=1.
+      ALLOW_PASSWORD_LOGIN: "false"
+    deploy:
+      resources:
+        limits:
+          memory: 1000M
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed, so HOST_IP above can name one exact address.
+        - subnet: 172.30.87.0/24
+          gateway: 172.30.87.1

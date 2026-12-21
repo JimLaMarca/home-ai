@@ -1,0 +1,153 @@
+import { useCallback, useRef, useState } from "react";
+import { api, type ApprovalDecision, type ApprovalOutcome, type ChatEvent } from "../api/client";
+
+/**
+ * One line in the chat.
+ */
+export type TranscriptEntry =
+  | { id: number; kind: "user"; text: string }
+  | { id: number; kind: "ai"; text: string }
+  | { id: number; kind: "tool"; name: string; args: Record<string, unknown>; status: "running" | "ok" | "failed" | "declined"; error?: string }
+  | {
+      id: number;
+      kind: "approval";
+      approvalId: string;
+      name: string;
+      title: string;
+      args: Record<string, unknown>;
+      preview?: string; // exactly what would change, when the tool can say
+      state: "waiting" | "sending" | ApprovalOutcome;
+      changeRequest?: string; // what you asked to change, once you have
+    }
+  | { id: number; kind: "info"; text: string }
+  | { id: number; kind: "error"; text: string };
+
+type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
+type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
+
+/**
+ * A transcript entry before it gets its ID. (A plain Omit<TranscriptEntry, "id"> would merge
+ * the kinds together, so this applies Omit to each kind separately.)
+ */
+type NewTranscriptEntry = TranscriptEntry extends infer Entry ? (Entry extends TranscriptEntry ? Omit<Entry, "id"> : never) : never;
+
+/**
+ * The chat transcript and sending messages. Components just render `entries` and call
+ * `sendMessage`; the streaming and bookkeeping all happen in here.
+ *
+ * @param onSettled called after each message finishes, whether it worked or not
+ * @returns the entries to show, whether it's busy, whether a change is waiting for your OK, and the
+ *   actions: sendMessage, answerApproval, addInfo, addError, clearScreen
+ */
+export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
+  const [entries, setEntries] = useState<TranscriptEntry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const nextId = useRef(0);
+
+  const addEntry = useCallback((entry: NewTranscriptEntry) => {
+    const id = nextId.current++;
+    setEntries((previous) => [...previous, { ...entry, id } as TranscriptEntry]);
+  }, []);
+
+  /**
+   * Marks the oldest still-running call to this tool as done, ok or failed.
+   *
+   * @param toolName which tool finished
+   * @param status how it went
+   * @param error what went wrong, when it failed
+   */
+  const finishToolCall = useCallback((toolName: string, status: ToolEntry["status"], error?: string) => {
+    setEntries((previous) => {
+      const index = previous.findIndex((entry) => entry.kind === "tool" && entry.name === toolName && entry.status === "running");
+      if (index === -1) return previous;
+      const updated = [...previous];
+      updated[index] = { ...(previous[index] as ToolEntry), status, error };
+      return updated;
+    });
+  }, []);
+
+  /**
+   * Updates an approval card's state.
+   */
+  const setApprovalState = useCallback((approvalId: string, state: ApprovalEntry["state"], changeRequest?: string) => {
+    setEntries((previous) =>
+      previous.map((entry) => (entry.kind === "approval" && entry.approvalId === approvalId ? { ...entry, state, changeRequest } : entry)),
+    );
+  }, []);
+
+  const handleChatEvent = useCallback(
+    (event: ChatEvent) => {
+      switch (event.type) {
+        case "tool_call":
+          addEntry({ kind: "tool", name: event.name, args: event.args, status: "running" });
+          break;
+        case "tool_result":
+          if (event.declined) finishToolCall(event.name, "declined");
+          else finishToolCall(event.name, event.ok ? "ok" : "failed", event.error);
+          break;
+        case "approval_request":
+          addEntry({ kind: "approval", approvalId: event.id, name: event.name, title: event.title, args: event.args, preview: event.preview, state: "waiting" });
+          break;
+        case "approval_result":
+          setApprovalState(event.id, event.outcome, event.message);
+          break;
+        case "answer":
+          addEntry({ kind: "ai", text: event.text });
+          break;
+        case "info":
+          addEntry({ kind: "info", text: event.text });
+          break;
+        case "error":
+          addEntry({ kind: "error", text: event.message });
+          break;
+      }
+    },
+    [addEntry, finishToolCall, setApprovalState],
+  );
+
+  /**
+   * Sends a message to the agent and shows everything it does until the answer comes back.
+   */
+  const sendMessage = useCallback(
+    async (message: string) => {
+      addEntry({ kind: "user", text: message });
+      setBusy(true);
+      try {
+        await api.sendChatMessage(message, handleChatEvent);
+      } catch (error) {
+        addEntry({ kind: "error", text: (error as Error).message });
+      } finally {
+        setBusy(false);
+        onSettled?.();
+      }
+    },
+    [addEntry, handleChatEvent, onSettled],
+  );
+
+  /**
+   * Sends your answer to a change that's waiting for approval. The card updates when the server
+   * confirms it (the approval_result event).
+   */
+  const answerApproval = useCallback(
+    async (approvalId: string, decision: ApprovalDecision, message?: string) => {
+      setApprovalState(approvalId, "sending");
+      try {
+        await api.answerApproval(approvalId, decision, message);
+      } catch (error) {
+        setApprovalState(approvalId, "waiting");
+        addEntry({ kind: "error", text: (error as Error).message });
+      }
+    },
+    [addEntry, setApprovalState],
+  );
+
+  const waitingForApproval = entries.some((entry) => entry.kind === "approval" && (entry.state === "waiting" || entry.state === "sending"));
+
+  const addInfo = useCallback((text: string) => addEntry({ kind: "info", text }), [addEntry]);
+  const addError = useCallback((text: string) => addEntry({ kind: "error", text }), [addEntry]);
+  const clearScreen = useCallback(() => setEntries([]), []);
+
+  return { entries, busy, waitingForApproval, sendMessage, answerApproval, addInfo, addError, clearScreen };
+}
+
+export type Chat = ReturnType<typeof useChat>;

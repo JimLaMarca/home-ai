@@ -1,6 +1,6 @@
-// `npm run dev`: runs the API server (:4321) and the Vite dev server (:5173) together.
-// Open http://localhost:5173: edits to the React app show up instantly, and /api calls are
-// forwarded to the API server. Ctrl+C stops both.
+// `npm run dev`: runs the home server (:4321) and a Vite dev server for each web page (home on
+// :5173, the AI on :5174) together. Open http://localhost:5173: edits to the pages show up
+// instantly, and API calls are forwarded to the home server. Ctrl+C stops everything.
 
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
@@ -28,5 +28,6 @@ function stopAll(code: number): void {
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
 
-start("api", ["src/api/server.ts"]);
-start("vite", ["node_modules/vite/bin/vite.js"]);
+start("server", ["src/server.ts"]);
+start("home page", ["node_modules/vite/bin/vite.js", "--config", "web/vite.config.ts"]);
+start("AI page", ["node_modules/vite/bin/vite.js", "--config", "apps/ai/web/vite.config.ts"]);

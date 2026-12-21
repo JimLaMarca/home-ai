@@ -1,0 +1,168 @@
+// Starts the home server: checks it's safe to open, starts the apps, and listens.
+//
+// By default it listens on 127.0.0.1, so only this machine can connect. HOME_AI_HOST=0.0.0.0 opens
+// it to your network, and then it refuses to start without HTTPS and an account.
+
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { apps } from "./apps.ts";
+import { Auth } from "./auth/auth.ts";
+import { SessionStore } from "./auth/sessions.ts";
+import { UserStore } from "./auth/users.ts";
+import { config, projectRoot } from "./config.ts";
+import { createGatewayHandler } from "./gateway/gateway.ts";
+import { createHomeHandler } from "./home.ts";
+import type net from "node:net";
+import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
+import { loadOidcKeys } from "./oidc/keys.ts";
+import { createLoginService } from "./oidc/login-service.ts";
+import { createListener, listen, type TlsFiles } from "./http/listener.ts";
+
+const { webHost: host, webPort: port } = config;
+
+/**
+ * Prints a startup problem and stops the server.
+ */
+function exitWithError(message: string): never {
+  console.error(`[fatal] ${message}`);
+  process.exit(1);
+}
+
+/**
+ * Loads the HTTPS certificate.
+ *
+ * @returns the certificate and key, or null when HTTPS is off or `npm run cert` hasn't been run
+ */
+function loadTlsFiles(): TlsFiles | null {
+  if (!config.tlsEnabled) return null;
+  const filesExist = existsSync(config.tlsCertFile) && existsSync(config.tlsKeyFile);
+  const filesWereChosen = process.env.HOME_AI_TLS_CERT || process.env.HOME_AI_TLS_KEY;
+  if (filesWereChosen && !filesExist) exitWithError("HOME_AI_TLS_CERT / HOME_AI_TLS_KEY point at files that don't exist.");
+  return filesExist ? { cert: readFileSync(config.tlsCertFile), key: readFileSync(config.tlsKeyFile) } : null;
+}
+
+const tls = loadTlsFiles();
+const scheme = tls ? "https" : "http";
+const users = new UserStore(path.join(config.dataDir, "users.json"));
+const userCount = await users.count();
+
+if (!isLoopback(host)) {
+  // Never open the server to the network unencrypted or without accounts.
+  if (!tls) {
+    exitWithError(
+      `HOME_AI_HOST=${host} opens the web UI to your network, which needs HTTPS so passwords\n` +
+        "        can't be read off the Wi-Fi. Run `npm run cert` once, then start again.",
+    );
+  }
+  if (userCount === 0) {
+    exitWithError(
+      `HOME_AI_HOST=${host} opens the web UI to your network, which needs an account.\n` +
+        "        Create one: npm run user -- add <name>",
+    );
+  }
+}
+
+const auth = new Auth({
+  users,
+  sessions: new SessionStore(path.join(config.dataDir, "sessions.json")),
+  alwaysRequired: !isLoopback(host),
+});
+
+const mountedApps = apps.filter((app) => app.kind === "mounted");
+const unavailableApps = new Set<string>();
+for (const { id, name, app } of mountedApps) {
+  try {
+    await app.start();
+  } catch (error) {
+    // One broken app shouldn't take the rest down.
+    unavailableApps.add(id);
+    console.error(`[apps] ${name} failed to start: ${String(error)}`);
+  }
+}
+
+const allowedHosts = getAllowedHostnames([...config.webAllowedHosts, config.publicHost]);
+const homeOrigin = `https://${config.publicHost}:${port}`;
+const usesLoginService = tls !== null && apps.some((app) => app.kind === "external" && app.app.login);
+const loginService = usesLoginService
+  ? createLoginService({ homeOrigin, apps, auth, users, keys: loadOidcKeys(path.join(config.dataDir, "oidc", "keys.json")) })
+  : null;
+const server = createListener({
+  port,
+  allowedHosts,
+  tls,
+  onRequest: createHomeHandler({
+    auth,
+    users,
+    apps,
+    unavailableApps,
+    loginService,
+    port,
+    allowedHosts,
+    secure: tls !== null,
+    caFile: path.join(config.certDir, "ca.crt"),
+    webFolder: path.join(projectRoot, "dist", "home"),
+  }),
+});
+
+try {
+  await listen(server, port, host);
+} catch (error) {
+  const portInUse = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
+  console.error(
+    portInUse
+      ? `[fatal] port ${port} is already in use. Is the web UI already running? Or set HOME_AI_PORT.`
+      : `[fatal] could not start the web server: ${String(error)}`,
+  );
+  await stopApps();
+  process.exit(1);
+}
+
+console.log(`home-ai · ${scheme}://localhost:${port}`);
+if (!isLoopback(host)) console.log(`  on your network: ${getNetworkUrls(port, scheme).join("  ")}`);
+const loginRequired = await auth.required();
+const gateways = await startGateways(loginRequired);
+console.log(`  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`);
+if (tls) console.log(`  HTTPS on · new devices: install ${scheme}://<this address>:${port}/ca.crt once`);
+for (const { id, name, app } of mountedApps) {
+  console.log(`  ${name}: ${unavailableApps.has(id) ? "not running, see the error above" : app.describe()}`);
+}
+
+/**
+ * Opens a port for each app that runs as its own server. That needs HTTPS and a login, since the
+ * login is the only thing in front of those apps.
+ *
+ * @returns the gateways that started
+ */
+async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
+  const started: net.Server[] = [];
+  for (const app of apps.filter((entry) => entry.kind === "external")) {
+    try {
+      if (!tls) throw new Error("needs HTTPS (run `npm run cert`)");
+      if (!hasLogin) throw new Error("needs an account (run `npm run user -- add <name>`)");
+      const onRequest = createGatewayHandler({ app, auth, allowedHosts, homeOrigin });
+      const gateway = createListener({ port: app.app.port, allowedHosts, tls, onRequest });
+      await listen(gateway, app.app.port, host);
+      started.push(gateway);
+      console.log(`  ${app.name}: ${app.href}${app.app.login ? "" : " (with its own login; `npm run kitchen:up` connects it to yours)"}`);
+    } catch (error) {
+      unavailableApps.add(app.id);
+      console.log(`  ${app.name}: off, ${(error as Error).message}`);
+    }
+  }
+  return started;
+}
+
+async function stopApps(): Promise<void> {
+  for (const { app } of mountedApps) await app.stop();
+}
+
+/**
+ * Stops the server and the apps (so every conversation's log gets a run_end line).
+ */
+async function shutdown(): Promise<void> {
+  for (const listener of [server, ...gateways]) listener.close();
+  await stopApps();
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
