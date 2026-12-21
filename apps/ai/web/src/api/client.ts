@@ -37,19 +37,22 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id, decision, message } satisfies ApprovalRequestBody),
     }),
+  stopChat: () => postAction<{ ok: true }>("/ai/api/stop"),
   deleteLog: (runId: string) => requestJson<{ deleted: string }>(`/ai/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
 
   /**
    * Sends a chat message and streams back what the agent does.
    *
    * @param onEvent called for each event as it arrives: tool calls, tool results, then the answer
+   * @param signal gives up on the stream, for when it has gone quiet
    * @returns once the stream ends
    */
-  async sendChatMessage(message: string, onEvent: (event: ChatEvent) => void): Promise<void> {
+  async sendChatMessage(message: string, onEvent: (event: ChatEvent) => void, signal?: AbortSignal): Promise<void> {
     const response = await fetch("/ai/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ message } satisfies ChatRequest),
+      signal,
     });
     if (!response.ok || !response.body) return throwResponseError(response);
     for await (const event of readNdjson(response.body)) {

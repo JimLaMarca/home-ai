@@ -7,8 +7,9 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { config } from "../../config.ts";
 import type { Message } from "../../harness/ollama.ts";
+import { NO_ANSWER_REPLY } from "../../harness/agent.ts";
 import { ToolRegistry, type ToolResult } from "../../harness/registry.ts";
-import { ChatSession, readRules, type ApprovalReply } from "../../harness/session.ts";
+import { ChatSession, readRules, StoppedError, type ApprovalReply } from "../../harness/session.ts";
 
 // A pretend Ollama: whenever the conversation doesn't end with a tool result, it asks for the
 // tool named in the last user message; once it has a result, it answers with that result.
@@ -84,7 +85,7 @@ test("a tool that changes something never runs without a way to ask the user", a
   const { session, calls } = makeSession();
   const answer = await session.ask("change_list");
   assert.equal(calls.change_list, 0);
-  assert.match(answer, /nothing was changed.*didn't answer in time/);
+  assert.equal(answer, NO_ANSWER_REPLY);
   assert.deepEqual(loggedApprovals(session), ["no_answer"]);
   session.close();
 });
@@ -190,6 +191,41 @@ test("ending the chat while it's waiting cancels the change", async () => {
   });
   await assert.rejects(asking, /Run closed/);
   assert.equal(calls.change_list, 0);
+});
+
+test("an unanswered approval ends the turn, so it isn't asked again", async () => {
+  const { session, calls } = makeSession();
+  repeatCalls = 3; // a model that keeps asking
+  let asked = 0;
+  const answer = await session.ask("change_list", {
+    onApprovalNeeded: async () => {
+      asked++;
+      throw new Error("nobody there");
+    },
+  });
+  repeatCalls = 1;
+  assert.equal(answer, NO_ANSWER_REPLY);
+  assert.equal(asked, 1);
+  assert.equal(calls.change_list, 0);
+  session.close();
+});
+
+test("stopping cancels the wait, changes nothing, and the chat carries on", async () => {
+  const { session, calls } = makeSession();
+  const stopped = session.ask("change_list", {
+    onApprovalNeeded: (_request, signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener("abort", () => resolve("approve")); // even a late yes mustn't run it
+        session.stop();
+      }),
+  });
+  await assert.rejects(stopped, StoppedError);
+  assert.equal(calls.change_list, 0);
+  assert.equal(session.busy, false);
+  assert.equal(session.ended, false);
+  session.stop(); // nothing to stop is fine
+  assert.match(await session.ask("read_list"), /read_list ran/);
+  session.close();
 });
 
 test("rules file: note lines are dropped, and a missing file means no rules", () => {

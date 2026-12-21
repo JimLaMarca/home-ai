@@ -3,6 +3,7 @@
 //   GET  /api/status              model, tools, your current run
 //   POST /api/chat                {message} -> NDJSON stream of tool calls, then the answer
 //   POST /api/approve             {id, decision, message?} -> answers a tool call waiting for your OK
+//   POST /api/stop                cancel the message being worked on
 //   POST /api/new                 close your current run and start a fresh one
 //   GET  /api/logs                run logs you may see, newest first
 //   GET  /api/changes             changes you approved (admins: everyone's), newest first
@@ -20,7 +21,7 @@ import type { AppRequest } from "../../../src/http/mounted-app.ts";
 import { config } from "../config.ts";
 import type { ApprovalRequest } from "../harness/agent.ts";
 import { describeError } from "../harness/logger.ts";
-import { BusyError, ChatSession, type ApprovalReply } from "../harness/session.ts";
+import { BusyError, StoppedError, ChatSession, type ApprovalReply } from "../harness/session.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
 import type { ToolServer } from "../harness/tool-server.ts";
 import { deleteLog, getRunOwner, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
@@ -211,7 +212,8 @@ export function createAiApi(tools: ToolServer) {
       }, getToolsFor(requester));
       sendEvent({ type: "answer", text: answer });
     } catch (error) {
-      sendEvent({ type: "error", message: describeError(error), busy: error instanceof BusyError });
+      if (error instanceof StoppedError) sendEvent({ type: "info", text: error.message });
+      else sendEvent({ type: "error", message: describeError(error), busy: error instanceof BusyError });
     }
     response.end();
   }
@@ -231,6 +233,10 @@ export function createAiApi(tools: ToolServer) {
       if (!pending || pending.sessionKey !== (requester.user ?? "")) return sendError(response, 404, "Nothing is waiting for that approval.");
       if (!answer) return sendError(response, 400, `decision must be approve, allow_for_chat, decline, or change with a message of up to ${MAX_CHANGE_REQUEST_LENGTH} characters`);
       pending.answer(answer.reply, answer.outcome);
+      return sendJson(response, 200, { ok: true });
+    }
+    if (route === "POST /api/stop") {
+      getSessionFor(requester).stop(); // only ever your own conversation
       return sendJson(response, 200, { ok: true });
     }
     if (route === "POST /api/new") {

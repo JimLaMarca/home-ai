@@ -51,14 +51,14 @@ export function App({ account }: { account: Account | null }) {
         onViewChange={setView}
         status={status}
         onNewChat={startNewChat}
-        newChatDisabled={chat.busy}
+        newChatDisabled={chat.busy || (status?.busy ?? false)}
         account={account}
       />
       {error && <Alert severity="error">Can't reach the server: {error}</Alert>}
 
       {/* Both views stay mounted, so the chat keeps its place while you look at the logs. */}
       <Box sx={{ flex: 1, minHeight: 0, display: view === "chat" ? "block" : "none" }}>
-        <ChatView chat={chat} onNewChat={startNewChat} onShowLogs={() => setView("logs")} />
+        <ChatView chat={chat} serverBusy={status?.busy ?? false} onStopped={() => void refreshStatus()} onNewChat={startNewChat} onShowLogs={() => setView("logs")} />
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, display: view === "changes" ? "block" : "none" }}>
         <ChangesView tabIsShowing={view === "changes"} showOwners={showRunOwners} />
