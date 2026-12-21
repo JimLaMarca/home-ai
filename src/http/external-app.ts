@@ -21,6 +21,11 @@ export type ExternalApp = {
    */
   tokenCookie: string;
   /**
+   * Addresses the gateway refuses, like "/api/auth/token" for signing in with the app's own
+   * password.
+   */
+  blockedPaths?: string[];
+  /**
    * Lets people into the app with their home login (src/oidc). Without it, the app asks for its
    * own username and password.
    */

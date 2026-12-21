@@ -56,10 +56,23 @@ function setForwardedHeaders(request: http.IncomingMessage): void {
 }
 
 /**
+ * Checks an address against the app's blocked ones. Apps read "%74oken" as "token", so this does
+ * too. An address that can't be decoded counts as blocked.
+ */
+function isBlockedPath(pathname: string, blockedPaths: string[]): boolean {
+  try {
+    const decoded = decodeURIComponent(pathname).replace(/\/+$/, "");
+    return blockedPaths.includes(decoded);
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Makes the request handler for one app's gateway.
  */
 export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: GatewayOptions): http.RequestListener {
-  const { port, upstreamUrl, loginCookies, tokenCookie } = app.app;
+  const { port, upstreamUrl, loginCookies, tokenCookie, blockedPaths = [] } = app.app;
   const appOrigin = new URL(app.href).origin;
   const homeUrl = `${homeOrigin}/`;
   const proxy = createProxyServer({ target: upstreamUrl });
@@ -116,6 +129,8 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
       if (!isPageLoad(request)) return sendError(response, 403, "You don't have access to this app.");
       return sendMessagePage(response, 403, "No access", `Your account can't open ${app.name}. Ask whoever runs this server.`, homeUrl);
     }
+
+    if (isBlockedPath(url.pathname, blockedPaths)) return sendError(response, 403, "Sign in on the home page instead.");
 
     filterLogins(request, sessionToken);
     setForwardedHeaders(request);

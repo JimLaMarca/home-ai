@@ -37,8 +37,9 @@ services:
       OIDC_REMEMBER_ME: "true"
       OIDC_PROVIDER_NAME: Home
       OIDC_TLS_CACERTFILE: /certs/ca.crt
-      # The home login is the only way in. If it ever breaks, set this to "true", run
-      # `npm run kitchen:up`, and use Mealie's own form at http://127.0.0.1:9000/login?direct=1.
+      # Hides Mealie's own password form. The gateway is what refuses passwords (index.ts). If the
+      # home login ever breaks, set this to "true", run `npm run kitchen:up`, and use the form on
+      # this computer at http://127.0.0.1:9000/login?direct=1.
       ALLOW_PASSWORD_LOGIN: "false"
     deploy:
       resources:

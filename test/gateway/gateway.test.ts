@@ -66,6 +66,7 @@ before(async () => {
         { name: "session", path: "/" },
       ],
       tokenCookie: "mealie.access_token",
+      blockedPaths: ["/api/auth/token"],
     },
   };
   const handler = createGatewayHandler({ app: kitchen, auth, allowedHosts: new Set(["mac.local", "127.0.0.1"]), homeOrigin: HOME });
@@ -180,6 +181,15 @@ test("the app's offline script is replaced with one that keeps no pages, even wh
     assert.match(reply.body, /caches\.delete/);
   }
   assert.equal(seen, null, "the app's own script is never used");
+});
+
+test("the app's own password login is blocked, however it's spelled", async () => {
+  const headers = { cookie: homeLogin(jim) };
+  for (const urlPath of ["/api/auth/token", "/api/auth/%74oken", "/api/auth/token/", "/api/auth/token?x=1", "/api/x/../auth/token", "/api/auth%2Ftoken", "/api/auth/%zz"]) {
+    assert.equal((await send(urlPath, { method: "POST", headers })).status, 403, urlPath);
+  }
+  assert.equal(seen, null);
+  assert.equal((await send("/api/auth/refresh", { headers })).status, 200);
 });
 
 test("uploads arrive whole", async () => {

@@ -16,8 +16,9 @@ Mealie only accepts connections from this computer (`127.0.0.1:9000`). Everyone 
 home server's gateway on port 9925, which checks the home login on every request. Home admins are
 admins in Mealie too.
 
-Mealie's own password login is turned off, so the home login is the only way in. To turn it back on
-in an emergency, see `ALLOW_PASSWORD_LOGIN` in `docker-compose.yml`.
+Signing in with a Mealie password is blocked at the gateway, so other devices can only use the home
+login. Mealie itself still accepts passwords on this computer, which helps if the home login ever
+breaks: see `ALLOW_PASSWORD_LOGIN` in `docker-compose.yml`.
 
 **Signing out inside Mealie signs you straight back in,** because you're still signed in at home. To
 really sign out, use the home page.
