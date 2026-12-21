@@ -17,6 +17,7 @@ export type UserRecord = {
   admin: boolean; // admins see every user's run logs, plus the terminal chat's
   createdAt: string; // ISO time
   sessionsValidAfter: number; // epoch ms
+  email?: string; // given to apps with their own accounts; missing means a stand-in address
   apps?: string[]; // apps this user may open; missing (older accounts) means every app
 };
 
@@ -123,6 +124,22 @@ export class UserStore {
    */
   async setApps(username: string, apps: string[]): Promise<void> {
     await this.#updateUser(username, (user) => ({ ...user, apps }));
+  }
+
+  /**
+   * Sets a user's email address, or removes it.
+   *
+   * @throws UserError if it isn't an address, or someone else has it. Apps use the address to
+   *   find an account, so two people can't share one.
+   */
+  async setEmail(username: string, email: string | undefined): Promise<void> {
+    const address = email?.trim().toLowerCase();
+    if (address !== undefined) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new UserError(`"${address}" isn't an email address.`);
+      const owner = (await this.list()).find((user) => user.email === address);
+      if (owner && owner.username !== normalizeUsername(username)) throw new UserError(`${owner.username} already has that address.`);
+    }
+    await this.#updateUser(username, ({ email: _oldEmail, ...user }) => (address ? { ...user, email: address } : user));
   }
 
   async remove(username: string): Promise<void> {

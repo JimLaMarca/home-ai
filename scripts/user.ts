@@ -8,6 +8,7 @@
 //   npm run user -- signout <name>   sign a user out on every device
 //   npm run user -- admin <name> on|off   let a user see everyone's run logs, or not
 //   npm run user -- apps <name> ai,kitchen   choose which apps a user can open ("none" for none)
+//   npm run user -- email <name> <address>   set the address apps like Kitchen see ("none" removes it)
 //   npm run user -- remove <name>    delete an account
 //   npm run user -- list             show accounts
 //
@@ -146,6 +147,13 @@ try {
       console.log(`${username} can now open ${describeApps(allowedApps)}.`);
       break;
     }
+    case "email": {
+      const username = needName();
+      if (!extra) throw new UserError('Usage: npm run user -- email <name> <address>, or "none" to remove it');
+      await users.setEmail(username, extra === "none" ? undefined : extra);
+      console.log(extra === "none" ? `Removed ${username}'s address.` : `${username}'s address is now ${extra}.`);
+      break;
+    }
     case "remove":
       await users.remove(needName());
       console.log(`Removed ${name}.`);
@@ -159,7 +167,7 @@ try {
       break;
     }
     default:
-      console.log("Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | list");
+      console.log("Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | email <name> <address> | list");
       process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

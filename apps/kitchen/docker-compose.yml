@@ -13,6 +13,10 @@ services:
       - "127.0.0.1:9000:9000"
     volumes:
       - ${KITCHEN_DATA:?run npm run kitchen:up}:/app/data/
+      - ${KITCHEN_CA:?run npm run kitchen:up}:/certs/ca.crt:ro
+    extra_hosts:
+      # So Mealie can reach the home server by the same name browsers use.
+      - ${KITCHEN_HOME_HOST:?run npm run kitchen:up}:host-gateway
     environment:
       BASE_URL: ${KITCHEN_URL:?run npm run kitchen:up}
       ALLOW_SIGNUP: "false"
@@ -21,6 +25,20 @@ services:
       PGID: ${KITCHEN_GID:?run npm run kitchen:up}
       # Whose X-Forwarded headers to believe. Mealie's own default is everyone.
       HOST_IP: ${KITCHEN_PROXY_IP:?run npm run kitchen:up}
+      # Signing in with the home login (src/oidc).
+      OIDC_AUTH_ENABLED: "true"
+      OIDC_CONFIGURATION_URL: ${KITCHEN_OIDC_URL:?run npm run kitchen:up}
+      OIDC_CLIENT_ID: kitchen
+      OIDC_CLIENT_SECRET: ${KITCHEN_LOGIN_SECRET:?run npm run kitchen:up}
+      OIDC_USER_CLAIM: preferred_username
+      OIDC_USER_GROUP: kitchen
+      OIDC_ADMIN_GROUP: kitchen-admin
+      OIDC_AUTO_REDIRECT: "true"
+      OIDC_REMEMBER_ME: "true"
+      OIDC_PROVIDER_NAME: Home
+      OIDC_TLS_CACERTFILE: /certs/ca.crt
+      # Mealie's own username and password form, at /login?direct=1.
+      ALLOW_PASSWORD_LOGIN: "true"
     deploy:
       resources:
         limits:

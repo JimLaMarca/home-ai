@@ -70,6 +70,7 @@ before(async () => {
     users,
     apps: [makeApp("ai"), makeApp("broken"), kitchen],
     unavailableApps: new Set(["broken"]),
+    loginService: null,
     port,
     allowedHosts: new Set(["127.0.0.1"]),
     secure: false,

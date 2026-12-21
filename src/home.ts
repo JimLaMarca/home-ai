@@ -8,6 +8,7 @@
 //   GET  /api/me                  you, and the apps you can open                (login required)
 //   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
 //   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
+//   /oidc/...                     signs people in to other apps with their home login (src/oidc)
 //   GET  anything else            the home page and login page, from dist/home
 //
 // Security:
@@ -15,7 +16,8 @@
 //     so passwords and session cookies can't be read off the Wi-Fi.
 //   - It only answers to known addresses (see ./http/hosts.ts), which stops "DNS rebinding".
 //   - POSTs must be JSON. Browsers won't send a cross-site JSON POST (or any DELETE) without
-//     asking first, and this server never says yes, so other sites can't act as you.
+//     asking first, and this server never says yes, so other sites can't act as you. The one
+//     exception is POST /oidc/token, which needs an app's secret instead.
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -31,6 +33,7 @@ import { getSafeNextUrl } from "./http/next-url.ts";
 import { redirectTo, sendMessagePage } from "./http/pages.ts";
 import type { AuthStatus, LoginTarget, Me } from "./http/protocol.ts";
 import { serveWebApp } from "./http/static-files.ts";
+import { isTokenRequest, type LoginService } from "./oidc/login-service.ts";
 
 export type HomeOptions = {
   auth: Auth;
@@ -40,6 +43,10 @@ export type HomeOptions = {
    * IDs of apps that failed to start. Their tiles say so, and the rest of home keeps working.
    */
   unavailableApps: Set<string>;
+  /**
+   * null when no app uses the home login
+   */
+  loginService: LoginService | null;
   port: number;
   allowedHosts: Set<string>;
   /**
@@ -62,7 +69,7 @@ function buildAuthStatus(requester: Identity): AuthStatus {
  * Makes the main port's request handler.
  */
 export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, apps, unavailableApps, port, allowedHosts, secure, caFile, webFolder } = options;
+  const { auth, users, apps, unavailableApps, loginService, port, allowedHosts, secure, caFile, webFolder } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
 
   function buildMe(requester: Identity): Me {
@@ -123,7 +130,7 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
     const url = new URL(request.url ?? "/", `${secure ? "https" : "http"}://${request.headers.host}`);
     const route = `${request.method} ${url.pathname}`;
 
-    if (request.method === "POST" && !request.headers["content-type"]?.startsWith("application/json")) {
+    if (request.method === "POST" && !isTokenRequest(route) && !request.headers["content-type"]?.startsWith("application/json")) {
       return sendError(response, 415, "POST bodies must be application/json");
     }
 
@@ -132,6 +139,9 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
       response.writeHead(200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="home-ai-ca.crt"' });
       return void response.end(await readFile(caFile));
     }
+
+    // Apps' servers call some of these, so there's no home login to check. It does its own checks.
+    if (loginService && url.pathname.startsWith("/oidc/")) return loginService.handleRequest(request, response, url);
 
     // Login routes, open to everyone.
     const cookies = request.headers.cookie;

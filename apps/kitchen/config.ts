@@ -10,4 +10,6 @@ export const kitchenConfig = {
   // The address the gateway's requests come from, as Mealie sees it: the Docker network's own
   // address, set in docker-compose.yml.
   proxyIp: "172.30.87.1",
+  // Lets Mealie use the home login. `npm run kitchen:up` makes it and saves it in .env.
+  loginSecret: process.env.HOME_AI_KITCHEN_LOGIN_SECRET || null,
 };

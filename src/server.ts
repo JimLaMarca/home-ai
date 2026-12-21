@@ -14,6 +14,8 @@ import { createGatewayHandler } from "./gateway/gateway.ts";
 import { createHomeHandler } from "./home.ts";
 import type net from "node:net";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
+import { loadOidcKeys } from "./oidc/keys.ts";
+import { createLoginService } from "./oidc/login-service.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
 
 const { webHost: host, webPort: port } = config;
@@ -79,6 +81,11 @@ for (const { id, name, app } of mountedApps) {
 }
 
 const allowedHosts = getAllowedHostnames([...config.webAllowedHosts, config.publicHost]);
+const homeOrigin = `https://${config.publicHost}:${port}`;
+const usesLoginService = tls !== null && apps.some((app) => app.kind === "external" && app.app.login);
+const loginService = usesLoginService
+  ? createLoginService({ homeOrigin, apps, auth, users, keys: loadOidcKeys(path.join(config.dataDir, "oidc", "keys.json")) })
+  : null;
 const server = createListener({
   port,
   allowedHosts,
@@ -88,6 +95,7 @@ const server = createListener({
     users,
     apps,
     unavailableApps,
+    loginService,
     port,
     allowedHosts,
     secure: tls !== null,
@@ -131,12 +139,11 @@ async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
     try {
       if (!tls) throw new Error("needs HTTPS (run `npm run cert`)");
       if (!hasLogin) throw new Error("needs an account (run `npm run user -- add <name>`)");
-      const homeOrigin = `https://${config.publicHost}:${port}`;
       const onRequest = createGatewayHandler({ app, auth, allowedHosts, homeOrigin });
       const gateway = createListener({ port: app.app.port, allowedHosts, tls, onRequest });
       await listen(gateway, app.app.port, host);
       started.push(gateway);
-      console.log(`  ${app.name}: ${app.href}`);
+      console.log(`  ${app.name}: ${app.href}${app.app.login ? "" : " (with its own login; `npm run kitchen:up` connects it to yours)"}`);
     } catch (error) {
       unavailableApps.add(app.id);
       console.log(`  ${app.name}: off, ${(error as Error).message}`);

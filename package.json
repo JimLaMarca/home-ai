@@ -33,6 +33,7 @@
     "google-auth-library": "^11.4.1",
     "http-proxy-3": "^2.0.2",
     "linkedom": "^0.18.15",
+    "oidc-provider": "^9.16.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
@@ -42,9 +43,11 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/oidc-provider": "^9.16.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "openid-client": "^6.9.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }

@@ -60,6 +60,9 @@ writeFileSync(
   extFile,
   [
     "basicConstraints=CA:FALSE",
+    // Which key this is, and which CA signed it. Python, which Mealie runs on, requires both.
+    "subjectKeyIdentifier=hash",
+    "authorityKeyIdentifier=keyid,issuer",
     "keyUsage=critical,digitalSignature",
     "extendedKeyUsage=serverAuth",
     `subjectAltName=${altNames.join(",")}`,

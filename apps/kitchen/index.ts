@@ -13,4 +13,5 @@ export const kitchenApp: ExternalApp = {
     { name: "session", path: "/" }, // a login in progress
   ],
   tokenCookie: "mealie.access_token",
+  ...(kitchenConfig.loginSecret ? { login: { secret: kitchenConfig.loginSecret, returnPath: "/login" } } : {}),
 };

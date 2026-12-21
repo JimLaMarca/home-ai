@@ -20,4 +20,18 @@ export type ExternalApp = {
    * the login cookie that the app's page also sends as an "Authorization: Bearer" header
    */
   tokenCookie: string;
+  /**
+   * Lets people into the app with their home login (src/oidc). Without it, the app asks for its
+   * own username and password.
+   */
+  login?: {
+    /**
+     * shared with the app, so only its server can finish a login
+     */
+    secret: string;
+    /**
+     * the app's page that people come back to, like "/login"
+     */
+    returnPath: string;
+  };
 };
