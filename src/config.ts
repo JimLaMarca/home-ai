@@ -24,6 +24,10 @@ export const config = {
   dataDir: process.env.HOME_AI_DATA ?? path.join(projectRoot, "data"), // users and sessions
   certDir: path.join(projectRoot, "certs"), // made by `npm run cert`
 
+  // Services on this computer. The apps use them, and the server status check looks at them.
+  ollamaUrl: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
+  mealieUrl: process.env.HOME_AI_MEALIE_URL ?? "http://127.0.0.1:9000",
+
   // By default only this machine can reach the server. HOME_AI_HOST=0.0.0.0 opens it to your
   // network, which requires HTTPS and at least one user account (see src/server.ts).
   webPort: readPositiveNumber("HOME_AI_PORT", 4321),

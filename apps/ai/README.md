@@ -17,6 +17,8 @@ scratch, without an agent framework.
   rest", and it comes back with a new version.
 - **Tools only reach what you list.** The sheets, Reminders lists and folder it can use are set in
   `.env`.
+- **"How's the server doing?"** works for admins only (`check_server`). It runs a few fixed commands
+  and can't change anything.
 - **Logs** are in `logs/`, and are deleted after 30 days. You see your own, and admins see everyone's.
 - **Recipes and meal plans** come from Kitchen. Only people who can open Kitchen get those tools. The
   AI can add recipes from a link and edit the ones you have, but can't delete recipes or take meals

@@ -16,6 +16,7 @@ import type net from "node:net";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
+import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
 
 const { webHost: host, webPort: port } = config;
@@ -96,6 +97,7 @@ const server = createListener({
     apps,
     unavailableApps,
     loginService,
+    readServerStatus: shareReadings(() => readServerStatus({ ollamaUrl: config.ollamaUrl, kitchenUrl: config.mealieUrl })),
     port,
     allowedHosts,
     secure: tls !== null,

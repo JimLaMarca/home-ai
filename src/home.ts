@@ -6,6 +6,7 @@
 //   POST /api/logout-everywhere   ends all of this user's sessions, on every device
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
 //   GET  /api/me                  you, and the apps you can open                (login required)
+//   GET  /api/server-status       how this computer is doing                    (admins only)
 //   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
 //   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
 //   /oidc/...                     signs people in to other apps with their home login (src/oidc)
@@ -31,7 +32,7 @@ import { isAllowedHost } from "./http/hosts.ts";
 import { asString, readJsonBody, sendError, sendJson } from "./http/json.ts";
 import { getSafeNextUrl } from "./http/next-url.ts";
 import { redirectTo, sendMessagePage } from "./http/pages.ts";
-import type { AuthStatus, LoginTarget, Me } from "./http/protocol.ts";
+import type { AuthStatus, LoginTarget, Me, ServerStatus } from "./http/protocol.ts";
 import { serveWebApp } from "./http/static-files.ts";
 import { isTokenRequest, type LoginService } from "./oidc/login-service.ts";
 
@@ -47,6 +48,10 @@ export type HomeOptions = {
    * null when no app uses the home login
    */
   loginService: LoginService | null;
+  /**
+   * checks how this computer is doing
+   */
+  readServerStatus: () => Promise<ServerStatus>;
   port: number;
   allowedHosts: Set<string>;
   /**
@@ -69,7 +74,7 @@ function buildAuthStatus(requester: Identity): AuthStatus {
  * Makes the main port's request handler.
  */
 export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, apps, unavailableApps, loginService, port, allowedHosts, secure, caFile, webFolder } = options;
+  const { auth, users, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
 
   function buildMe(requester: Identity): Me {
@@ -169,6 +174,10 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
       return sendJson(response, 200, { required: requester.required, authenticated: false, user: null, admin: false } satisfies AuthStatus);
     }
     if (route === "GET /api/me") return sendJson(response, 200, buildMe(requester));
+    if (route === "GET /api/server-status") {
+      if (!requester.admin) return sendError(response, 403, "Only admins can see how the server is doing.");
+      return sendJson(response, 200, await readServerStatus());
+    }
     if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
 
     for (const app of apps) {

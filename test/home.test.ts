@@ -11,7 +11,7 @@ import { SessionStore } from "../src/auth/sessions.ts";
 import { UserStore } from "../src/auth/users.ts";
 import { createHomeHandler } from "../src/home.ts";
 import { sendJson } from "../src/http/json.ts";
-import type { Me } from "../src/http/protocol.ts";
+import type { Me, ServerStatus } from "../src/http/protocol.ts";
 
 const PASSWORD = "a long test passphrase";
 const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-home-"));
@@ -59,6 +59,7 @@ before(async () => {
   await users.add("everything", PASSWORD);
   await users.add("onlyai", PASSWORD, false, ["ai"]);
   await users.add("nothing", PASSWORD, false, []);
+  await users.add("boss", PASSWORD, true);
   for (const { username } of await users.list()) cookies[username] = `${SESSION_COOKIE}=${sessions.create(username)}`;
 
   server = http.createServer((request, response) => handler(request, response));
@@ -71,6 +72,7 @@ before(async () => {
     apps: [makeApp("ai"), makeApp("broken"), kitchen],
     unavailableApps: new Set(["broken"]),
     loginService: null,
+    readServerStatus: async () => ({ problems: ["pretend"] }) as unknown as ServerStatus,
     port,
     allowedHosts: new Set(["127.0.0.1"]),
     secure: false,
@@ -128,6 +130,12 @@ test("an app that failed to start says so, without breaking the rest", async () 
   assert.equal((await get("/broken/", "everything")).status, 503);
   const me = (await (await get("/api/me", "everything")).json()) as Me;
   assert.equal(me.apps.find((app) => app.id === "broken")?.available, false);
+});
+
+test("only admins can see how the server is doing", async () => {
+  assert.equal((await get("/api/server-status")).status, 401);
+  assert.equal((await get("/api/server-status", "onlyai")).status, 403);
+  assert.deepEqual(await (await get("/api/server-status", "boss")).json(), { problems: ["pretend"] });
 });
 
 test("changing someone's apps takes effect on their next request", async () => {

@@ -1,0 +1,61 @@
+import type { AppUsage, ServiceStatus } from "../http/protocol.ts";
+import { runCommand } from "./mac-readings.ts";
+
+const REPLY_TIMEOUT_MS = 3000;
+const KITCHEN_CONTAINER = "kitchen-mealie"; // from apps/kitchen/docker-compose.yml
+
+export type ServiceUrls = { ollamaUrl: string; kitchenUrl: string };
+
+/**
+ * Asks a service for a page.
+ *
+ * @returns its answer, or null if it's off or too slow to answer
+ */
+async function requestFrom(url: string): Promise<unknown> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(REPLY_TIMEOUT_MS) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+type OllamaModels = { models?: { name: string }[] };
+
+/**
+ * Checks Ollama, and which models it has in memory.
+ */
+export async function readOllama(ollamaUrl: string): Promise<{ service: ServiceStatus; loadedModels: string[] }> {
+  const reply = (await requestFrom(new URL("/api/ps", ollamaUrl).href)) as OllamaModels | null;
+  const loadedModels = (reply?.models ?? []).map((model) => model.name);
+  return { service: { name: "Ollama", running: reply !== null, memoryBytes: null }, loadedModels };
+}
+
+const OLLAMA_PROGRAMS = ["Ollama", "ollama", "llama-server"]; // the Mac app, or a Homebrew install
+
+/**
+ * Adds up what Ollama and its models really use. Ollama's own number for a model can be far too
+ * low (0.7 GB for Gemma, which takes 17), so this goes by what the Mac says.
+ */
+export function getOllamaMemory(apps: AppUsage[]): number | null {
+  const programs = apps.filter((app) => OLLAMA_PROGRAMS.includes(app.name));
+  return programs.length > 0 ? programs.reduce((sum, program) => sum + program.memoryBytes, 0) : null;
+}
+
+const UNIT_SIZES: Record<string, number> = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3 };
+
+/**
+ * Reads the first number in Docker's "343.8MiB / 1000MiB".
+ */
+export function parseDockerMemory(usage: string): number | null {
+  const match = /^([\d.]+)([KMG]iB|B)/.exec(usage.trim());
+  return match ? Math.round(Number(match[1]) * UNIT_SIZES[match[2]!]!) : null;
+}
+
+export async function readKitchen(kitchenUrl: string): Promise<ServiceStatus> {
+  const [reply, dockerUsage] = await Promise.all([
+    requestFrom(new URL("/api/app/about", kitchenUrl).href),
+    runCommand("docker", ["stats", "--no-stream", "--format", "{{.MemUsage}}", KITCHEN_CONTAINER]).catch(() => ""),
+  ]);
+  return { name: "Kitchen", running: reply !== null, memoryBytes: parseDockerMemory(dockerUsage) };
+}

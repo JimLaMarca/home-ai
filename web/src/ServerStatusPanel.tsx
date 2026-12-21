@@ -1,0 +1,92 @@
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
+import Typography from "@mui/material/Typography";
+import type { ServerStatus } from "../../src/http/protocol.ts";
+import { formatDisk, formatMemory, formatUptime } from "../../src/server-status/format.ts";
+import { StatusMeter } from "./StatusMeter";
+import { useServerStatus } from "./useServerStatus";
+
+const PRESSURE_NOTES = { normal: "", high: ", getting tight", critical: ", nearly full" };
+
+/**
+ * The bars for CPU, memory, disk and battery. A reading the server couldn't take is left out.
+ */
+function StatusMeters({ status }: { status: ServerStatus }) {
+  const { cpu, memory, disk, battery } = status;
+  return (
+    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 3 }}>
+      <StatusMeter label="CPU" percent={cpu.busyPercent} detail={`${cpu.busyPercent}% busy`} isWarning={cpu.load15MinPercent > 100} />
+      {memory && (
+        <StatusMeter
+          label="Memory"
+          percent={(memory.usedBytes / memory.totalBytes) * 100}
+          detail={`${formatMemory(memory.usedBytes)} of ${formatMemory(memory.totalBytes)}${PRESSURE_NOTES[memory.pressure]}`}
+          isWarning={memory.pressure !== "normal"}
+        />
+      )}
+      {disk && (
+        <StatusMeter
+          label="Disk"
+          percent={(1 - disk.freeBytes / disk.totalBytes) * 100}
+          detail={`${formatDisk(disk.freeBytes)} free`}
+          isWarning={status.problems.some((problem) => problem.startsWith("The disk"))}
+        />
+      )}
+      {battery && (
+        <StatusMeter
+          label="Battery"
+          percent={battery.percent}
+          detail={`${battery.percent}%, ${battery.pluggedIn ? "plugged in" : "not plugged in"}`}
+          isWarning={!battery.pluggedIn}
+        />
+      )}
+    </Box>
+  );
+}
+
+function describeServices(status: ServerStatus): string {
+  const services = status.services.map((service) => {
+    const memoryNote = service.memoryBytes ? ` (${formatMemory(service.memoryBytes)})` : "";
+    return `${service.name} ${service.running ? `running${memoryNote}` : "not running"}`;
+  });
+  const models = status.loadedModels.map((model) => `${model} loaded`);
+  return [...services, ...models, `Up for ${formatUptime(status.uptimeSec)}`].join(" · ");
+}
+
+/**
+ * How the server is doing. Only for admins; the server refuses everyone else too.
+ */
+export function ServerStatusPanel() {
+  const { status, error } = useServerStatus();
+  return (
+    <Box component="section" sx={{ marginTop: 4 }}>
+      <Typography component="h2" variant="subtitle2" color="text.secondary" sx={{ marginBottom: 1 }}>
+        Server
+      </Typography>
+      {error && (
+        <Alert severity="error" sx={{ marginBottom: 1 }}>
+          Can't check the server: {error}
+        </Alert>
+      )}
+      {status?.problems.map((problem) => (
+        <Alert key={problem} severity="warning" sx={{ marginBottom: 1 }}>
+          {problem}
+        </Alert>
+      ))}
+      {!error && (
+        <Card variant="outlined">
+          <CardContent sx={{ minHeight: 110 }}>
+            {status ? <StatusMeters status={status} /> : <Typography color="text.secondary">Checking…</Typography>}
+            {status && (
+              <Typography variant="body2" color="text.secondary" sx={{ marginTop: 2 }}>
+                {describeServices(status)}
+              </Typography>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </Box>
+  );
+}

@@ -11,6 +11,7 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAddRecipeFromLink } from "./add-recipe-from-link.ts";
+import { registerCheckServer } from "./check-server.ts";
 import { registerEditRecipe } from "./edit-recipe.ts";
 import { registerFetchPage } from "./fetch-page.ts";
 import { registerGetTime } from "./get-time.ts";
@@ -32,4 +33,5 @@ export const allTools: Array<(server: McpServer) => void> = [
   registerKitchenMealPlan,
   registerAddRecipeFromLink,
   registerEditRecipe,
+  registerCheckServer,
 ];

@@ -3,10 +3,10 @@
 
 import os from "node:os";
 import path from "node:path";
-import { projectRoot, readPositiveNumber } from "../../src/config.ts";
+import { config as homeConfig, projectRoot, readPositiveNumber } from "../../src/config.ts";
 
 export const config = {
-  ollamaHost: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
+  ollamaHost: homeConfig.ollamaUrl,
   model: process.env.HOME_AI_MODEL ?? "gemma4:26b-a4b-it-qat",
   docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
@@ -20,7 +20,7 @@ export const config = {
   remindersLists: process.env.HOME_AI_REMINDERS_LISTS ?? process.env.HOME_AI_GROCERY_LIST ?? "Groceries", // the only lists home-ai may touch
 
   // Kitchen (the recipe and meal plan tools)
-  mealieUrl: process.env.HOME_AI_MEALIE_URL ?? "http://127.0.0.1:9000",
+  mealieUrl: homeConfig.mealieUrl,
   kitchenToken: process.env.HOME_AI_KITCHEN_TOKEN ?? "", // made by `npm run kitchen:connect-ai`
 
   maxTurns: readPositiveNumber("HOME_AI_MAX_TURNS", 15), // model calls per question
