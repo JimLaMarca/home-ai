@@ -48,3 +48,11 @@ open the AI gets it.
 
 `npm start` uses Gemma 4 26B (about 16 GB of memory). `npm run start-low` uses gpt-oss 20B (about
 12 GB). Download a model first with `ollama pull <name>`, and set `HOME_AI_MODEL` to use another.
+
+The model doesn't have to run in Ollama. Anything that speaks the OpenAI chat format works, like oMLX
+or LM Studio: set `HOME_AI_MODEL_API=openai` and `HOME_AI_MODEL_URL` to where it runs. `harness/model-client.ts`
+picks the client, and the rest of the code doesn't know the difference.
+
+When a chat gets close to the context size (`HOME_AI_NUM_CTX`), the oldest tool results are dropped
+from it (`harness/context-budget.ts`). If the model's program crashes or runs out of memory, home-ai
+tries once more with a smaller context, then says what happened.

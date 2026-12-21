@@ -165,7 +165,7 @@ export function createAiApi(tools: ToolServer) {
 
   function buildStatus(requester: Identity, session: ChatSession): Status {
     return {
-      model: config.model,
+      model: config.model.name,
       tools: getToolsFor(requester).listToolNames(),
       runId: session.runId,
       startedAt: session.startedAt.toISOString(),

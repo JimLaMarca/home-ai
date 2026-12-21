@@ -10,9 +10,9 @@ import { z } from "zod";
 const MAX_ROWS = 300;
 
 /**
- * How much text one read can hand the model (about 4k tokens).
+ * How much text one read can hand the model: about 4k tokens, or less if the setting is smaller.
  */
-const MAX_CHARACTERS = 16_000;
+const MAX_CHARACTERS = Math.min(16_000, Number(process.env.HOME_AI_MAX_RESULT_CHARS) || 16_000);
 
 /**
  * Read-only: even a bug here can't change a sheet.

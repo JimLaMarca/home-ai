@@ -6,7 +6,7 @@
 // and the loop doesn't change.
 
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import type { ToolSpec } from "./ollama.ts";
+import type { ToolSpec } from "./model-client.ts";
 
 /**
  * What a tool call returned. declined means the user said no, so the tool never ran.
@@ -109,9 +109,9 @@ export class ToolRegistry {
   }
 
   /**
-   * The tool definitions in the shape Ollama's chat API expects.
+   * The tool definitions in the shape the chat APIs expect. Ollama and OpenAI use the same one.
    */
-  getOllamaSpecs(): ToolSpec[] {
+  getToolSpecs(): ToolSpec[] {
     return [...this.#tools.values()].map((tool) => ({
       type: "function",
       function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },

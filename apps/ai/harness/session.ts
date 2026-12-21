@@ -7,8 +7,9 @@
 import { readFileSync } from "node:fs";
 import { runAgent, type AgentEvents, type ApprovalAnswer, type ApprovalRequest } from "./agent.ts";
 import type { Config } from "../config.ts";
+import { ContextBudget } from "./context-budget.ts";
 import { Logger } from "./logger.ts";
-import type { Message } from "./ollama.ts";
+import type { Message } from "./model-client.ts";
 import type { ToolRegistry } from "./registry.ts";
 
 /**
@@ -70,6 +71,7 @@ export class ChatSession {
   #config: Config;
   #registry: ToolRegistry;
   #messages: Message[];
+  #budget: ContextBudget;
   #run = new AbortController();
   #capTimer: NodeJS.Timeout;
   #busy = false;
@@ -92,10 +94,12 @@ export class ChatSession {
     this.#registry = registry;
     this.user = user;
     this.#messages = [{ role: "system", content: buildSystemPrompt(readRules(config.rulesFile)) }];
+    this.#budget = new ContextBudget(config.model.contextTokens);
     this.logger = new Logger(config.logDir);
     this.logger.log("run_start", {
       user,
-      model: config.model,
+      model: config.model.name,
+      contextTokens: config.model.contextTokens,
       tools: registry.listToolNames(),
       maxTurns: config.maxTurns,
       modelTimeoutMs: config.modelTimeoutMs,
@@ -145,12 +149,12 @@ export class ChatSession {
     this.#stopper = stopper;
 
     this.logger.log("user_message", { chars: input.length });
-    const checkpoint = this.#messages.length;
+    const messagesBefore = [...this.#messages];
     this.#messages.push({ role: "user", content: input });
     try {
       return await runAgent(this.#messages, {
-        host: this.#config.ollamaHost,
         model: this.#config.model,
+        budget: this.#budget,
         maxTurns: this.#config.maxTurns,
         modelTimeoutMs: this.#config.modelTimeoutMs,
         toolTimeoutMs: this.#config.toolTimeoutMs,
@@ -163,7 +167,7 @@ export class ChatSession {
       });
     } catch (error) {
       // Roll back this question so a half-finished exchange doesn't confuse the next one.
-      this.#messages.length = checkpoint;
+      this.#messages = messagesBefore;
       if (stopper.signal.aborted) throw stopper.signal.reason;
       throw error;
     } finally {
