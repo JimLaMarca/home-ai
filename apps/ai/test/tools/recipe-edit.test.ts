@@ -58,3 +58,11 @@ test("refuses words and lines that aren't there, and edits that change nothing",
   assert.throws(() => planRecipeEdit(butterChicken, { removeIngredients: ["salt"] }), /no ingredient line "salt"/);
   assert.throws(() => planRecipeEdit(butterChicken, {}), /wouldn't change anything/);
 });
+
+test("adds a new note after the ones already there", () => {
+  const { fields, summary } = planRecipeEdit(butterChicken, { addNotes: [{ title: "Cooking time", text: "Takes 10 minutes longer.\nCheck it early." }, { text: "  " }] });
+  assert.deepEqual(fields.notes!.slice(0, -1), butterChicken.notes ?? []);
+  assert.deepEqual(fields.notes!.at(-1), { title: "Cooking time", text: "Takes 10 minutes longer.\nCheck it early." });
+  assert.match(summary, /New note, Cooking time\n\+ Takes 10 minutes longer\.[^]*\+ Check it early\./);
+  assert.deepEqual(fields.recipeIngredient, butterChicken.recipeIngredient);
+});
