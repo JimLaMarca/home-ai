@@ -60,7 +60,8 @@ export function registerGroceryList(server: McpServer, reminders: AppleReminders
     {
       description:
         `Add items to the user's grocery list (the "${LIST_NAME}" list in Apple Reminders). ` +
-        "The user is shown exactly what you're adding and approves it before anything changes. " +
+        "The user is shown exactly what you're adding and approves it before anything changes, so call this " +
+        "directly instead of asking \"shall I add these?\" first. " +
         "Items already on the list are skipped automatically. Only add things you actually found or the " +
         "user asked for: if a recipe is somewhere you can't read (like a book), tell the user instead of guessing. " +
         "Write items the way a person writes a shopping list, not recipe lines: \"garlic\", not \"3 tbsp minced " +
