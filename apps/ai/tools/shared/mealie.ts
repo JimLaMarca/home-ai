@@ -19,6 +19,9 @@ export type Recipe = RecipeSummary & {
   recipeServings?: number | null;
   recipeIngredient: Ingredient[];
   recipeInstructions: { text: string }[] | null;
+  prepTime?: string | null;
+  performTime?: string | null; // Mealie's name for cook time
+  totalTime?: string | null;
   notes: { title: string; text: string }[] | null;
 };
 export type Meal = "breakfast" | "lunch" | "dinner" | "side";
@@ -103,7 +106,7 @@ export class Mealie {
   /**
    * Replaces some of a recipe's fields. Changing the name changes its slug too.
    */
-  async updateRecipe(slug: string, changes: Partial<Pick<Recipe, "name" | "recipeIngredient" | "recipeInstructions" | "notes">>): Promise<void> {
+  async updateRecipe(slug: string, changes: Partial<Pick<Recipe, "name" | "recipeIngredient" | "recipeInstructions" | "notes" | "recipeServings" | "prepTime" | "performTime" | "totalTime">>): Promise<void> {
     await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, changes);
   }
 

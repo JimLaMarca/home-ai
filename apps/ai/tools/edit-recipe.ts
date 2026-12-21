@@ -18,6 +18,20 @@ const editSchema = {
     .array(z.object({ title: z.string().optional().describe("A short heading, like \"Cooking time\""), text: z.string() }))
     .optional()
     .describe("New notes for the recipe's Notes section, like tips or cooking times. Use the user's own details"),
+  addSteps: z
+    .array(
+      z.object({
+        text: z.string(),
+        afterStep: z.coerce.number().int().optional().describe("The step number it follows, as read_recipe shows. 0 puts it first. Leave out to put it last"),
+      }),
+    )
+    .optional()
+    .describe("Brand new steps"),
+  removeSteps: z.array(z.coerce.number().int()).optional().describe("Numbers of whole steps to take out, as read_recipe shows"),
+  servings: z.coerce.number().optional().describe("How many it serves"),
+  prepTime: z.string().optional().describe("Like \"20 minutes\""),
+  cookTime: z.string().optional().describe("Like \"1 hour 10 minutes\""),
+  totalTime: z.string().optional(),
   newName: z.string().optional().describe("Written like a title. Set this whenever the user says what the recipe should be or be called, like \"make it eggnog cinnamon rolls\""),
   saveAsCopy: z.boolean().optional().describe("Leave the recipe alone and save the changed version under newName. Only if the user asks for a copy"),
 };
@@ -62,7 +76,7 @@ export function registerEditRecipe(server: McpServer, mealie: Mealie = connectTo
     {
       title: "Change this recipe in Kitchen?",
       description:
-        "Change one of the user's recipes in Kitchen: swap, add or remove ingredients, add a note, or rename it. It changes the " +
+        "Change one of the user's recipes in Kitchen: swap, add or remove ingredients, add or remove steps, add a note, set servings and times, or rename it. It changes the " +
         "recipe itself unless saveAsCopy is set. Read the recipe with read_recipe first, and put every change in one call. For a swap, list every way " +
         "the recipe says it: to swap heavy cream, replace \"heavy cream\" and also \"cream\" if a step only says that. " +
         "The user sees the old and new lines and approves them before anything changes, so call this directly " +

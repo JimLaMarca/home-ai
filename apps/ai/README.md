@@ -21,7 +21,7 @@ scratch, without an agent framework.
   and can't change anything.
 - **Logs** are in `logs/`, and are deleted after 30 days. You see your own, and admins see everyone's.
 - **Recipes and meal plans** come from Kitchen. Only people who can open Kitchen get those tools. The
-  AI can add recipes from a link, and edit or add notes to the ones you have, but can't delete recipes or take meals
+  AI can add recipes from a link, and edit the ones you have (ingredients, steps, notes, servings, times and name), but can't delete recipes or take meals
   off the plan. Edits change the recipe itself unless you ask for a copy. The Changes tab keeps the
   old lines for as long as the logs.
 
