@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "npm run build --silent && npm run web --silent",
+    "start-low": "HOME_AI_MODEL=gpt-oss:20b npm start",
     "chat": "node --env-file-if-exists=.env src/cli.ts",
     "dev": "node --env-file-if-exists=.env scripts/dev.ts",
     "build": "vite build",

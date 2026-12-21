@@ -21,7 +21,7 @@ const projectRoot = path.resolve(import.meta.dirname, "../..");
 
 export const config = {
   ollamaHost: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
-  model: process.env.HOME_AI_MODEL ?? "gpt-oss:20b",
+  model: process.env.HOME_AI_MODEL ?? "gemma4:26b-a4b-it-qat",
   docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   dataDir: process.env.HOME_AI_DATA ?? path.join(projectRoot, "data"), // users and sessions
