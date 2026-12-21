@@ -1,5 +1,6 @@
 // What the home page's and the apps' Vite configs have in common.
 
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { ProxyOptions } from "vite";
@@ -25,6 +26,25 @@ export const toHomeServer: ProxyOptions = {
  * which would include data/users.json.
  */
 export const readableFolders = ["web", "apps/ai/web", "node_modules"].map((folder) => path.join(projectRoot, folder));
+
+/**
+ * Numbers the build by how many commits went into it, so it goes up with every change.
+ *
+ * @returns like "49 (7b287c7)", or "unknown" outside a git checkout
+ */
+function getBuildNumber(): string {
+  const runGit = (...args: string[]) => execFileSync("git", args, { cwd: projectRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  try {
+    return `${runGit("rev-list", "--count", "HEAD")} (${runGit("rev-parse", "--short", "HEAD")})`;
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Values written into a page's code when it's built. Pages read them as constants.
+ */
+export const buildConstants = { __BUILD_NUMBER__: JSON.stringify(getBuildNumber()) };
 
 /**
  * @param appName the folder inside dist/, like "home"
