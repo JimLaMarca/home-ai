@@ -1,9 +1,15 @@
+/**
+ * How long Mealie gets to read a web page.
+ */
+const PAGE_TIMEOUT_MS = 40_000;
+
+export type Category = { id: string; name: string; slug: string };
 export type RecipeSummary = {
   id: string;
   slug: string;
   name: string;
   orgURL: string | null;
-  recipeCategory: { id: string; name: string; slug: string }[];
+  recipeCategory: Category[];
 };
 export type Recipe = RecipeSummary & {
   recipeServings?: number | null;
@@ -26,8 +32,8 @@ export class KitchenError extends Error {}
 export const KITCHEN_TOOL = { "home-ai/app": "kitchen" };
 
 /**
- * The few things the AI may do in Mealie, through its own account. There's nothing here to edit or
- * delete recipes, or to remove meals.
+ * The few things the AI may do in Mealie, through its own account. There's nothing here to
+ * delete recipes or remove meals, and the only edit is a recipe's category.
  */
 export class Mealie {
   #baseUrl: string;
@@ -68,6 +74,30 @@ export class Mealie {
 
   async addMeal(date: string, meal: Meal, recipeId: string): Promise<void> {
     await this.#send("POST", "/api/households/mealplans", { date, entryType: meal, recipeId });
+  }
+
+  async listCategories(): Promise<Category[]> {
+    return (await this.#send<{ items: Category[] }>("GET", "/api/organizers/categories?perPage=-1")).items;
+  }
+
+  /**
+   * Has Mealie read a web page without saving anything.
+   *
+   * @returns the recipe data it found, or a message when it found none
+   */
+  testReadPage(url: string): Promise<unknown> {
+    return this.#send("POST", "/api/recipes/test-scrape-url", { url }, PAGE_TIMEOUT_MS);
+  }
+
+  /**
+   * @returns the new recipe's slug, its name in web addresses
+   */
+  createRecipeFromPage(url: string): Promise<string> {
+    return this.#send("POST", "/api/recipes/create/url", { url, includeTags: false }, PAGE_TIMEOUT_MS);
+  }
+
+  async setCategory(slug: string, { id, name, slug: categorySlug }: Category): Promise<void> {
+    await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, { recipeCategory: [{ id, name, slug: categorySlug }] });
   }
 
   async #send<T>(method: string, apiPath: string, body?: unknown, timeoutMs = 10_000): Promise<T> {

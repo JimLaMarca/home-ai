@@ -149,7 +149,7 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
         result = { ok: false, declined: true, text: describeRefusal(approval) };
       } else {
         try {
-          const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(options.toolTimeoutMs)]);
+          const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs)]);
           result = await registry.callTool(name, args, toolSignal);
         } catch (error) {
           if (runSignal.aborted) throw error; // the run is over, so don't keep going

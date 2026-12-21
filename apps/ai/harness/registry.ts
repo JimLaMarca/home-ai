@@ -29,6 +29,10 @@ export interface Tool {
    * tool. Left out for tools everyone may use.
    */
   app?: string;
+  /**
+   * For a slow tool that needs longer than the usual limit
+   */
+  timeoutMs?: number;
   call(args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
 }
 
@@ -63,6 +67,13 @@ export class ToolRegistry {
    */
   needsApproval(name: string): boolean {
     return this.#tools.get(name)?.needsApproval ?? false;
+  }
+
+  /**
+   * How long a tool may run, when it needs something other than the usual limit.
+   */
+  getTimeoutMs(name: string): number | undefined {
+    return this.#tools.get(name)?.timeoutMs;
   }
 
   /**
@@ -101,12 +112,13 @@ export class ToolRegistry {
  * Asks an MCP server for its tools (tools/list) and registers each one, so calling it forwards
  * the call to the server (tools/call).
  *
- * @param timeoutMs how long each tool call gets before it's cancelled
+ * @param timeoutMs how long each tool call gets before it's cancelled, unless the tool asks for longer
  */
 export async function registerMcpTools(registry: ToolRegistry, client: Client, timeoutMs: number): Promise<void> {
   const { tools } = await client.listTools();
   for (const mcpTool of tools) {
     const app = mcpTool._meta?.["home-ai/app"];
+    const ownTimeoutMs = Number(mcpTool._meta?.["home-ai/timeout-ms"]) || undefined;
     registry.register({
       name: mcpTool.name,
       description: mcpTool.description ?? "",
@@ -116,11 +128,12 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       // fine for our server; a third-party server's markings shouldn't be trusted like this.
       needsApproval: mcpTool.annotations?.readOnlyHint !== true,
       ...(app === undefined ? {} : { app: String(app) }),
+      timeoutMs: ownTimeoutMs,
       async call(args, signal) {
         // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
         const result = await client.callTool({ name: mcpTool.name, arguments: args }, undefined, {
           signal,
-          timeout: timeoutMs,
+          timeout: ownTimeoutMs ?? timeoutMs,
         });
         const contentParts = (result.content ?? []) as Array<{ type: string; text?: string }>;
         const text = contentParts

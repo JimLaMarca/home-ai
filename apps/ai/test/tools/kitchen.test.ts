@@ -6,6 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerMcpTools, ToolRegistry } from "../../harness/registry.ts";
+import { registerAddRecipeFromLink, simplifyLink } from "../../tools/add-recipe-from-link.ts";
 import { allTools } from "../../tools/index.ts";
 import { registerKitchenMealPlan } from "../../tools/kitchen-meal-plan.ts";
 import { registerKitchenRecipes } from "../../tools/kitchen-recipes.ts";
@@ -38,6 +39,10 @@ const recipes = [
  * A pretend Mealie with four recipes. meals is its meal plan, and changes lists every request that
  * wasn't a read.
  */
+const pages: Record<string, unknown> = {
+  "https://food.example/pancakes": { name: "Pancakes", recipeIngredient: ["flour", "milk"], recipeInstructions: [{ text: "Fry." }] },
+  "https://food.example/empty": { name: "A page", recipeIngredient: [], recipeInstructions: [] },
+};
 let meals: PlannedMeal[] = [];
 let changes: string[] = [];
 let fakeMealie: http.Server;
@@ -67,6 +72,13 @@ before(async () => {
       meals.push({ date, entryType, title: "", text: "", recipe: recipes.find((recipe) => recipe.id === recipeId)! });
       return send(201, {});
     }
+    if (url.pathname === "/api/organizers/categories") return send(200, { items: [{ id: "Side", name: "Side", slug: "side" }] });
+    if (url.pathname === "/api/recipes/test-scrape-url") return send(200, pages[(JSON.parse(body) as { url: string }).url] ?? "unable to scrape");
+    if (url.pathname === "/api/recipes/create/url") {
+      recipes.push({ ...makeRecipe("Pancakes", "None", ["flour", "milk"]), orgURL: (JSON.parse(body) as { url: string }).url });
+      return send(201, "pancakes");
+    }
+    if (request.method === "PATCH") return send(200, {});
     send(404, {});
   });
   await new Promise<void>((resolve) => fakeMealie.listen(0, "127.0.0.1", resolve));
@@ -97,6 +109,7 @@ async function callTool(name: string, args: Record<string, unknown>, app: Mealie
   const client = await connect((server) => {
     registerKitchenRecipes(server, app);
     registerKitchenMealPlan(server, app, () => NOW);
+    registerAddRecipeFromLink(server, app);
   });
   try {
     const result = await client.callTool({ name, arguments: args });
@@ -167,6 +180,25 @@ test("refuses days that have passed, are too far off, or don't exist, but allows
   assert.equal((await plan("2026-12-21")).isError, false);
 });
 
+test("saves a recipe from a link once, in the chosen category", async () => {
+  const link = "https://food.example/pancakes";
+  assert.equal((await callTool("add_recipe_from_link", { link, category: "side" })).text, 'Saved "Pancakes" in Kitchen in Side, with 2 ingredient(s) and 1 step(s).');
+  assert.deepEqual(changes, ["POST /api/recipes/test-scrape-url", "POST /api/recipes/create/url", "PATCH /api/recipes/pancakes"]);
+  changes = [];
+  assert.match((await callTool("add_recipe_from_link", { link: "https://www.food.example/pancakes/?utm_source=mail#top" })).text, /already in Kitchen, as "Pancakes"/);
+  assert.deepEqual(changes, []);
+  recipes.pop();
+});
+
+test("a link without a full recipe, a wrong category or a bad address saves nothing", async () => {
+  assert.match((await callTool("add_recipe_from_link", { link: "https://food.example/empty" })).text, /nothing was saved/);
+  assert.match((await callTool("add_recipe_from_link", { link: "https://food.example/blocked" })).text, /nothing was saved/);
+  assert.match((await callTool("add_recipe_from_link", { link: "https://food.example/pancakes", category: "Soup" })).text, /It has: Side/);
+  assert.match((await callTool("add_recipe_from_link", { link: "file:///etc/passwd" })).text, /isn't a web address/);
+  assert.ok(!changes.includes("POST /api/recipes/create/url"));
+  assert.notEqual(simplifyLink("https://food.example/view?id=1"), simplifyLink("https://food.example/view?id=2"));
+});
+
 test("explains when Kitchen is off, not connected, or refuses the token", async () => {
   assert.match((await callTool("search_recipes", {}, new Mealie("http://127.0.0.1:1", "good-token"))).text, /isn't running/);
   assert.match((await callTool("search_recipes", {}, new Mealie("http://127.0.0.1:1", ""))).text, /isn't connected to Kitchen yet/);
@@ -188,5 +220,8 @@ test("only people who can open Kitchen get its tools, and its changes need appro
   assert.deepEqual(registry.limitToApps((app) => app === "kitchen").listToolNames(), allNames);
   assert.ok(!(await withoutKitchen.callTool("search_recipes", {}, AbortSignal.timeout(1000))).ok, "calling it anyway fails");
   assert.ok(registry.needsApproval("add_to_meal_plan"));
+  assert.ok(registry.needsApproval("add_recipe_from_link"));
+  assert.equal(registry.getTimeoutMs("add_recipe_from_link"), 90_000);
+  assert.equal(registry.getTimeoutMs("read_recipe"), undefined);
   assert.ok(!registry.needsApproval("read_recipe"));
 });

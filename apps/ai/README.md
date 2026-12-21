@@ -19,7 +19,7 @@ scratch, without an agent framework.
   `.env`.
 - **Logs** are in `logs/`, and are deleted after 30 days. You see your own, and admins see everyone's.
 - **Recipes and meal plans** come from Kitchen. Only people who can open Kitchen get those tools. The
-  AI can't edit or delete recipes, or take meals off the plan.
+  AI can add recipes from a link, but can't delete recipes or take meals off the plan.
 
 ## Using Kitchen
 
@@ -29,6 +29,7 @@ Then you can say things like:
 - "I want tomato and mozzarella salad for dinner Friday"
 - "What's for dinner this week?"
 - "Add this week's food to my grocery list"
+- "Add this recipe to my dinners: <link>"
 
 A new tool that uses Kitchen needs `_meta: KITCHEN_TOOL` (`tools/shared/mealie.ts`), or everyone who can
 open the AI gets it.

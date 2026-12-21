@@ -9,6 +9,7 @@
 // folder check) go in ./shared/.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerAddRecipeFromLink } from "./add-recipe-from-link.ts";
 import { registerFetchPage } from "./fetch-page.ts";
 import { registerGetTime } from "./get-time.ts";
 import { registerGroceryList } from "./grocery-list.ts";
@@ -27,4 +28,5 @@ export const allTools: Array<(server: McpServer) => void> = [
   registerGroceryList,
   registerKitchenRecipes,
   registerKitchenMealPlan,
+  registerAddRecipeFromLink,
 ];
