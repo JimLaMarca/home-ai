@@ -5,7 +5,10 @@
 //   POST /api/logout              ends this browser's session
 //   POST /api/logout-everywhere   ends all of this user's sessions, on every device
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
-//   anything else                 the AI app
+//   GET  /api/me                  you, and the apps you can open                (login required)
+//   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
+//   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
+//   GET  anything else            the home page and login page, from dist/home
 //
 // Security:
 //   - HTTPS (see scripts/make-cert.ts) encrypts everything between the browser and this server,
@@ -20,15 +23,23 @@ import type http from "node:http";
 import { buildClearedSessionCookie, buildSessionCookie, type Auth, type Identity } from "./auth/auth.ts";
 import { SESSION_TTL_MS } from "./auth/sessions.ts";
 import type { UserStore } from "./auth/users.ts";
+import { canOpenApp } from "./auth/access.ts";
+import type { AppEntry } from "./apps.ts";
 import { isAllowedHost } from "./http/hosts.ts";
 import { asString, readJsonBody, sendError, sendJson } from "./http/json.ts";
-import type { MountedApp } from "./http/mounted-app.ts";
-import type { AuthStatus } from "./http/protocol.ts";
+import { getSafeNextUrl } from "./http/next-url.ts";
+import { redirectTo, sendMessagePage } from "./http/pages.ts";
+import type { AuthStatus, LoginTarget, Me } from "./http/protocol.ts";
+import { serveWebApp } from "./http/static-files.ts";
 
 export type HomeOptions = {
   auth: Auth;
   users: UserStore;
-  aiApp: MountedApp;
+  apps: AppEntry[];
+  /**
+   * IDs of apps that failed to start. Their tiles say so, and the rest of home keeps working.
+   */
+  unavailableApps: Set<string>;
   port: number;
   allowedHosts: Set<string>;
   /**
@@ -36,6 +47,10 @@ export type HomeOptions = {
    */
   secure: boolean;
   caFile: string;
+  /**
+   * the built home page, dist/home
+   */
+  webFolder: string;
 };
 
 function buildAuthStatus(requester: Identity): AuthStatus {
@@ -46,7 +61,43 @@ function buildAuthStatus(requester: Identity): AuthStatus {
 /**
  * Makes the main port's request handler.
  */
-export function createHomeHandler({ auth, users, aiApp, port, allowedHosts, secure, caFile }: HomeOptions): http.RequestListener {
+export function createHomeHandler(options: HomeOptions): http.RequestListener {
+  const { auth, users, apps, unavailableApps, port, allowedHosts, secure, caFile, webFolder } = options;
+  const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
+
+  function buildMe(requester: Identity): Me {
+    const tiles = apps
+      .filter((app) => canOpenApp(requester, app.access))
+      .map(({ id, name, description, href }) => ({ id, name, description, href, available: !unavailableApps.has(id) }));
+    return { user: requester.user, admin: requester.admin, apps: tiles };
+  }
+
+  /**
+   * Hands a request to a mounted app, after checking this person may open it. API calls get a 401
+   * or 403; pages get the login page or an explanation.
+   */
+  async function handleMountedApp(
+    app: AppEntry & { kind: "mounted" },
+    url: URL,
+    requester: Identity,
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+  ): Promise<void> {
+    const appPath = url.pathname.slice(app.href.length - 1); // "/ai/api/status" -> "/api/status"
+    const isApiCall = appPath.startsWith("/api/");
+    if (!canOpenApp(requester, app.access)) {
+      const isSignedOut = requester.user === null;
+      if (isApiCall) return isSignedOut ? sendError(response, 401, "Not signed in") : sendError(response, 403, "You don't have access to this app.");
+      if (isSignedOut) return redirectTo(response, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+      return sendMessagePage(response, 403, "No access", `Your account can't open ${app.name}. Ask whoever runs this server.`);
+    }
+    if (unavailableApps.has(app.id)) {
+      if (isApiCall) return sendError(response, 503, `${app.name} isn't running.`);
+      return sendMessagePage(response, 503, `${app.name} isn't running`, "It failed to start. The server's terminal says why.");
+    }
+    return app.app.handleRequest({ request, response, path: appPath, requester });
+  }
+
   async function handleLogin(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     const body = await readJsonBody(request);
     const username = asString(body.username);
@@ -85,6 +136,9 @@ export function createHomeHandler({ auth, users, aiApp, port, allowedHosts, secu
     // Login routes, open to everyone.
     const cookies = request.headers.cookie;
     if (route === "GET /api/auth") return sendJson(response, 200, buildAuthStatus(await auth.identify(cookies)));
+    if (route === "GET /api/login-target") {
+      return sendJson(response, 200, { url: getSafeNextUrl(url.searchParams.get("next"), url.origin, appOrigins) } satisfies LoginTarget);
+    }
     if (route === "POST /api/login") return handleLogin(request, response);
     if (route === "POST /api/logout") {
       auth.logout(cookies);
@@ -104,7 +158,16 @@ export function createHomeHandler({ auth, users, aiApp, port, allowedHosts, secu
       response.setHeader("set-cookie", buildClearedSessionCookie(secure));
       return sendJson(response, 200, { required: requester.required, authenticated: false, user: null, admin: false } satisfies AuthStatus);
     }
-    return aiApp.handleRequest({ request, response, path: url.pathname, requester });
+    if (route === "GET /api/me") return sendJson(response, 200, buildMe(requester));
+    if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
+
+    for (const app of apps) {
+      if (app.kind !== "mounted") continue;
+      if (url.pathname === app.href.slice(0, -1)) return redirectTo(response, app.href); // "/ai" -> "/ai/"
+      if (url.pathname.startsWith(app.href)) return handleMountedApp(app, url, requester, request, response);
+    }
+    if (request.method === "GET") return serveWebApp(webFolder, url.pathname, response);
+    sendError(response, 405, "Method not allowed");
   }
 
   // Any unexpected error becomes a 500 instead of crashing the server.

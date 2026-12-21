@@ -26,9 +26,9 @@ function setup(alwaysRequired = false) {
 
 test("login is off with no accounts on a local-only server, on once an account exists", async () => {
   const { auth, users } = setup();
-  assert.deepEqual(await auth.identify(undefined), { required: false, user: null, admin: true });
+  assert.deepEqual(await auth.identify(undefined), { required: false, user: null, admin: true, apps: null });
   await users.add("jim", PW);
-  assert.deepEqual(await auth.identify(undefined), { required: true, user: null, admin: false });
+  assert.deepEqual(await auth.identify(undefined), { required: true, user: null, admin: false, apps: [] });
 });
 
 test("a network server always requires login, even with no accounts", async () => {
@@ -70,7 +70,7 @@ test("right password signs in; wrong password and unknown user get the same answ
 
   const ok = await auth.login("1.1.1.3", "JIM", PW);
   assert.ok(ok.ok);
-  assert.deepEqual(await auth.identify(cookie(ok.token)), { required: true, user: "jim", admin: true });
+  assert.deepEqual(await auth.identify(cookie(ok.token)), { required: true, user: "jim", admin: true, apps: null });
 });
 
 test("sessions survive a restart, and the file stores only token hashes", async () => {

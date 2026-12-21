@@ -6,7 +6,7 @@ import ListItemButton from "@mui/material/ListItemButton";
 import Typography from "@mui/material/Typography";
 import type { LogSummary } from "../../api/client";
 import { formatDateTime, pluralize } from "../../format";
-import { monoFont } from "../../theme";
+import { monoFont } from "../../../../../../web/shared/theme";
 import { DeleteRunButton } from "./DeleteRunButton";
 
 type RunListProps = {

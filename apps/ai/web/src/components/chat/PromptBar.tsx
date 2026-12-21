@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box";
 import InputBase from "@mui/material/InputBase";
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { monoFont } from "../../theme";
+import { monoFont } from "../../../../../../web/shared/theme";
 
 type PromptBarProps = {
   disabled: boolean;

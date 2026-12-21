@@ -1,15 +1,6 @@
-import CssBaseline from "@mui/material/CssBaseline";
-import { ThemeProvider } from "@mui/material/styles";
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { Root } from "./Root";
-import { theme } from "./theme";
+import { AccountGate } from "../../../../web/shared/AccountGate";
+import { renderPage } from "../../../../web/shared/renderPage";
+import { App } from "./App";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <Root />
-    </ThemeProvider>
-  </StrictMode>,
-);
+// The app, and everything that calls the API, only starts once you're signed in.
+renderPage(<AccountGate>{(account) => <App account={account} />}</AccountGate>);

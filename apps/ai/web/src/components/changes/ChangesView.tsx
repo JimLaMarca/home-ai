@@ -2,7 +2,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import type { ChangeEntry } from "../../api/client";
 import { useChanges } from "../../hooks/useChanges";
-import { monoFont } from "../../theme";
+import { monoFont } from "../../../../../../web/shared/theme";
 import { ChangeRow } from "./ChangeRow";
 
 type ChangesViewProps = {

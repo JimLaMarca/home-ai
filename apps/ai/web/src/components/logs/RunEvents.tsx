@@ -3,7 +3,7 @@ import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useRef } from "react";
 import type { LogEvent } from "../../api/client";
-import { monoFont } from "../../theme";
+import { monoFont } from "../../../../../../web/shared/theme";
 import { DeleteRunButton } from "./DeleteRunButton";
 import { LogEventRow } from "./LogEventRow";
 

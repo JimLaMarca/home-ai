@@ -2,7 +2,7 @@ import Box from "@mui/material/Box";
 import { useEffect, useRef, type UIEvent } from "react";
 import type { ApprovalDecision } from "../../api/client";
 import type { TranscriptEntry } from "../../hooks/useChat";
-import { monoFont } from "../../theme";
+import { monoFont } from "../../../../../../web/shared/theme";
 import { ThinkingIndicator } from "./ThinkingIndicator";
 import { TranscriptLine } from "./TranscriptLine";
 

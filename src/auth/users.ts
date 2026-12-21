@@ -17,6 +17,7 @@ export type UserRecord = {
   admin: boolean; // admins see every user's run logs, plus the terminal chat's
   createdAt: string; // ISO time
   sessionsValidAfter: number; // epoch ms
+  apps?: string[]; // apps this user may open; missing (older accounts) means every app
 };
 
 type UsersFile = { version: 1; users: UserRecord[] };
@@ -69,10 +70,11 @@ export class UserStore {
    * The first account is always an admin, so there's someone who can see every log.
    *
    * @param admin make this account an admin (the first account always is)
+   * @param apps the apps they may open; leave it out for every app
    * @returns the new account
    * @throws UserError if the username is taken or invalid, or the password is too weak
    */
-  async add(username: string, password: string, admin = false): Promise<UserRecord> {
+  async add(username: string, password: string, admin = false, apps?: string[]): Promise<UserRecord> {
     const name = normalizeUsername(username);
     if (!USERNAME.test(name)) {
       throw new UserError("Usernames are 1-32 characters: letters, digits, '.', '_' or '-', starting with a letter or digit.");
@@ -87,6 +89,7 @@ export class UserStore {
       admin: admin || (await this.count()) === 0,
       createdAt: new Date(this.#now()).toISOString(),
       sessionsValidAfter: this.#now(),
+      ...(apps ? { apps } : {}),
     };
     await this.#saveUsers([...(await this.list()), user]);
     return user;
@@ -113,6 +116,13 @@ export class UserStore {
 
   async setAdmin(username: string, admin: boolean): Promise<void> {
     await this.#updateUser(username, (user) => ({ ...user, admin }));
+  }
+
+  /**
+   * Sets which apps a user may open. Takes effect on their next click, without signing them out.
+   */
+  async setApps(username: string, apps: string[]): Promise<void> {
+    await this.#updateUser(username, (user) => ({ ...user, apps }));
   }
 
   async remove(username: string): Promise<void> {

@@ -1,33 +1,21 @@
-// Vite builds the AI app's web page into dist/ai, which apps/ai/index.ts serves.
+// Vite builds the AI's page into dist/ai, which apps/ai/index.ts serves under /ai/.
 //
-// In development (`npm run dev`) Vite serves the app itself on :5173 with instant reloads and
-// forwards /api requests to the Node server on :4321.
+// In development, open it through the home page's Vite server: http://localhost:5173/ai/.
 
 import react from "@vitejs/plugin-react";
-import { existsSync } from "node:fs";
 import { defineConfig } from "vite";
-
-// The API server speaks HTTPS once `npm run cert` has made a certificate.
-const apiScheme = existsSync("certs/server.crt") && process.env.HOME_AI_TLS !== "off" ? "https" : "http";
+import { getBuildSettings, readableFolders, toHomeServer } from "../../../web/shared/vite-settings.ts";
 
 export default defineConfig({
   root: import.meta.dirname,
+  base: "/ai/",
   plugins: [react()],
-  build: {
-    outDir: "../../../dist/ai",
-    emptyOutDir: true,
-    // Vite warns above 500 kB, a limit meant for public sites on slow mobile networks. This app
-    // is served over your home network, where React + MUI at ~515 kB (~160 kB gzipped) is fine.
-    chunkSizeWarningLimit: 1024,
-  },
+  build: getBuildSettings("ai"),
   server: {
-    host: "127.0.0.1", // local only, like the API server
-    port: 5173,
+    host: "127.0.0.1", // local only
+    port: 5174,
     strictPort: true,
-    proxy: {
-      // changeOrigin sets the Host header to the API server's, which it requires. secure: false
-      // because Vite itself doesn't trust your local CA; this hop never leaves this machine.
-      "/api": { target: `${apiScheme}://127.0.0.1:4321`, changeOrigin: true, secure: false },
-    },
+    fs: { allow: readableFolders },
+    proxy: { "/api": toHomeServer, "/ai/api": toHomeServer },
   },
 });

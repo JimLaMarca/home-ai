@@ -18,5 +18,6 @@
     "types": ["vite/client"]
   },
   // The protocol.ts files hold the API types shared with the server.
-  "include": ["src", "../api/protocol.ts", "../../../src/http/protocol.ts"]
+  "include": ["src", "../api/protocol.ts", "../../../src/http/protocol.ts", "../../../web/shared"],
+  "exclude": ["../../../web/shared/vite-settings.ts"]
 }

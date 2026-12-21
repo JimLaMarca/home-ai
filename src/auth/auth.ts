@@ -18,9 +18,12 @@ const MAX_FAILURES = 5;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 
 /**
- * user is null when login isn't required (local-only, no accounts): then everything is open.
+ * user is null when nobody is signed in, or when login isn't required (local-only, no accounts):
+ * then everything is open. apps lists the apps this user may open; null means every app.
  */
-export type Identity = { required: boolean; user: string | null; admin: boolean };
+export type Identity = { required: boolean; user: string | null; admin: boolean; apps: string[] | null };
+
+const SIGNED_OUT: Identity = { required: true, user: null, admin: false, apps: [] };
 
 export type LoginResult =
   | { ok: true; token: string; user: string }
@@ -56,16 +59,16 @@ export class Auth {
    * @returns whether login is required, and who's signed in (user is null if nobody is)
    */
   async identify(cookieHeader: string | undefined): Promise<Identity> {
-    if (!(await this.required())) return { required: false, user: null, admin: true };
+    if (!(await this.required())) return { required: false, user: null, admin: true, apps: null };
     const token = readCookie(cookieHeader, SESSION_COOKIE);
     const session = token ? this.#sessions.get(token) : undefined;
-    if (!session) return { required: true, user: null, admin: false };
+    if (!session) return SIGNED_OUT;
     const user = await this.#users.get(session.username);
     if (!user || session.createdAt < user.sessionsValidAfter) {
       this.#sessions.delete(token!);
-      return { required: true, user: null, admin: false };
+      return SIGNED_OUT;
     }
-    return { required: true, user: user.username, admin: user.admin };
+    return { required: true, user: user.username, admin: user.admin, apps: user.apps ?? null };
   }
 
   /**

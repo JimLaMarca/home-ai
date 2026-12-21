@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api/client";
 import { ChangesView } from "./components/changes/ChangesView";
 import { ChatView } from "./components/chat/ChatView";
-import type { Account } from "./components/header/AccountMenu";
+import type { Account } from "../../../../web/shared/AccountMenu";
 import { AppHeader } from "./components/header/AppHeader";
 import type { View } from "./components/header/ViewTabs";
 import { LogsView } from "./components/logs/LogsView";

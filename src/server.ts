@@ -5,11 +5,11 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { createAiApp } from "../apps/ai/index.ts";
+import { apps } from "./apps.ts";
 import { Auth } from "./auth/auth.ts";
 import { SessionStore } from "./auth/sessions.ts";
 import { UserStore } from "./auth/users.ts";
-import { config } from "./config.ts";
+import { config, projectRoot } from "./config.ts";
 import { createHomeHandler } from "./home.ts";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
@@ -64,15 +64,34 @@ const auth = new Auth({
   alwaysRequired: !isLoopback(host),
 });
 
-const aiApp = createAiApp();
-await aiApp.start();
+const mountedApps = apps.filter((app) => app.kind === "mounted");
+const unavailableApps = new Set<string>();
+for (const { id, name, app } of mountedApps) {
+  try {
+    await app.start();
+  } catch (error) {
+    // One broken app shouldn't take the rest down.
+    unavailableApps.add(id);
+    console.error(`[apps] ${name} failed to start: ${String(error)}`);
+  }
+}
 
 const allowedHosts = getAllowedHostnames(config.webAllowedHosts);
 const server = createListener({
   port,
   allowedHosts,
   tls,
-  onRequest: createHomeHandler({ auth, users, aiApp, port, allowedHosts, secure: tls !== null, caFile: path.join(config.certDir, "ca.crt") }),
+  onRequest: createHomeHandler({
+    auth,
+    users,
+    apps,
+    unavailableApps,
+    port,
+    allowedHosts,
+    secure: tls !== null,
+    caFile: path.join(config.certDir, "ca.crt"),
+    webFolder: path.join(projectRoot, "dist", "home"),
+  }),
 });
 
 try {
@@ -84,7 +103,7 @@ try {
       ? `[fatal] port ${port} is already in use. Is the web UI already running? Or set HOME_AI_PORT.`
       : `[fatal] could not start the web server: ${String(error)}`,
   );
-  await aiApp.stop();
+  await stopApps();
   process.exit(1);
 }
 
@@ -93,14 +112,20 @@ if (!isLoopback(host)) console.log(`  on your network: ${getNetworkUrls(port, sc
 const loginRequired = await auth.required();
 console.log(`  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`);
 if (tls) console.log(`  HTTPS on · new devices: install ${scheme}://<this address>:${port}/ca.crt once`);
-console.log(`  ${aiApp.describe()}`);
+for (const { id, name, app } of mountedApps) {
+  console.log(`  ${name}: ${unavailableApps.has(id) ? "not running, see the error above" : app.describe()}`);
+}
+
+async function stopApps(): Promise<void> {
+  for (const { app } of mountedApps) await app.stop();
+}
 
 /**
  * Stops the server and the apps (so every conversation's log gets a run_end line).
  */
 async function shutdown(): Promise<void> {
   server.close();
-  await aiApp.stop();
+  await stopApps();
   process.exit(0);
 }
 process.on("SIGINT", shutdown);

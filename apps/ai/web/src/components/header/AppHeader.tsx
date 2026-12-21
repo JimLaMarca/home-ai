@@ -2,7 +2,7 @@ import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Toolbar from "@mui/material/Toolbar";
 import type { Status } from "../../api/client";
-import { AccountMenu, type Account } from "./AccountMenu";
+import { AccountMenu, type Account } from "../../../../../../web/shared/AccountMenu";
 import { Brand } from "./Brand";
 import { NewChatButton } from "./NewChatButton";
 import { RunInfo } from "./RunInfo";

@@ -12,11 +12,11 @@
     "start-low": "HOME_AI_MODEL=gpt-oss:20b npm start",
     "chat": "node --env-file-if-exists=.env apps/ai/cli.ts",
     "dev": "node --env-file-if-exists=.env scripts/dev.ts",
-    "build": "vite build --config apps/ai/web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts && vite build --config apps/ai/web/vite.config.ts",
     "web": "node --env-file-if-exists=.env src/server.ts",
     "cert": "node --env-file-if-exists=.env scripts/make-cert.ts",
     "user": "node --env-file-if-exists=.env scripts/user.ts",
-    "typecheck": "tsc && tsc -p apps/ai/web",
+    "typecheck": "tsc && tsc -p web && tsc -p apps/ai/web",
     "test": "node --test \"test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\""
   },
   "dependencies": {
