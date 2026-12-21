@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box";
 import { useEffect, useRef, type UIEvent } from "react";
+import type { ApprovalDecision } from "../../api/client";
 import type { TranscriptEntry } from "../../hooks/useChat";
 import { monoFont } from "../../theme";
 import { ThinkingIndicator } from "./ThinkingIndicator";
@@ -12,7 +13,11 @@ const STICK_TO_BOTTOM_THRESHOLD = 80;
 
 type TranscriptProps = {
   entries: TranscriptEntry[];
+  /**
+   * shows the thinking dots
+   */
   busy: boolean;
+  onAnswerApproval: (approvalId: string, decision: ApprovalDecision) => void;
   onBackgroundClick?: () => void;
 };
 
@@ -20,7 +25,7 @@ type TranscriptProps = {
  * The scrolling terminal output. Sticks to the bottom as new lines come in, unless you've scrolled
  * up to read.
  */
-export function Transcript({ entries, busy, onBackgroundClick }: TranscriptProps) {
+export function Transcript({ entries, busy, onAnswerApproval, onBackgroundClick }: TranscriptProps) {
   const scrollBoxRef = useRef<HTMLDivElement>(null);
   const isAtBottom = useRef(true);
 
@@ -62,7 +67,7 @@ export function Transcript({ entries, busy, onBackgroundClick }: TranscriptProps
       }}
     >
       {entries.map((entry) => (
-        <TranscriptLine key={entry.id} entry={entry} />
+        <TranscriptLine key={entry.id} entry={entry} onAnswerApproval={onAnswerApproval} />
       ))}
       {busy && <ThinkingIndicator />}
     </Box>

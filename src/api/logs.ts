@@ -6,7 +6,7 @@
 
 import { readdir, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
-import type { LogEvent, LogSummary } from "./protocol.ts";
+import type { ChangeEntry, LogEvent, LogSummary } from "./protocol.ts";
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const MAX_LISTED = 200;
@@ -66,6 +66,37 @@ export async function listLogs(logDir: string): Promise<Omit<LogSummary, "canDel
   return Promise.all(
     runIds.map(async (runId) => summarizeLog(runId, parseLogLines(await readFile(path.join(logDir, `${runId}.jsonl`), "utf8")))),
   );
+}
+
+/**
+ * The changes in one run: tool calls the user approved that worked.
+ */
+export function findChanges(runId: string, events: LogEvent[]): ChangeEntry[] {
+  const user = getRunOwner(events);
+  return events
+    .filter((event) => event.event === "tool_call" && event.ok === true && (event.approval === "approved" || event.approval === "allowed_for_chat"))
+    .map((event) => ({
+      ts: String(event.ts ?? ""),
+      user,
+      runId,
+      tool: String(event.tool),
+      args: (event.args ?? {}) as Record<string, unknown>,
+      approval: event.approval as ChangeEntry["approval"],
+      result: typeof event.result === "string" ? event.result : "",
+    }));
+}
+
+/**
+ * Every approved change in the newest runs (up to 200), newest first.
+ *
+ * @param logDir the logs folder
+ */
+export async function listChanges(logDir: string): Promise<ChangeEntry[]> {
+  const runIds = (await listLogs(logDir)).map((logSummary) => logSummary.runId);
+  const changesPerRun = await Promise.all(
+    runIds.map(async (runId) => findChanges(runId, (await readLog(logDir, runId)) ?? [])),
+  );
+  return changesPerRun.flat().sort((first, second) => second.ts.localeCompare(first.ts));
 }
 
 /**

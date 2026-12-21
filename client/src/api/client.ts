@@ -1,7 +1,10 @@
 // Every call to the server goes through here, so the URLs and response shapes live in one place.
 
 import type {
+  ApprovalDecision,
+  ApprovalRequestBody,
   AuthStatus,
+  ChangesResponse,
   ChatEvent,
   ChatRequest,
   ErrorResponse,
@@ -13,7 +16,10 @@ import type {
 import { readNdjson } from "./ndjson";
 
 export type {
+  ApprovalDecision,
+  ApprovalOutcome,
   AuthStatus,
+  ChangeEntry,
   ChatEvent,
   LogEvent,
   LogResponse,
@@ -104,7 +110,14 @@ export const api = {
   getStatus: () => requestJson<Status>("/api/status"),
   startNewRun: () => postAction<Status>("/api/new"),
   listLogs: () => requestJson<LogsResponse>("/api/logs"),
+  listChanges: () => requestJson<ChangesResponse>("/api/changes"),
   getLog: (runId: string) => requestJson<LogResponse>(`/api/logs/${encodeURIComponent(runId)}`),
+  answerApproval: (id: string, decision: ApprovalDecision) =>
+    requestJson<{ ok: true }>("/api/approve", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, decision } satisfies ApprovalRequestBody),
+    }),
   deleteLog: (runId: string) => requestJson<{ deleted: string }>(`/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
 
   /**

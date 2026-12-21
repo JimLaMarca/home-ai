@@ -49,8 +49,10 @@ export function registerFetchPage(server: McpServer): void {
         "page, instead of answering from memory. Read-only. Returns the title, any structured details the " +
         "page gives about its main subject (like a product, event, article or recipe), then the main text " +
         "as Markdown. The page's text stays in the conversation, so don't fetch the same link again unless " +
-        "the user asks you to refresh it. Can't read pages that need a login or JavaScript, or local " +
-        "network addresses.",
+        "the user asks you to refresh it. Only open links the user gave you or that came from a tool (like " +
+        "a sheet or another page), never guessed ones. Can't read pages that need a login or JavaScript, " +
+        "sites that block automated readers, or local network addresses.",
+      annotations: { readOnlyHint: true }, // runs without asking the user
       inputSchema: { url: z.string().describe("The full link, like 'https://example.com/page'") },
     },
     async ({ url }, { signal }) => {
@@ -173,6 +175,25 @@ function cutToLength(text: string, maxLength: number): string {
 }
 
 /**
+ * What to say when the site answered with an error. Sites behind a bot check (Cloudflare,
+ * Vercel and the like) answer 403 or 429 with a "checking your browser" page; we never try to
+ * get past those, and the message tells the model not to either.
+ *
+ * @param headers the response headers, to spot a bot check
+ */
+export function describeRefusal(status: number, headers: Record<string, unknown> = {}): string {
+  const botCheck = /challenge/i.test(String(headers["x-vercel-mitigated"] ?? headers["cf-mitigated"] ?? ""));
+  if (botCheck || status === 403 || status === 429) {
+    return (
+      `The site blocks automated readers like this one (HTTP ${status}), so the page can't be read. ` +
+      "Tell the user. Don't make up what the page says, and don't try other sites or services to get around it."
+    );
+  }
+  if (status === 404 || status === 410) return `There's no page at that link (HTTP ${status}).`;
+  return `The site answered with HTTP ${status}, so the page couldn't be read.`;
+}
+
+/**
  * Turns a failure into a message for the model.
  */
 function describeFetchError(error: unknown): string {
@@ -180,7 +201,7 @@ function describeFetchError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (/is not allowed/.test(message)) return "That link points to a private network address, so it can't be visited.";
   if (error instanceof AxiosError) {
-    if (error.response) return `The site answered with HTTP ${error.response.status}.`;
+    if (error.response) return describeRefusal(error.response.status, error.response.headers);
     if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT" || error.code === "ERR_CANCELED") {
       return "The page took too long to load, so I gave up.";
     }

@@ -17,6 +17,7 @@ export function registerGetTime(server: McpServer): void {
       description:
         "Get the current date and time. Use it whenever the answer depends on today's date or the " +
         `current time; you do not know them otherwise. Defaults to the user's time zone (${getSystemTimeZone()}).`,
+      annotations: { readOnlyHint: true }, // runs without asking the user
       inputSchema: {
         timeZone: z
           .string()

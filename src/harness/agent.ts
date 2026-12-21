@@ -20,6 +20,21 @@ export type AgentEvents = {
   onToolResult?: (name: string, result: ToolResult) => void;
 };
 
+/**
+ * A tool call waiting for the user's OK.
+ */
+export type ApprovalRequest = { name: string; args: Record<string, unknown>; description: string };
+
+/**
+ * How the user answered: approved (and how), or declined.
+ */
+export type ApprovalAnswer = { approved: true; how: "approved" | "allowed_for_chat" } | { approved: false; reason: "declined" | "no_answer" };
+
+/**
+ * Asks the user whether a tool may run. Must settle (declined is fine) when signal aborts.
+ */
+export type ApproveToolCall = (request: ApprovalRequest, signal: AbortSignal) => Promise<ApprovalAnswer>;
+
 export type AgentOptions = AgentEvents & {
   host: string;
   model: string;
@@ -32,6 +47,10 @@ export type AgentOptions = AgentEvents & {
   runSignal: AbortSignal;
   registry: ToolRegistry;
   logger: Logger;
+  /**
+   * Asks the user before a tool that changes something runs. Without it those tools never run.
+   */
+  approveToolCall?: ApproveToolCall;
 };
 
 export class MaxTurnsError extends Error {}
@@ -100,16 +119,31 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       const args = parseToolArguments(toolCall.function.arguments);
       options.onToolCall?.(name, args);
 
-      const toolStartedAt = performance.now();
+      // Tools that change something wait here for the user. The model can't skip this: the
+      // answer comes from the person, through the front end, never from the model's reply.
+      let approval: ApprovalAnswer | undefined;
+      if (registry.needsApproval(name)) {
+        const request = { name, args, description: registry.describeTool(name) };
+        approval = options.approveToolCall
+          ? await options.approveToolCall(request, runSignal)
+          : { approved: false, reason: "no_answer" };
+        if (runSignal.aborted) throw runSignal.reason; // the run ended while waiting
+      }
+
+      const toolStartedAt = performance.now(); // after approval, so waiting on the user doesn't count
       let result: ToolResult;
-      try {
-        const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(options.toolTimeoutMs)]);
-        result = await registry.callTool(name, args, toolSignal);
-      } catch (error) {
-        if (runSignal.aborted) throw error; // the run is over, so don't keep going
-        // A tool that throws or times out goes back to the model as a failed result instead of
-        // ending the run. The model can often recover by trying something else.
-        result = { ok: false, text: `Tool "${name}" failed: ${describeError(error)}` };
+      if (approval && !approval.approved) {
+        result = { ok: false, declined: true, text: describeDecline(approval.reason) };
+      } else {
+        try {
+          const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(options.toolTimeoutMs)]);
+          result = await registry.callTool(name, args, toolSignal);
+        } catch (error) {
+          if (runSignal.aborted) throw error; // the run is over, so don't keep going
+          // A tool that throws or times out goes back to the model as a failed result instead of
+          // ending the run. The model can often recover by trying something else.
+          result = { ok: false, text: `Tool "${name}" failed: ${describeError(error)}` };
+        }
       }
 
       logger.log("tool_call", {
@@ -119,6 +153,8 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
         ok: result.ok,
         ms: millisecondsSince(toolStartedAt),
         resultChars: result.text.length,
+        ...(approval ? { approval: approval.approved ? approval.how : approval.reason } : {}),
+        ...(approval?.approved && result.ok ? { result: result.text.slice(0, 2000) } : {}), // what the change did, for the Changes tab
         ...(result.ok ? {} : { error: result.text }),
       });
       options.onToolResult?.(name, result);
@@ -128,6 +164,14 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
 
   logger.log("max_turns", { maxTurns: options.maxTurns });
   throw new MaxTurnsError(`Stopped after ${options.maxTurns} turns without a final answer.`);
+}
+
+/**
+ * What the model hears when the user didn't approve a tool call.
+ */
+function describeDecline(reason: "declined" | "no_answer"): string {
+  const why = reason === "declined" ? "The user declined this" : "The user didn't approve this in time";
+  return `${why}, so nothing was changed. Don't try it again unless they ask; check what they'd like instead.`;
 }
 
 /**

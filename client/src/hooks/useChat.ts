@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { api, type ChatEvent } from "../api/client";
+import { api, type ApprovalDecision, type ApprovalOutcome, type ChatEvent } from "../api/client";
 
 /**
  * One line in the chat.
@@ -7,11 +7,21 @@ import { api, type ChatEvent } from "../api/client";
 export type TranscriptEntry =
   | { id: number; kind: "user"; text: string }
   | { id: number; kind: "ai"; text: string }
-  | { id: number; kind: "tool"; name: string; args: Record<string, unknown>; status: "running" | "ok" | "failed"; error?: string }
+  | { id: number; kind: "tool"; name: string; args: Record<string, unknown>; status: "running" | "ok" | "failed" | "declined"; error?: string }
+  | {
+      id: number;
+      kind: "approval";
+      approvalId: string;
+      name: string;
+      args: Record<string, unknown>;
+      description: string;
+      state: "waiting" | "sending" | ApprovalOutcome;
+    }
   | { id: number; kind: "info"; text: string }
   | { id: number; kind: "error"; text: string };
 
 type ToolEntry = Extract<TranscriptEntry, { kind: "tool" }>;
+type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
 
 /**
  * A transcript entry before it gets its ID. (A plain Omit<TranscriptEntry, "id"> would merge
@@ -24,8 +34,8 @@ type NewTranscriptEntry = TranscriptEntry extends infer Entry ? (Entry extends T
  * `sendMessage`; the streaming and bookkeeping all happen in here.
  *
  * @param onSettled called after each message finishes, whether it worked or not
- * @returns the entries to show, whether it's busy, and the actions: sendMessage, addInfo, addError,
- *   clearScreen
+ * @returns the entries to show, whether it's busy, whether a change is waiting for your OK, and the
+ *   actions: sendMessage, answerApproval, addInfo, addError, clearScreen
  */
 export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
@@ -41,17 +51,26 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
    * Marks the oldest still-running call to this tool as done, ok or failed.
    *
    * @param toolName which tool finished
-   * @param ok whether it worked
-   * @param error what went wrong, when it didn't
+   * @param status how it went
+   * @param error what went wrong, when it failed
    */
-  const finishToolCall = useCallback((toolName: string, ok: boolean, error?: string) => {
+  const finishToolCall = useCallback((toolName: string, status: ToolEntry["status"], error?: string) => {
     setEntries((previous) => {
       const index = previous.findIndex((entry) => entry.kind === "tool" && entry.name === toolName && entry.status === "running");
       if (index === -1) return previous;
       const updated = [...previous];
-      updated[index] = { ...(previous[index] as ToolEntry), status: ok ? "ok" : "failed", error };
+      updated[index] = { ...(previous[index] as ToolEntry), status, error };
       return updated;
     });
+  }, []);
+
+  /**
+   * Updates an approval card's state.
+   */
+  const setApprovalState = useCallback((approvalId: string, state: ApprovalEntry["state"]) => {
+    setEntries((previous) =>
+      previous.map((entry) => (entry.kind === "approval" && entry.approvalId === approvalId ? { ...entry, state } : entry)),
+    );
   }, []);
 
   const handleChatEvent = useCallback(
@@ -61,7 +80,14 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
           addEntry({ kind: "tool", name: event.name, args: event.args, status: "running" });
           break;
         case "tool_result":
-          finishToolCall(event.name, event.ok, event.error);
+          if (event.declined) finishToolCall(event.name, "declined");
+          else finishToolCall(event.name, event.ok ? "ok" : "failed", event.error);
+          break;
+        case "approval_request":
+          addEntry({ kind: "approval", approvalId: event.id, name: event.name, args: event.args, description: event.description, state: "waiting" });
+          break;
+        case "approval_result":
+          setApprovalState(event.id, event.outcome);
           break;
         case "answer":
           addEntry({ kind: "ai", text: event.text });
@@ -74,7 +100,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
           break;
       }
     },
-    [addEntry, finishToolCall],
+    [addEntry, finishToolCall, setApprovalState],
   );
 
   /**
@@ -96,11 +122,30 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
     [addEntry, handleChatEvent, onSettled],
   );
 
+  /**
+   * Sends your answer to a change that's waiting for approval. The card updates when the server
+   * confirms it (the approval_result event).
+   */
+  const answerApproval = useCallback(
+    async (approvalId: string, decision: ApprovalDecision) => {
+      setApprovalState(approvalId, "sending");
+      try {
+        await api.answerApproval(approvalId, decision);
+      } catch (error) {
+        setApprovalState(approvalId, "waiting");
+        addEntry({ kind: "error", text: (error as Error).message });
+      }
+    },
+    [addEntry, setApprovalState],
+  );
+
+  const waitingForApproval = entries.some((entry) => entry.kind === "approval" && (entry.state === "waiting" || entry.state === "sending"));
+
   const addInfo = useCallback((text: string) => addEntry({ kind: "info", text }), [addEntry]);
   const addError = useCallback((text: string) => addEntry({ kind: "error", text }), [addEntry]);
   const clearScreen = useCallback(() => setEntries([]), []);
 
-  return { entries, busy, sendMessage, addInfo, addError, clearScreen };
+  return { entries, busy, waitingForApproval, sendMessage, answerApproval, addInfo, addError, clearScreen };
 }
 
 export type Chat = ReturnType<typeof useChat>;

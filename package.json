@@ -21,11 +21,13 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@googleapis/sheets": "^18.3.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "axios": "^1.22.0",
     "defuddle": "^0.19.13",
+    "google-auth-library": "^11.4.1",
     "linkedom": "^0.18.15",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { deleteLog, listLogs, mightStillBeRunning, readLog, summarizeLog } from "../../src/api/logs.ts";
+import { deleteLog, findChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "../../src/api/logs.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
 const line = (o: object) => JSON.stringify(o) + "\n";
@@ -84,4 +84,21 @@ test("deletes a log, and refuses IDs that could name another file", async () => 
   assert.equal(await deleteLog(deleteDir, "2026-01-03T10-00-00-000Z-cccc3333"), true);
   assert.equal(existsSync(logFile), false);
   assert.equal(existsSync(path.join(deleteDir, "keep.txt")), true);
+});
+
+test("findChanges keeps only approved tool calls that worked", () => {
+  const events = [
+    { ts: "2026-12-20T07:00:00.000Z", event: "run_start", user: "jim" },
+    { ts: "2026-12-20T07:01:00.000Z", event: "tool_call", tool: "read_grocery_list", args: {}, ok: true },
+    { ts: "2026-12-20T07:02:00.000Z", event: "tool_call", tool: "add_grocery_items", args: { items: ["milk"] }, ok: true, approval: "approved", result: "Added: milk" },
+    { ts: "2026-12-20T07:03:00.000Z", event: "tool_call", tool: "add_grocery_items", args: { items: ["eggs"] }, ok: false, approval: "declined" },
+    { ts: "2026-12-20T07:04:00.000Z", event: "tool_call", tool: "check_off_grocery_items", args: { items: ["milk"] }, ok: true, approval: "allowed_for_chat", result: "Checked off: milk" },
+  ];
+  assert.deepEqual(
+    findChanges("run1", events).map((change) => [change.user, change.tool, change.approval, change.result]),
+    [
+      ["jim", "add_grocery_items", "approved", "Added: milk"],
+      ["jim", "check_off_grocery_items", "allowed_for_chat", "Checked off: milk"],
+    ],
+  );
 });

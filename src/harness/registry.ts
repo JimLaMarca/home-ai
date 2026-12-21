@@ -8,7 +8,10 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { ToolSpec } from "./ollama.ts";
 
-export type ToolResult = { ok: boolean; text: string };
+/**
+ * What a tool call returned. declined means the user said no, so the tool never ran.
+ */
+export type ToolResult = { ok: boolean; text: string; declined?: boolean };
 
 export interface Tool {
   name: string;
@@ -17,6 +20,10 @@ export interface Tool {
    * JSON Schema for the tool's arguments
    */
   inputSchema: Record<string, unknown>;
+  /**
+   * The user has to approve each call before it runs (anything that changes something).
+   */
+  needsApproval: boolean;
   call(args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
 }
 
@@ -30,6 +37,21 @@ export class ToolRegistry {
 
   listToolNames(): string[] {
     return [...this.#tools.keys()];
+  }
+
+  /**
+   * Whether a tool waits for the user's approval before it runs. Unknown tools say no, since
+   * callTool refuses them anyway.
+   */
+  needsApproval(name: string): boolean {
+    return this.#tools.get(name)?.needsApproval ?? false;
+  }
+
+  /**
+   * A tool's description, for showing the user what they're approving.
+   */
+  describeTool(name: string): string {
+    return this.#tools.get(name)?.description ?? "";
   }
 
   /**
@@ -70,6 +92,10 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       name: mcpTool.name,
       description: mcpTool.description ?? "",
       inputSchema: mcpTool.inputSchema,
+      // Fails closed: anything not marked read-only needs the user's OK, so a new tool that writes
+      // is gated even if nobody thought about it. This trusts the server's own marking, which is
+      // fine for our server; a third-party server's markings shouldn't be trusted like this.
+      needsApproval: mcpTool.annotations?.readOnlyHint !== true,
       async call(args, signal) {
         // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
         const result = await client.callTool({ name: mcpTool.name, arguments: args }, undefined, {

@@ -22,6 +22,7 @@ export function registerReadFile(server: McpServer): void {
         "Pass a path relative to that folder, e.g. 'notes/todo.md'. Paths outside it are rejected. " +
         "If you don't know the file's name, call list_files first.",
       // The SDK turns this zod shape into the JSON Schema that clients see in tools/list.
+      annotations: { readOnlyHint: true }, // runs without asking the user
       inputSchema: { path: z.string().describe("File path, relative to the docs folder") },
     },
     async ({ path: requestedPath }) => {

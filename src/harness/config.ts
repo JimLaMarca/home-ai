@@ -26,6 +26,13 @@ export const config = {
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   dataDir: process.env.HOME_AI_DATA ?? path.join(projectRoot, "data"), // users and sessions
   certDir: path.join(projectRoot, "certs"), // made by `npm run cert`
+  rulesFile: process.env.HOME_AI_RULES ?? path.join(projectRoot, "rules.md"), // your own instructions for the model
+
+  // Google Sheets (read_sheet) and Apple Reminders (the grocery tools)
+  sheets: process.env.HOME_AI_SHEETS ?? "", // "name (what it holds)=<sheet link or id>; ..."; only these can be read
+  googleCredentials: process.env.HOME_AI_GOOGLE_CREDENTIALS ?? path.join(projectRoot, "data", "google-service-account.json"),
+  groceryList: process.env.HOME_AI_GROCERY_LIST ?? "Groceries", // the Reminders list the grocery tools use
+  remindersLists: process.env.HOME_AI_REMINDERS_LISTS ?? process.env.HOME_AI_GROCERY_LIST ?? "Groceries", // the only lists home-ai may touch
 
   maxTurns: readPositiveNumber("HOME_AI_MAX_TURNS", 15), // model calls per question
   modelTimeoutMs: readPositiveNumber("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model

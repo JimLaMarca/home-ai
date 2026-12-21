@@ -17,7 +17,15 @@ export async function startToolServer(config: Config): Promise<ToolServer> {
   const transport = new StdioClientTransport({
     command: process.execPath, // this same node binary
     args: [path.resolve(import.meta.dirname, "../server/tools-server.ts")],
-    env: { ...getDefaultEnvironment(), HOME_AI_DOCS: config.docsRoot },
+    // The tool server only sees what's passed here, plus basics like PATH and HOME.
+    env: {
+      ...getDefaultEnvironment(),
+      HOME_AI_DOCS: config.docsRoot,
+      HOME_AI_SHEETS: config.sheets,
+      HOME_AI_GOOGLE_CREDENTIALS: config.googleCredentials,
+      HOME_AI_GROCERY_LIST: config.groceryList,
+      HOME_AI_REMINDERS_LISTS: config.remindersLists,
+    },
     stderr: "ignore", // the server's stderr is just diagnostics
   });
   await client.connect(transport);
