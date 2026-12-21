@@ -28,5 +28,5 @@ function stopAll(code: number): void {
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
 
-start("api", ["src/api/server.ts"]);
-start("vite", ["node_modules/vite/bin/vite.js"]);
+start("api", ["src/server.ts"]);
+start("vite", ["node_modules/vite/bin/vite.js", "--config", "apps/ai/web/vite.config.ts"]);

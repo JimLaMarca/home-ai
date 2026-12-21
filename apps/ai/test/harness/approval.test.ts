@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { config } from "../../config.ts";
+import type { Message } from "../../harness/ollama.ts";
+import { ToolRegistry } from "../../harness/registry.ts";
+import { ChatSession, readRules, type ApprovalDecision } from "../../harness/session.ts";
+
+// A pretend Ollama: whenever the conversation doesn't end with a tool result, it asks for the
+// tool named in the last user message; once it has a result, it answers with that result.
+let fakeOllama: http.Server;
+let ollamaHost = "";
+const logDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-approval-"));
+
+before(async () => {
+  fakeOllama = http.createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const messages = (JSON.parse(body) as { messages: Message[] }).messages;
+    const last = messages.at(-1)!;
+    const message =
+      last.role === "tool"
+        ? { role: "assistant", content: `tool said: ${last.content}` }
+        : { role: "assistant", content: "", tool_calls: [{ function: { name: last.content, arguments: { items: ["milk"] } } }] };
+    response.end(JSON.stringify({ message, done_reason: "stop" }));
+  });
+  await new Promise<void>((resolve) => fakeOllama.listen(0, "127.0.0.1", resolve));
+  ollamaHost = `http://127.0.0.1:${(fakeOllama.address() as AddressInfo).port}`;
+});
+after(() => {
+  fakeOllama.close();
+  rmSync(logDir, { recursive: true, force: true });
+});
+
+/**
+ * A chat with two pretend tools: change_list (needs approval) and read_list (read-only).
+ * calls counts how many times each actually ran.
+ */
+function makeSession() {
+  const calls = { change_list: 0, read_list: 0 };
+  const registry = new ToolRegistry();
+  for (const [name, needsApproval] of [["change_list", true], ["read_list", false]] as const) {
+    registry.register({
+      name,
+      description: `pretend ${name}`,
+      inputSchema: { type: "object" },
+      needsApproval,
+      async call() {
+        calls[name]++;
+        return { ok: true, text: `${name} ran` };
+      },
+    });
+  }
+  const session = new ChatSession(registry, { ...config, ollamaHost, logDir }, "tester");
+  return { session, calls };
+}
+
+/**
+ * The approval field of each tool_call line in the session's log.
+ */
+function loggedApprovals(session: ChatSession): unknown[] {
+  return readFileSync(session.logger.file, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((event) => event.event === "tool_call")
+    .map((event) => event.approval);
+}
+
+test("a tool that changes something never runs without a way to ask the user", async () => {
+  const { session, calls } = makeSession();
+  const answer = await session.ask("change_list");
+  assert.equal(calls.change_list, 0);
+  assert.match(answer, /didn't approve this in time, so nothing was changed/);
+  assert.deepEqual(loggedApprovals(session), ["no_answer"]);
+  session.close();
+});
+
+test("declining means the tool doesn't run, and the model is told", async () => {
+  const { session, calls } = makeSession();
+  const answer = await session.ask("change_list", { onApprovalNeeded: async () => "decline" });
+  assert.equal(calls.change_list, 0);
+  assert.match(answer, /declined this, so nothing was changed/);
+  assert.deepEqual(loggedApprovals(session), ["declined"]);
+  session.close();
+});
+
+test("approving runs it once, and asks again next time", async () => {
+  const { session, calls } = makeSession();
+  const asked: string[] = [];
+  const approve = async (request: { name: string; args: Record<string, unknown> }): Promise<ApprovalDecision> => {
+    asked.push(`${request.name} ${JSON.stringify(request.args)}`);
+    return "approve";
+  };
+  assert.equal(await session.ask("change_list", { onApprovalNeeded: approve }), "tool said: change_list ran");
+  await session.ask("change_list", { onApprovalNeeded: approve });
+  assert.equal(calls.change_list, 2);
+  assert.deepEqual(asked, ['change_list {"items":["milk"]}', 'change_list {"items":["milk"]}']);
+  assert.deepEqual(loggedApprovals(session), ["approved", "approved"]);
+  session.close();
+});
+
+test("allow for this chat stops asking for that tool, until the conversation resets", async () => {
+  const { session, calls } = makeSession();
+  let timesAsked = 0;
+  const allow = async (): Promise<ApprovalDecision> => {
+    timesAsked++;
+    return "allow_for_chat";
+  };
+  await session.ask("change_list", { onApprovalNeeded: allow });
+  await session.ask("change_list", { onApprovalNeeded: allow });
+  assert.equal(timesAsked, 1);
+  session.reset();
+  await session.ask("change_list", { onApprovalNeeded: allow });
+  assert.equal(timesAsked, 2);
+  assert.equal(calls.change_list, 3);
+  session.close();
+});
+
+test("read-only tools run without asking", async () => {
+  const { session, calls } = makeSession();
+  await session.ask("read_list", { onApprovalNeeded: async () => assert.fail("shouldn't ask") });
+  assert.equal(calls.read_list, 1);
+  assert.deepEqual(loggedApprovals(session), [undefined]);
+  session.close();
+});
+
+test("ending the chat while it's waiting cancels the change", async () => {
+  const { session, calls } = makeSession();
+  const asking = session.ask("change_list", {
+    onApprovalNeeded: (_request, signal) =>
+      new Promise((resolve) => {
+        setTimeout(() => session.close(), 10); // the user starts a new chat instead of answering
+        signal.addEventListener("abort", () => resolve("approve")); // even a late "approve" is ignored
+      }),
+  });
+  await assert.rejects(asking, /Run closed/);
+  assert.equal(calls.change_list, 0);
+});
+
+test("rules file: note lines are dropped, and a missing file means no rules", () => {
+  const file = path.join(logDir, "rules.md");
+  writeFileSync(file, "# a note\n\n- check the sheet first\n");
+  assert.equal(readRules(file), "- check the sheet first");
+  assert.equal(readRules(path.join(logDir, "nope.md")), "");
+});

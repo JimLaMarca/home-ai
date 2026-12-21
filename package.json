@@ -3,21 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A minimal local agent harness: Ollama + an MCP tool server, with a terminal and a web UI.",
+  "description": "A home server with one login, and the apps it runs. The first is a local AI agent.",
   "engines": {
     "node": ">=23.6"
   },
   "scripts": {
     "start": "npm run build --silent && npm run web --silent",
     "start-low": "HOME_AI_MODEL=gpt-oss:20b npm start",
-    "chat": "node --env-file-if-exists=.env src/cli.ts",
+    "chat": "node --env-file-if-exists=.env apps/ai/cli.ts",
     "dev": "node --env-file-if-exists=.env scripts/dev.ts",
-    "build": "vite build",
-    "web": "node --env-file-if-exists=.env src/api/server.ts",
+    "build": "vite build --config apps/ai/web/vite.config.ts",
+    "web": "node --env-file-if-exists=.env src/server.ts",
     "cert": "node --env-file-if-exists=.env scripts/make-cert.ts",
     "user": "node --env-file-if-exists=.env scripts/user.ts",
-    "typecheck": "tsc && tsc -p client",
-    "test": "node --test \"test/**/*.test.ts\""
+    "typecheck": "tsc && tsc -p apps/ai/web",
+    "test": "node --test \"test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\""
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

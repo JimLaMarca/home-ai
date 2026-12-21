@@ -13,8 +13,8 @@
 // history and the process list.
 
 import path from "node:path";
-import { config } from "../src/harness/config.ts";
-import { UserError, UserStore } from "../src/api/auth/users.ts";
+import { config } from "../src/config.ts";
+import { UserError, UserStore } from "../src/auth/users.ts";
 
 const users = new UserStore(path.join(config.dataDir, "users.json"));
 const args = process.argv.slice(2);

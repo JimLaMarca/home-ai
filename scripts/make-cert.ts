@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { config } from "../src/harness/config.ts";
+import { config } from "../src/config.ts";
 
 const certDir = config.certDir;
 const certPath = (fileName: string) => path.join(certDir, fileName);
