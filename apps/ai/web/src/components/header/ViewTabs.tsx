@@ -13,7 +13,7 @@ type ViewTabsProps = {
  */
 export function ViewTabs({ view, onViewChange }: ViewTabsProps) {
   return (
-    <Tabs value={view} onChange={(_event, newView: View) => onViewChange(newView)} textColor="inherit" indicatorColor="primary">
+    <Tabs value={view} onChange={(_event, newView: View) => onViewChange(newView)} textColor="inherit" indicatorColor="primary" sx={{ flexShrink: 0 }}>
       <Tab value="chat" label="Chat" />
       <Tab value="changes" label="Changes" />
       <Tab value="logs" label="Logs" />

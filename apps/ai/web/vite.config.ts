@@ -4,12 +4,13 @@
 
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { getBuildSettings, readableFolders, toHomeServer } from "../../../web/shared/vite-settings.ts";
+import { buildConstants, getBuildSettings, readableFolders, toHomeServer } from "../../../web/shared/vite-settings.ts";
 
 export default defineConfig({
   root: import.meta.dirname,
   base: "/ai/",
   plugins: [react()],
+  define: buildConstants,
   build: getBuildSettings("ai"),
   server: {
     host: "127.0.0.1", // local only
