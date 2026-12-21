@@ -172,6 +172,16 @@ test("the app's login works only with the home login it was made under", async (
   assert.equal(seen!.headers.authorization, undefined);
 });
 
+test("the app's offline script is replaced with one that keeps no pages, even when signed out", async () => {
+  for (const cookie of ["", homeLogin(jim)]) {
+    const reply = await send("/sw.js", { headers: { "service-worker": "script", cookie } });
+    assert.equal(reply.status, 200);
+    assert.match(reply.headers["content-type"]!, /javascript/);
+    assert.match(reply.body, /caches\.delete/);
+  }
+  assert.equal(seen, null, "the app's own script is never used");
+});
+
 test("uploads arrive whole", async () => {
   const body = Buffer.alloc(5_000_000, 7);
   const reply = await send("/api/recipes/image?x=%2F", { method: "PUT", headers: { cookie: homeLogin(jim) }, body });

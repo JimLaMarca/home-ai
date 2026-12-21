@@ -15,6 +15,7 @@ import { isAllowedHost } from "../http/hosts.ts";
 import { sendError } from "../http/json.ts";
 import { redirectTo, sendMessagePage } from "../http/pages.ts";
 import { buildClearedCookie, buildOwnerCookie, filterRequestCookies, filterResponseCookies, getOwnerId, OWNER_COOKIE } from "./cookies.ts";
+import { isServiceWorkerRequest, sendReplacementServiceWorker } from "./offline-pages.ts";
 
 type GatewayOptions = {
   app: AppEntry & { kind: "external" };
@@ -101,6 +102,9 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     const url = new URL(request.url ?? "/", appOrigin);
     const appUrl = appOrigin + url.pathname + url.search;
     if (`https://${request.headers.host}`.toLowerCase() !== appOrigin) return redirectTo(response, appUrl);
+
+    // Before the login check, so it also cleans up in a browser that's already signed out.
+    if (isServiceWorkerRequest(request)) return sendReplacementServiceWorker(response);
 
     const requester = await auth.identify(request.headers.cookie);
     const sessionToken = readCookie(request.headers.cookie, SESSION_COOKIE);
