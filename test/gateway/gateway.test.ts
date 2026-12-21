@@ -45,6 +45,12 @@ before(async () => {
     for await (const chunk of request) bodyLength += (chunk as Buffer).length;
     seen = { url: request.url!, headers: request.headers, bodyLength };
     response.setHeader("set-cookie", ["mealie.access_token=fresh; Path=/", `${SESSION_COOKIE}=evil; Path=/`, "_session=evil", "home_ai_x=evil"]);
+    if (request.url === "/a-page") {
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.setHeader("etag", "old");
+      return response.end("<body><p>Crème</p></body>");
+    }
+    if (request.url === "/photo") response.setHeader("content-type", "image/webp");
     response.end("from the app");
   });
   const appPort = await listenAnywhere(app);
@@ -67,6 +73,7 @@ before(async () => {
       ],
       tokenCookie: "mealie.access_token",
       blockedPaths: ["/api/auth/token"],
+      topBarSelector: ".top-bar",
     },
   };
   const handler = createGatewayHandler({ app: kitchen, auth, allowedHosts: new Set(["mac.local", "127.0.0.1"]), homeOrigin: HOME });
@@ -207,6 +214,26 @@ test("signing out at home, or losing access, locks the app right away", async ()
   assert.equal((await send("/", { headers: { cookie } })).status, 403);
   auth.logout(cookie);
   assert.equal((await send("/", { headers: { cookie } })).status, 401);
+});
+
+test("pages get a link back home, and never from an old copy", async () => {
+  const cookie = homeLogin(jim);
+  const headers = { ...page, cookie, "if-none-match": "old", "accept-encoding": "gzip" };
+  const reply = await send("/a-page", { headers });
+  assert.equal(seen!.headers["if-none-match"], undefined);
+  assert.equal(seen!.headers["accept-encoding"], undefined);
+  assert.equal(reply.headers.etag, undefined);
+  assert.equal(Number(reply.headers["content-length"]), Buffer.byteLength(reply.body));
+  assert.match(reply.body, /^<body><p>Crème<\/p><script>.*"https:\/\/mac\.local:4321\/", "\.top-bar"\);<\/script><\/body>$/s);
+  assert.ok(!reply.headers["set-cookie"]!.some((value) => value.startsWith(SESSION_COOKIE)), "cookies are still filtered");
+});
+
+test("photos and background requests aren't touched", async () => {
+  const cookie = homeLogin(jim);
+  assert.equal((await send("/photo", { headers: { ...page, cookie } })).body, "from the app");
+  const background = await send("/a-page", { headers: { cookie, "sec-fetch-mode": "cors", "if-none-match": "old" } });
+  assert.equal(background.body, "<body><p>Crème</p></body>");
+  assert.equal(seen!.headers["if-none-match"], "old");
 });
 
 test("when the app is down, people get a readable page", async () => {

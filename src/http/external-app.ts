@@ -26,6 +26,11 @@ export type ExternalApp = {
    */
   blockedPaths?: string[];
   /**
+   * Finds the app's top bar on its pages, for the link back to the home page (src/gateway/home-link.ts).
+   * Without it, the pages get no link.
+   */
+  topBarSelector?: string;
+  /**
    * Lets people into the app with their home login (src/oidc). Without it, the app asks for its
    * own username and password.
    */

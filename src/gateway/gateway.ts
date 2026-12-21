@@ -4,7 +4,8 @@
 //   2. You're signed in at home, and allowed to open this app.
 //   3. Home's cookies are taken out, and so is an app login that belongs to someone else.
 //   4. The headers that say who's asking are replaced with true ones.
-// Then it's streamed to the app and back, so big uploads and photos don't fill up memory.
+// Then it's streamed to the app and back, so big uploads and photos don't fill up memory. Only web
+// pages are held for a moment, to add a link back to the home page.
 
 import http from "node:http";
 import { createProxyServer } from "http-proxy-3";
@@ -15,6 +16,7 @@ import { isAllowedHost } from "../http/hosts.ts";
 import { sendError } from "../http/json.ts";
 import { redirectTo, sendMessagePage } from "../http/pages.ts";
 import { buildClearedCookie, buildOwnerCookie, filterRequestCookies, filterResponseCookies, getOwnerId, OWNER_COOKIE } from "./cookies.ts";
+import { askForWholePage, sendPageWithHomeLink } from "./home-link.ts";
 import { isServiceWorkerRequest, sendReplacementServiceWorker } from "./offline-pages.ts";
 
 type GatewayOptions = {
@@ -72,18 +74,28 @@ function isBlockedPath(pathname: string, blockedPaths: string[]): boolean {
  * Makes the request handler for one app's gateway.
  */
 export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: GatewayOptions): http.RequestListener {
-  const { port, upstreamUrl, loginCookies, tokenCookie, blockedPaths = [] } = app.app;
+  const { port, upstreamUrl, loginCookies, tokenCookie, topBarSelector, blockedPaths = [] } = app.app;
   const appOrigin = new URL(app.href).origin;
   const homeUrl = `${homeOrigin}/`;
   const proxy = createProxyServer({ target: upstreamUrl });
 
   // Cookies to send along with the app's own reply to each request.
   const extraCookies = new WeakMap<http.IncomingMessage, string[]>();
-  proxy.on("proxyRes", (appResponse, request) => {
+  proxy.on("proxyRes", (appResponse, request, response) => {
     const cookies = [...(extraCookies.get(request) ?? []), ...filterResponseCookies(appResponse.headers["set-cookie"])];
     if (cookies.length > 0) appResponse.headers["set-cookie"] = cookies;
     else delete appResponse.headers["set-cookie"];
+
+    if (!needsHomeLink(request)) return; // the proxy sends it
+    sendPageWithHomeLink(appResponse, response, homeUrl, topBarSelector!).catch((error: unknown) => {
+      console.error(`[gateway] ${app.name}: ${String(error)}`);
+      response.destroy();
+    });
   });
+
+  function needsHomeLink(request: http.IncomingMessage): boolean {
+    return topBarSelector !== undefined && isPageLoad(request);
+  }
 
   proxy.on("error", (error, request, response) => {
     if (!(response instanceof http.ServerResponse) || response.headersSent) return void response.destroy();
@@ -134,7 +146,8 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
 
     filterLogins(request, sessionToken);
     setForwardedHeaders(request);
-    proxy.web(request, response);
+    if (needsHomeLink(request)) askForWholePage(request);
+    proxy.web(request, response, { selfHandleResponse: needsHomeLink(request) });
   }
 
   return (request, response) => {
