@@ -83,7 +83,10 @@ export function createAiApi(tools: ToolServer) {
    * right away.
    */
   function getToolsFor(requester: Identity): ToolRegistry {
-    return tools.registry.limitToApps((app) => canOpenApp(requester, { kind: "signed-in", app }));
+    return tools.registry.limitToPerson({
+      admin: requester.admin,
+      canOpenApp: (app) => canOpenApp(requester, { kind: "signed-in", app }),
+    });
   }
 
   /**

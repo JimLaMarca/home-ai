@@ -52,6 +52,7 @@ before(async () => {
     apps: [kitchen],
     unavailableApps: new Set(),
     loginService,
+    readServerStatus: () => Promise.reject(new Error("not used here")),
     port,
     allowedHosts: new Set(["127.0.0.1"]),
     secure: false,

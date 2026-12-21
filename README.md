@@ -49,6 +49,9 @@ npm run user -- list
 - **Apps with their own server**, like Kitchen, sit behind a gateway (`src/gateway`) that makes the
   same check. Mealie keeps its own accounts, so `src/oidc` signs you in to yours automatically.
 - **Signing out at home** locks everything right away.
+- **Admins see how the server is doing** on the home page: CPU, memory, disk, battery, and whether
+  Ollama and Kitchen are running (`src/server-status`). It only looks, and it needs a Mac: elsewhere,
+  the readings it can't take are left out.
 - **Changing who can open an app** takes effect on their next click. Making someone an admin reaches
   Kitchen the next time they sign in.
 
@@ -72,7 +75,8 @@ data/         accounts, logins, Mealie's recipes and photos (never in git)
 Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
 
 1. The home server uses an app only through that app's `index.ts`.
-2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/http/` and `web/shared/`.
+2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/http/`, `src/server-status/` and
+   `web/shared/`.
 3. Apps never use each other.
 
 ## Add a new app

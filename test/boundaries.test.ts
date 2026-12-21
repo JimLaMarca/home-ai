@@ -7,7 +7,7 @@ import { test } from "node:test";
 //   - Home (src/, web/) imports an app only through that app's index.ts.
 //   - Apps import only these parts of home.
 //   - Apps never import each other.
-const SHARED_WITH_APPS = ["src/config.ts", "src/auth/", "src/http/", "web/shared/"];
+const SHARED_WITH_APPS = ["src/config.ts", "src/auth/", "src/http/", "src/server-status/", "web/shared/"];
 const root = path.resolve(import.meta.dirname, "..");
 
 /**

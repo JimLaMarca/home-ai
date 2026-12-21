@@ -34,6 +34,10 @@ export interface Tool {
    */
   app?: string;
   /**
+   * Only for admins, like the server check
+   */
+  adminOnly?: boolean;
+  /**
    * For a slow tool that needs longer than the usual limit
    */
   timeoutMs?: number;
@@ -54,14 +58,17 @@ export class ToolRegistry {
   }
 
   /**
-   * The same tools, without the ones that belong to apps this person can't open.
+   * The same tools, without the ones this person may not use: admin tools, and tools that belong
+   * to apps they can't open.
    *
-   * @param canOpenApp whether they can open the app with this ID
+   * @param person.canOpenApp whether they can open the app with this ID
    */
-  limitToApps(canOpenApp: (appId: string) => boolean): ToolRegistry {
+  limitToPerson(person: { admin: boolean; canOpenApp: (appId: string) => boolean }): ToolRegistry {
     const limited = new ToolRegistry();
     for (const tool of this.#tools.values()) {
-      if (tool.app === undefined || canOpenApp(tool.app)) limited.register(tool);
+      if (tool.adminOnly && !person.admin) continue;
+      if (tool.app !== undefined && !person.canOpenApp(tool.app)) continue;
+      limited.register(tool);
     }
     return limited;
   }
@@ -162,6 +169,7 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       // fine for our server; a third-party server's markings shouldn't be trusted like this.
       needsApproval: mcpTool.annotations?.readOnlyHint !== true,
       ...(app === undefined ? {} : { app: String(app) }),
+      adminOnly: mcpTool._meta?.["home-ai/admin-only"] === true,
       timeoutMs: ownTimeoutMs,
       ...(previewName === undefined ? {} : { preview: (args, signal) => callMcpTool(String(previewName), args, signal, ownTimeoutMs ?? timeoutMs) }),
       call: (args, signal) => callMcpTool(mcpTool.name, args, signal, ownTimeoutMs ?? timeoutMs),

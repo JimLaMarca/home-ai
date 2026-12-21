@@ -6,9 +6,10 @@ import type { Me } from "../../src/http/protocol.ts";
 import { AccountMenu, type Account } from "../shared/AccountMenu";
 import { requestJson } from "../shared/request";
 import { AppTileCard } from "./AppTileCard";
+import { ServerStatusPanel } from "./ServerStatusPanel";
 
 /**
- * The home page: a tile for each app you can open.
+ * The home page: a tile for each app you can open, and how the server is doing if you're an admin.
  *
  * account is null when login is off (local only, no accounts), so there's no account menu.
  */
@@ -38,6 +39,7 @@ export function HomePage({ account }: { account: Account | null }) {
           <AppTileCard key={app.id} app={app} />
         ))}
       </Box>
+      {me?.admin && <ServerStatusPanel />}
     </Box>
   );
 }
