@@ -4,6 +4,7 @@
 import path from "node:path";
 import readline from "node:readline/promises";
 import { config } from "./harness/config.ts";
+import { startLogCleanup } from "./harness/log-cleanup.ts";
 import { describeError } from "./harness/logger.ts";
 import { ChatSession, type ApprovalDecision } from "./harness/session.ts";
 import { startToolServer } from "./harness/tool-server.ts";
@@ -15,6 +16,7 @@ try {
   console.error(`[fatal] could not start the tool server: ${describeError(error)}`);
   process.exit(1);
 }
+startLogCleanup(config.logDir, config.logKeepDays);
 const session = new ChatSession(tools.registry, config);
 
 /**
