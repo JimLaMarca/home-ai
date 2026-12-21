@@ -1,7 +1,10 @@
 // Every app on this server. To add one, see "Add a new app" in the README.
 
 import { createAiApp } from "../apps/ai/index.ts";
+import { kitchenApp } from "../apps/kitchen/index.ts";
 import type { AccessRule } from "./auth/access.ts";
+import { config } from "./config.ts";
+import type { ExternalApp } from "./http/external-app.ts";
 import type { MountedApp } from "./http/mounted-app.ts";
 
 type AppBasics = {
@@ -22,7 +25,7 @@ type AppBasics = {
  * "mounted" apps run inside the home server, under their href. "external" apps have their own
  * port behind a gateway that checks the home login.
  */
-export type AppEntry = AppBasics & ({ kind: "mounted"; app: MountedApp } | { kind: "external" });
+export type AppEntry = AppBasics & ({ kind: "mounted"; app: MountedApp } | { kind: "external"; app: ExternalApp });
 
 export const apps: AppEntry[] = [
   {
@@ -33,5 +36,14 @@ export const apps: AppEntry[] = [
     access: { kind: "signed-in", app: "ai" },
     kind: "mounted",
     app: createAiApp(),
+  },
+  {
+    id: "kitchen",
+    name: "Kitchen",
+    description: "Recipes, meal plans and shopping lists.",
+    href: `https://${config.publicHost}:${kitchenApp.port}/`,
+    access: { kind: "signed-in", app: "kitchen" },
+    kind: "external",
+    app: kitchenApp,
   },
 ];

@@ -12,6 +12,13 @@ export function isLoopback(bindHost: string): boolean {
 }
 
 /**
+ * This machine's name on the local network, like "macbook.local".
+ */
+export function getLocalHostname(): string {
+  return `${os.hostname().toLowerCase().replace(/\.local$/, "")}.local`;
+}
+
+/**
  * The hostnames to accept: localhost, this machine's name (with and without .local, which is
  * how other devices find it over mDNS/Bonjour), its IP addresses, and any extras you list in
  * HOME_AI_ALLOWED_HOSTS.
@@ -19,10 +26,9 @@ export function isLoopback(bindHost: string): boolean {
  * @param extraHostnames more names to allow, from HOME_AI_ALLOWED_HOSTS
  */
 export function getAllowedHostnames(extraHostnames: string[] = []): Set<string> {
-  const names = new Set(["localhost", "127.0.0.1", "[::1]"]);
-  const machineName = os.hostname().toLowerCase();
-  names.add(machineName);
-  names.add(machineName.endsWith(".local") ? machineName.slice(0, -".local".length) : `${machineName}.local`);
+  const localName = getLocalHostname();
+  const names = new Set(["localhost", "127.0.0.1", "[::1]", localName, localName.replace(/\.local$/, "")]);
+  names.add(os.hostname().toLowerCase());
   for (const networkAddress of listNetworkAddresses()) {
     if (networkAddress.family === "IPv4") names.add(networkAddress.address);
     else if (networkAddress.family === "IPv6" && !networkAddress.scopeid) names.add(`[${networkAddress.address}]`);
@@ -58,8 +64,7 @@ export function isAllowedHost(hostHeader: string | undefined, allowedHostnames: 
  * @param scheme "https" when the server runs HTTPS, otherwise "http"
  */
 export function getNetworkUrls(port: number, scheme: "http" | "https"): string[] {
-  const machineName = os.hostname().toLowerCase().replace(/\.local$/, "");
-  const urls = [`${scheme}://${machineName}.local:${port}`];
+  const urls = [`${scheme}://${getLocalHostname()}:${port}`];
   for (const networkAddress of listNetworkAddresses()) {
     if (networkAddress.family === "IPv4" && !networkAddress.internal) urls.push(`${scheme}://${networkAddress.address}:${port}`);
   }

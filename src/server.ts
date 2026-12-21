@@ -10,7 +10,9 @@ import { Auth } from "./auth/auth.ts";
 import { SessionStore } from "./auth/sessions.ts";
 import { UserStore } from "./auth/users.ts";
 import { config, projectRoot } from "./config.ts";
+import { createGatewayHandler } from "./gateway/gateway.ts";
 import { createHomeHandler } from "./home.ts";
+import type net from "node:net";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
 
@@ -76,7 +78,7 @@ for (const { id, name, app } of mountedApps) {
   }
 }
 
-const allowedHosts = getAllowedHostnames(config.webAllowedHosts);
+const allowedHosts = getAllowedHostnames([...config.webAllowedHosts, config.publicHost]);
 const server = createListener({
   port,
   allowedHosts,
@@ -110,10 +112,37 @@ try {
 console.log(`home-ai · ${scheme}://localhost:${port}`);
 if (!isLoopback(host)) console.log(`  on your network: ${getNetworkUrls(port, scheme).join("  ")}`);
 const loginRequired = await auth.required();
+const gateways = await startGateways(loginRequired);
 console.log(`  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`);
 if (tls) console.log(`  HTTPS on · new devices: install ${scheme}://<this address>:${port}/ca.crt once`);
 for (const { id, name, app } of mountedApps) {
   console.log(`  ${name}: ${unavailableApps.has(id) ? "not running, see the error above" : app.describe()}`);
+}
+
+/**
+ * Opens a port for each app that runs as its own server. That needs HTTPS and a login, since the
+ * login is the only thing in front of those apps.
+ *
+ * @returns the gateways that started
+ */
+async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
+  const started: net.Server[] = [];
+  for (const app of apps.filter((entry) => entry.kind === "external")) {
+    try {
+      if (!tls) throw new Error("needs HTTPS (run `npm run cert`)");
+      if (!hasLogin) throw new Error("needs an account (run `npm run user -- add <name>`)");
+      const homeOrigin = `https://${config.publicHost}:${port}`;
+      const onRequest = createGatewayHandler({ app, auth, allowedHosts, homeOrigin });
+      const gateway = createListener({ port: app.app.port, allowedHosts, tls, onRequest });
+      await listen(gateway, app.app.port, host);
+      started.push(gateway);
+      console.log(`  ${app.name}: ${app.href}`);
+    } catch (error) {
+      unavailableApps.add(app.id);
+      console.log(`  ${app.name}: off, ${(error as Error).message}`);
+    }
+  }
+  return started;
 }
 
 async function stopApps(): Promise<void> {
@@ -124,7 +153,7 @@ async function stopApps(): Promise<void> {
  * Stops the server and the apps (so every conversation's log gets a run_end line).
  */
 async function shutdown(): Promise<void> {
-  server.close();
+  for (const listener of [server, ...gateways]) listener.close();
   await stopApps();
   process.exit(0);
 }

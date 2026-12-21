@@ -46,6 +46,7 @@ const kitchen: AppEntry = {
   href: "https://mac.local:9925/",
   access: { kind: "signed-in", app: "kitchen" },
   kind: "external",
+  app: { port: 9925, upstreamUrl: "http://127.0.0.1:1", loginCookies: [], tokenCookie: "" },
 };
 
 let server: http.Server;

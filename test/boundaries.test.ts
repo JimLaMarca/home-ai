@@ -60,5 +60,6 @@ test("the rules catch what they should", () => {
   assert.match(getProblem("src/server.ts", "apps/ai/config.ts")!, /index\.ts/);
   assert.equal(getProblem("apps/ai/index.ts", "src/http/json.ts"), null);
   assert.match(getProblem("apps/ai/index.ts", "src/home.ts")!, /isn't shared/);
+  assert.equal(getProblem("src/apps.ts", "apps/kitchen/index.ts"), null);
   assert.match(getProblem("apps/ai/index.ts", "apps/kitchen/index.ts")!, /each other/);
 });

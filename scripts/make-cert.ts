@@ -41,7 +41,7 @@ if (!existsSync(certPath("ca.crt")) || !existsSync(certPath("ca.key"))) {
 
 // 2. The server certificate, for every name and address devices might use to reach this machine.
 const host = os.hostname().toLowerCase().replace(/\.local$/, "");
-const dnsNames = new Set(["localhost", host, `${host}.local`, ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase())]);
+const dnsNames = new Set(["localhost", host, `${host}.local`, config.publicHost, ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase())]);
 const ips = new Set(["127.0.0.1"]);
 for (const addresses of Object.values(os.networkInterfaces())) {
   for (const networkAddress of addresses ?? []) {

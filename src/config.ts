@@ -2,6 +2,7 @@
 // config.ts for settings only it uses.
 
 import path from "node:path";
+import { getLocalHostname } from "./http/hosts.ts";
 
 /**
  * Reads a number setting from the environment, or uses the fallback if it isn't set.
@@ -28,6 +29,10 @@ export const config = {
   webPort: readPositiveNumber("HOME_AI_PORT", 4321),
   webHost: process.env.HOME_AI_HOST ?? "127.0.0.1",
   webAllowedHosts: (process.env.HOME_AI_ALLOWED_HOSTS ?? "").split(",").filter((hostname) => hostname.trim()),
+
+  // The one name to use for this server in links between apps. A login only carries over between
+  // apps on the same name.
+  publicHost: (process.env.HOME_AI_PUBLIC_HOST ?? getLocalHostname()).trim().toLowerCase(),
 
   // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
   // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your

@@ -1,0 +1,128 @@
+// The door in front of an app that runs as its own server, like Kitchen. Every request is checked
+// here, in this order:
+//   1. The address is one of ours, and the app's main one (its cookies only work there).
+//   2. You're signed in at home, and allowed to open this app.
+//   3. Home's cookies are taken out, and so is an app login that belongs to someone else.
+//   4. The headers that say who's asking are replaced with true ones.
+// Then it's streamed to the app and back, so big uploads and photos don't fill up memory.
+
+import http from "node:http";
+import { createProxyServer } from "http-proxy-3";
+import type { AppEntry } from "../apps.ts";
+import { canOpenApp } from "../auth/access.ts";
+import { readCookie, SESSION_COOKIE, type Auth } from "../auth/auth.ts";
+import { isAllowedHost } from "../http/hosts.ts";
+import { sendError } from "../http/json.ts";
+import { redirectTo, sendMessagePage } from "../http/pages.ts";
+import { buildClearedCookie, buildOwnerCookie, filterRequestCookies, filterResponseCookies, getOwnerId, OWNER_COOKIE } from "./cookies.ts";
+
+type GatewayOptions = {
+  app: AppEntry & { kind: "external" };
+  auth: Auth;
+  /**
+   * hostnames to accept; the port has to be the app's
+   */
+  allowedHosts: Set<string>;
+  /**
+   * home's address, like "https://mac.local:4321"
+   */
+  homeOrigin: string;
+};
+
+/**
+ * Tells a person opening a page from the page's own background requests. People get redirects and
+ * readable errors; background requests get JSON, because a redirect would only confuse the app.
+ */
+function isPageLoad(request: http.IncomingMessage): boolean {
+  if (request.method !== "GET") return false;
+  const mode = request.headers["sec-fetch-mode"];
+  return mode ? mode === "navigate" : (request.headers.accept ?? "").includes("text/html");
+}
+
+/**
+ * Replaces the headers that say where a request came from, since a browser could send false ones.
+ */
+function setForwardedHeaders(request: http.IncomingMessage): void {
+  for (const name of Object.keys(request.headers)) {
+    if (name.startsWith("x-forwarded-") || name === "forwarded" || name === "x-real-ip") delete request.headers[name];
+  }
+  // No switching to another protocol, like WebSockets, which would skip these checks.
+  delete request.headers.upgrade;
+  request.headers.connection = "close";
+  request.headers["x-forwarded-for"] = request.socket.remoteAddress ?? "";
+  request.headers["x-forwarded-proto"] = "https";
+  request.headers["x-forwarded-host"] = request.headers.host ?? "";
+}
+
+/**
+ * Makes the request handler for one app's gateway.
+ */
+export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: GatewayOptions): http.RequestListener {
+  const { port, upstreamUrl, loginCookies, tokenCookie } = app.app;
+  const appOrigin = new URL(app.href).origin;
+  const homeUrl = `${homeOrigin}/`;
+  const proxy = createProxyServer({ target: upstreamUrl });
+
+  // Cookies to send along with the app's own reply to each request.
+  const extraCookies = new WeakMap<http.IncomingMessage, string[]>();
+  proxy.on("proxyRes", (appResponse, request) => {
+    const cookies = [...(extraCookies.get(request) ?? []), ...filterResponseCookies(appResponse.headers["set-cookie"])];
+    if (cookies.length > 0) appResponse.headers["set-cookie"] = cookies;
+    else delete appResponse.headers["set-cookie"];
+  });
+
+  proxy.on("error", (error, request, response) => {
+    if (!(response instanceof http.ServerResponse) || response.headersSent) return void response.destroy();
+    console.error(`[gateway] ${app.name} didn't answer: ${error.message}`);
+    if (!isPageLoad(request)) return sendError(response, 502, `${app.name} isn't running.`);
+    sendMessagePage(response, 502, `${app.name} isn't running`, "It may still be starting. Try again in a minute.", homeUrl);
+  });
+
+  /**
+   * Takes out what the app shouldn't get: home's cookies, and an app login that was made under a
+   * different home login. That one is cleared in the browser too.
+   */
+  function filterLogins(request: http.IncomingMessage, sessionToken: string): void {
+    const ownerId = getOwnerId(sessionToken);
+    const isSameLogin = readCookie(request.headers.cookie, OWNER_COOKIE) === ownerId;
+    if (!isSameLogin) extraCookies.set(request, [buildOwnerCookie(ownerId), ...loginCookies.map(buildClearedCookie)]);
+
+    const cookies = filterRequestCookies(request.headers.cookie, isSameLogin ? [] : loginCookies.map((cookie) => cookie.name));
+    if (cookies) request.headers.cookie = cookies;
+    else delete request.headers.cookie;
+
+    // An old tab can still hold someone else's token, so the header has to match the cookie.
+    const token = readCookie(cookies, tokenCookie);
+    if (!token || request.headers.authorization !== `Bearer ${token}`) delete request.headers.authorization;
+  }
+
+  async function handleRequest(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+    if (!isAllowedHost(request.headers.host, allowedHosts, port)) return sendError(response, 403, "Forbidden host");
+    const url = new URL(request.url ?? "/", appOrigin);
+    const appUrl = appOrigin + url.pathname + url.search;
+    if (`https://${request.headers.host}`.toLowerCase() !== appOrigin) return redirectTo(response, appUrl);
+
+    const requester = await auth.identify(request.headers.cookie);
+    const sessionToken = readCookie(request.headers.cookie, SESSION_COOKIE);
+    if (!requester.user || !sessionToken) {
+      if (!isPageLoad(request)) return sendError(response, 401, "Not signed in");
+      return redirectTo(response, `${homeOrigin}/login?next=${encodeURIComponent(appUrl)}`);
+    }
+    if (!canOpenApp(requester, app.access)) {
+      if (!isPageLoad(request)) return sendError(response, 403, "You don't have access to this app.");
+      return sendMessagePage(response, 403, "No access", `Your account can't open ${app.name}. Ask whoever runs this server.`, homeUrl);
+    }
+
+    filterLogins(request, sessionToken);
+    setForwardedHeaders(request);
+    proxy.web(request, response);
+  }
+
+  return (request, response) => {
+    handleRequest(request, response).catch((error: unknown) => {
+      console.error(`[gateway] ${app.name}: ${String(error)}`);
+      if (response.headersSent) response.destroy();
+      else sendError(response, 500, "Something went wrong");
+    });
+  };
+}
