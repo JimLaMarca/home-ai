@@ -8,6 +8,7 @@ export type RecipeEdit = {
   replacements?: { find: string; replaceWith: string }[] | undefined;
   addIngredients?: string[] | undefined;
   removeIngredients?: string[] | undefined;
+  addNotes?: { title?: string | undefined; text: string }[] | undefined;
 };
 
 type EditedFields = Pick<Recipe, "recipeIngredient" | "recipeInstructions" | "notes">;
@@ -66,6 +67,13 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
     }
     return { ...note, text };
   });
+  for (const { title = "", text } of edit.addNotes ?? []) {
+    if (!text.trim()) continue;
+    for (const line of text.trim().split("\n").filter((line) => line.trim())) {
+      recordChange(`New note, ${title.trim() || "untitled"}`, null, removeBullet(line));
+    }
+    notes.push({ title: title.trim(), text: text.trim() });
+  }
 
   if (summary.length === 0) throw new KitchenError("That wouldn't change anything in the recipe.");
   const fields = { recipeIngredient, recipeInstructions, notes };

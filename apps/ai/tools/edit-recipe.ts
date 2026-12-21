@@ -14,6 +14,10 @@ const editSchema = {
     .describe("Swaps words everywhere in the ingredients, steps and notes"),
   addIngredients: z.array(z.string()).optional().describe("New ingredient lines, with amounts"),
   removeIngredients: z.array(z.string()).optional().describe("Whole ingredient lines to take out, exactly as shown"),
+  addNotes: z
+    .array(z.object({ title: z.string().optional().describe("A short heading, like \"Cooking time\""), text: z.string() }))
+    .optional()
+    .describe("New notes for the recipe's Notes section, like tips or cooking times. Use the user's own details"),
   newName: z.string().optional().describe("Written like a title. Set this whenever the user says what the recipe should be or be called, like \"make it eggnog cinnamon rolls\""),
   saveAsCopy: z.boolean().optional().describe("Leave the recipe alone and save the changed version under newName. Only if the user asks for a copy"),
 };
@@ -58,7 +62,7 @@ export function registerEditRecipe(server: McpServer, mealie: Mealie = connectTo
     {
       title: "Change this recipe in Kitchen?",
       description:
-        "Change one of the user's recipes in Kitchen: swap, add or remove ingredients, or rename it. It changes the " +
+        "Change one of the user's recipes in Kitchen: swap, add or remove ingredients, add a note, or rename it. It changes the " +
         "recipe itself unless saveAsCopy is set. Read the recipe with read_recipe first, and put every change in one call. For a swap, list every way " +
         "the recipe says it: to swap heavy cream, replace \"heavy cream\" and also \"cream\" if a step only says that. " +
         "The user sees the old and new lines and approves them before anything changes, so call this directly " +
