@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildPageReport, registerFetchPage, trimStructuredData } from "../../src/server/tools/fetch-page.ts";
+import { buildPageReport, describeRefusal, registerFetchPage, trimStructuredData } from "../../src/server/tools/fetch-page.ts";
 
 /**
  * Calls fetch_page the way the harness does, over MCP, and returns its text and whether it failed.
@@ -119,4 +119,11 @@ test("the report cuts long pages down", async () => {
   const report = await buildPageReport("https://example.com/long", longPage);
   assert.ok(report.length < 25_000, String(report.length));
   assert.match(report, /the rest was cut/);
+});
+
+test("tells the model not to get around sites that block automated readers", () => {
+  assert.match(describeRefusal(429, { "x-vercel-mitigated": "challenge" }), /blocks automated readers.*don't try other sites/s);
+  assert.match(describeRefusal(403), /blocks automated readers/);
+  assert.match(describeRefusal(404), /no page at that link/);
+  assert.match(describeRefusal(500), /HTTP 500/);
 });

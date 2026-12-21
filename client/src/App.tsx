@@ -2,6 +2,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api/client";
+import { ChangesView } from "./components/changes/ChangesView";
 import { ChatView } from "./components/chat/ChatView";
 import type { Account } from "./components/header/AccountMenu";
 import { AppHeader } from "./components/header/AppHeader";
@@ -11,7 +12,7 @@ import { useChat } from "./hooks/useChat";
 import { useStatus } from "./hooks/useStatus";
 
 /**
- * The app once you're signed in: the header and the two views. App holds the state both
+ * The app once you're signed in: the header and the three views. App holds the state both
  * views need (the server status and the chat) and passes it down.
  *
  * account is null when login is off (local only, no accounts), so there's no account menu.
@@ -58,6 +59,9 @@ export function App({ account }: { account: Account | null }) {
       {/* Both views stay mounted, so the chat keeps its place while you look at the logs. */}
       <Box sx={{ flex: 1, minHeight: 0, display: view === "chat" ? "block" : "none" }}>
         <ChatView chat={chat} onNewChat={startNewChat} onShowLogs={() => setView("logs")} />
+      </Box>
+      <Box sx={{ flex: 1, minHeight: 0, display: view === "changes" ? "block" : "none" }}>
+        <ChangesView tabIsShowing={view === "changes"} showOwners={showRunOwners} />
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, display: view === "logs" ? "block" : "none" }}>
         <LogsView tabIsShowing={view === "logs"} showRunOwners={showRunOwners} />

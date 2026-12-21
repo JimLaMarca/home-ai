@@ -6,8 +6,10 @@
 //   POST /api/logout-everywhere   ends all of this user's sessions, on every device
 //   GET  /api/status              model, tools, your current run              (login required)
 //   POST /api/chat                {message} -> NDJSON stream of tool calls, then the answer  (")
+//   POST /api/approve             {id, decision} -> answers a tool call waiting for your OK  (")
 //   POST /api/new                 close your current run and start a fresh one    (")
 //   GET  /api/logs                run logs you may see, newest first          (")
+//   GET  /api/changes             changes you approved (admins: everyone's), newest first  (")
 //   GET  /api/logs/:runId         one run's events                            (")
 //   DELETE /api/logs/:runId       delete a finished run's log, for good       (")
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
@@ -27,6 +29,7 @@
 //   - POSTs must be JSON. Browsers won't send a cross-site JSON POST (or any DELETE) without
 //     asking first, and this server never says yes, so other sites can't drive the agent.
 
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
@@ -35,14 +38,14 @@ import net from "node:net";
 import path from "node:path";
 import { config } from "../harness/config.ts";
 import { describeError } from "../harness/logger.ts";
-import { BusyError, ChatSession } from "../harness/session.ts";
+import { BusyError, ChatSession, type ApprovalDecision } from "../harness/session.ts";
 import { startToolServer } from "../harness/tool-server.ts";
 import { Auth, buildClearedSessionCookie, buildSessionCookie, type Identity } from "./auth/auth.ts";
 import { SESSION_TTL_MS, SessionStore } from "./auth/sessions.ts";
 import { UserStore } from "./auth/users.ts";
 import { getAllowedHostnames, getNetworkUrls, isAllowedHost, isLoopback } from "./hosts.ts";
-import { deleteLog, getRunOwner, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
-import type { AuthStatus, ChatEvent, ErrorResponse, LogResponse, LogsResponse, Status } from "./protocol.ts";
+import { deleteLog, getRunOwner, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
+import type { ApprovalOutcome, AuthStatus, ChangesResponse, ChatEvent, ErrorResponse, LogResponse, LogsResponse, Status } from "./protocol.ts";
 
 const HOST = config.webHost;
 const PORT = config.webPort;
@@ -137,6 +140,52 @@ function startNewSessionFor(requester: Identity): ChatSession {
   sessions.get(sessionKey)?.close();
   sessions.delete(sessionKey);
   return getSessionFor(requester);
+}
+
+// --- Approvals: tool calls waiting for someone's OK -------------------------------------------
+
+/**
+ * Tool calls waiting for an answer, by a random ID that only goes to the person's own chat
+ * stream. Only that person can answer it (see POST /api/approve), never the model.
+ */
+const pendingApprovals = new Map<string, { sessionKey: string; answer: (decision: ApprovalDecision) => void }>();
+
+const DECISIONS: ApprovalDecision[] = ["approve", "allow_for_chat", "decline"];
+
+/**
+ * Sends an approval request down the chat stream and waits for the person to answer it. Closing
+ * the page, the wait timing out, or the run ending all count as declined.
+ *
+ * @param sendEvent writes to this person's chat stream
+ * @param response the chat stream, to notice the page going away
+ * @param signal aborted when the wait is over (timeout or run end)
+ * @returns the person's decision
+ */
+function waitForApproval(
+  requester: Identity,
+  request: { name: string; args: Record<string, unknown>; description: string },
+  sendEvent: (event: ChatEvent) => void,
+  response: http.ServerResponse,
+  signal: AbortSignal,
+): Promise<ApprovalDecision> {
+  const id = randomUUID();
+  return new Promise((resolve) => {
+    const finish = (decision: ApprovalDecision, outcome: ApprovalOutcome) => {
+      if (!pendingApprovals.delete(id)) return; // already answered
+      signal.removeEventListener("abort", onGiveUp);
+      response.off("close", onGiveUp);
+      if (!response.writableEnded) sendEvent({ type: "approval_result", id, outcome });
+      resolve(decision);
+    };
+    const onGiveUp = () => finish("decline", "no_answer");
+    pendingApprovals.set(id, {
+      sessionKey: requester.user ?? "",
+      answer: (decision) => finish(decision, decision === "approve" ? "approved" : decision === "allow_for_chat" ? "allowed_for_chat" : "declined"),
+    });
+    signal.addEventListener("abort", onGiveUp, { once: true });
+    response.once("close", onGiveUp);
+    sendEvent({ type: "approval_request", id, ...request });
+  });
 }
 
 /**
@@ -238,7 +287,14 @@ async function handleChat(requester: Identity, request: http.IncomingMessage, re
     const answer = await session.ask(message, {
       onToolCall: (name, args) => sendEvent({ type: "tool_call", name, args }),
       onToolResult: (name, result) =>
-        sendEvent({ type: "tool_result", name, ok: result.ok, ...(result.ok ? {} : { error: result.text }) }),
+        sendEvent({
+          type: "tool_result",
+          name,
+          ok: result.ok,
+          ...(result.declined ? { declined: true } : {}),
+          ...(result.ok ? {} : { error: result.text }),
+        }),
+      onApprovalNeeded: (request, signal) => waitForApproval(requester, request, sendEvent, response, signal),
     });
     sendEvent({ type: "answer", text: answer });
   } catch (error) {
@@ -338,9 +394,23 @@ async function handleRequest(request: http.IncomingMessage, response: http.Serve
   }
   if (route === "GET /api/status") return sendJson(response, 200, buildStatus(getSessionFor(requester)));
   if (route === "POST /api/chat") return handleChat(requester, request, response);
+  if (route === "POST /api/approve") {
+    const body = await readJsonBody(request);
+    const pending = pendingApprovals.get(asString(body.id));
+    const decision = asString(body.decision) as ApprovalDecision;
+    // Someone else's approval answers exactly like a missing one.
+    if (!pending || pending.sessionKey !== (requester.user ?? "")) return sendError(response, 404, "Nothing is waiting for that approval.");
+    if (!DECISIONS.includes(decision)) return sendError(response, 400, "decision must be approve, allow_for_chat or decline");
+    pending.answer(decision);
+    return sendJson(response, 200, { ok: true });
+  }
   if (route === "POST /api/new") {
     if (getSessionFor(requester).busy) return sendError(response, 409, "Still working on the previous message.");
     return sendJson(response, 200, buildStatus(startNewSessionFor(requester)));
+  }
+  if (route === "GET /api/changes") {
+    const changes = (await listChanges(config.logDir)).filter((change) => canSeeRun(requester, change.user));
+    return sendJson(response, 200, { changes } satisfies ChangesResponse);
   }
   if (route === "GET /api/logs") {
     const logs = (await listLogs(config.logDir))
