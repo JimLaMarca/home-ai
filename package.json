@@ -17,6 +17,7 @@
     "cert": "node --env-file-if-exists=.env scripts/make-cert.ts",
     "kitchen:up": "node --env-file-if-exists=.env apps/kitchen/compose.ts up",
     "kitchen:down": "node --env-file-if-exists=.env apps/kitchen/compose.ts down",
+    "kitchen:import": "node --env-file-if-exists=.env apps/kitchen/import/import.ts",
     "user": "node --env-file-if-exists=.env scripts/user.ts",
     "typecheck": "tsc && tsc -p web && tsc -p apps/ai/web",
     "test": "node --test \"test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\""

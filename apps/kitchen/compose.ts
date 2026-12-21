@@ -4,7 +4,7 @@
 
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { config, projectRoot } from "../../src/config.ts";
 import { kitchenConfig } from "./config.ts";
@@ -25,7 +25,9 @@ if (!action) {
 function createLoginSecret(): string {
   const secret = randomBytes(32).toString("base64url");
   const comment = "# Lets Kitchen use the home login. Made by `npm run kitchen:up`.";
-  appendFileSync(path.join(projectRoot, ".env"), `\n${comment}\nHOME_AI_KITCHEN_LOGIN_SECRET=${secret}\n`, { mode: 0o600 });
+  const envFile = path.join(projectRoot, ".env");
+  appendFileSync(envFile, `\n${comment}\nHOME_AI_KITCHEN_LOGIN_SECRET=${secret}\n`, { mode: 0o600 });
+  chmodSync(envFile, 0o600); // it holds a secret now, so only your account may read it
   console.log("Saved a new login secret for Kitchen in .env. Restart the home server (npm start) to use it.");
   return secret;
 }
