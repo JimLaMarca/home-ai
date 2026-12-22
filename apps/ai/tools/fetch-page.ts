@@ -6,9 +6,9 @@ import { globalHttpAgent, globalHttpsAgent } from "request-filtering-agent";
 import { z } from "zod";
 
 /**
- * How much text one page can hand the model, about 6k tokens unless the setting says otherwise.
+ * How much text one page can hand the model, about 3k tokens unless the setting says otherwise.
  */
-const MAX_CHARACTERS = Number(process.env.HOME_AI_MAX_RESULT_CHARS) || 24_000;
+const MAX_CHARACTERS = Number(process.env.HOME_AI_MAX_RESULT_CHARS) || 12_000;
 
 /**
  * The page's structured data gets at most this much of MAX_CHARACTERS.
