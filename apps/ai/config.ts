@@ -23,7 +23,7 @@ function readChoice<Choice extends string>(name: string, choices: readonly Choic
  * settings; the README has examples.
  */
 function readModelSettings(): ModelSettings {
-  const think = readChoice("HOME_AI_MODEL_THINK", ["default", "on", "off"], "default");
+  const think = readChoice("HOME_AI_MODEL_THINK", ["default", "on", "off"], "off");
   return {
     api: readChoice("HOME_AI_MODEL_API", ["ollama", "openai"], "ollama"),
     url: (process.env.HOME_AI_MODEL_URL || homeConfig.ollamaUrl).replace(/\/+$/, ""),

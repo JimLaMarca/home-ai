@@ -99,6 +99,15 @@ test("only a crash counts as the runner being down", async () => {
   await assert.rejects(callModel(request), (error) => !(error instanceof RunnerDownError) && /not found/.test(String(error)));
 });
 
+test("thinking harder is for one message only", async () => {
+  const session = new ChatSession(new ToolRegistry(), { ...config, model: { ...makeSettings("ollama"), think: false }, logDir });
+  replies = [ollamaAnswer, ollamaAnswer];
+  await session.ask("hard one", {}, undefined, { thinkHarder: true });
+  await session.ask("easy one");
+  assert.deepEqual(received.map((request) => request.body.think), [true, false]);
+  session.close();
+});
+
 test("after a crash it tries once more with a smaller context, and keeps that size", async () => {
   const session = makeSession();
   replies = [crash, ollamaAnswer, ollamaAnswer];
