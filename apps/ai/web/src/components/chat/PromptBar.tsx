@@ -4,6 +4,7 @@ import Button from "@mui/material/Button";
 import InputBase from "@mui/material/InputBase";
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { monoFont } from "../../../../../../web/shared/theme";
+import { ThinkHarderButton } from "./ThinkHarderButton";
 
 type PromptBarProps = {
   disabled: boolean;
@@ -12,7 +13,7 @@ type PromptBarProps = {
    */
   running: boolean;
   onStop: () => void;
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, thinkHarder: boolean) => void;
   onClearScreen: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
 };
@@ -23,6 +24,7 @@ type PromptBarProps = {
  */
 export function PromptBar({ disabled, running, onStop, onSubmit, onClearScreen, inputRef }: PromptBarProps) {
   const [value, setValue] = useState("");
+  const [thinkHarder, setThinkHarder] = useState(false);
   const history = useRef<string[]>([]);
   const historyPosition = useRef(0); // history.length means "past the newest entry": a blank line
 
@@ -37,7 +39,8 @@ export function PromptBar({ disabled, running, onStop, onSubmit, onClearScreen, 
     history.current.push(text);
     historyPosition.current = history.current.length;
     setValue("");
-    onSubmit(text);
+    onSubmit(text, thinkHarder);
+    if (!text.startsWith("/")) setThinkHarder(false); // it's for one message at a time
   };
 
   const showOlderHistory = () => {
@@ -85,6 +88,15 @@ export function PromptBar({ disabled, running, onStop, onSubmit, onClearScreen, 
         inputRef={inputRef}
         sx={{ fontFamily: monoFont, fontSize: 14, "& input": { caretColor: (theme) => theme.palette.primary.main } }}
       />
+      {!running && (
+        <ThinkHarderButton
+          selected={thinkHarder}
+          onToggle={() => {
+            setThinkHarder(!thinkHarder);
+            inputRef.current?.focus();
+          }}
+        />
+      )}
       {running && (
         <Button size="small" variant="outlined" color="error" startIcon={<StopIcon />} onClick={onStop} sx={{ flexShrink: 0 }}>
           Stop

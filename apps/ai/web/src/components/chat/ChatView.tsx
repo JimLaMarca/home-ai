@@ -50,11 +50,11 @@ export function ChatView({ chat, serverBusy, onStopped, onNewChat, onShowLogs }:
     }
   };
 
-  const handleSubmit = (text: string) => {
+  const handleSubmit = (text: string, thinkHarder: boolean) => {
     if (text.startsWith("/")) {
       runSlashCommand(text);
     } else {
-      void chat.sendMessage(text);
+      void chat.sendMessage(text, thinkHarder);
     }
   };
 

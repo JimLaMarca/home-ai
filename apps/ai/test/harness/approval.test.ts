@@ -19,13 +19,18 @@ let ollamaHost = "";
  * How many times in a row the pretend model asks for its tool before it answers.
  */
 let repeatCalls = 1;
+/**
+ * Whether each request asked the model to reason first
+ */
+let thinkSettings: boolean[] = [];
 const logDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-approval-"));
 
 before(async () => {
   fakeOllama = http.createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
-    const messages = (JSON.parse(body) as { messages: Message[] }).messages;
+    const { messages, think } = JSON.parse(body) as { messages: Message[]; think: boolean };
+    thinkSettings.push(think);
     const last = messages.at(-1)!;
     const lastQuestion = messages.findLastIndex((message) => message.role === "user" && /^\w+$/.test(message.content));
     const callsSoFar = messages.slice(lastQuestion).filter((message) => message.role === "tool").length;
@@ -80,6 +85,15 @@ function loggedApprovals(session: ChatSession): unknown[] {
     .filter((event) => event.event === "tool_call")
     .map((event) => event.approval);
 }
+
+test("thinking harder is for one message only", async () => {
+  const { session } = makeSession();
+  thinkSettings = [];
+  await session.ask("read_list", {}, undefined, { thinkHarder: true });
+  await session.ask("read_list");
+  assert.deepEqual(thinkSettings, [true, true, false, false]); // two model calls per question
+  session.close();
+});
 
 test("a tool that changes something never runs without a way to ask the user", async () => {
   const { session, calls } = makeSession();

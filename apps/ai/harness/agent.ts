@@ -55,6 +55,10 @@ export type ApproveToolCall = (request: ApprovalRequest, signal: AbortSignal) =>
 export type AgentOptions = AgentEvents & {
   host: string;
   model: string;
+  /**
+   * Whether the model reasons before each answer. Slower, but better at hard questions.
+   */
+  think: boolean;
   maxTurns: number;
   modelTimeoutMs: number;
   toolTimeoutMs: number;
@@ -110,6 +114,7 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       reply = await callOllamaChat({
         host: options.host,
         model: options.model,
+        think: options.think,
         messages,
         tools: registry.getOllamaSpecs(),
         signal: modelSignal,

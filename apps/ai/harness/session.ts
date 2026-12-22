@@ -32,6 +32,16 @@ export type ChatEvents = AgentEvents & {
   onApprovalNeeded?: (request: ApprovalRequest, signal: AbortSignal) => Promise<ApprovalReply>;
 };
 
+/**
+ * How to handle one message differently from the rest.
+ */
+export type AskOptions = {
+  /**
+   * Let the model reason before it answers, even when that's normally off. Slower.
+   */
+  thinkHarder?: boolean;
+};
+
 export class BusyError extends Error {}
 export class RunEndedError extends Error {}
 export class StoppedError extends Error {}
@@ -133,24 +143,26 @@ export class ChatSession {
    * @param input the user's message
    * @param events optional callbacks for tool calls as they happen
    * @param tools the tools for this one message, when the person may not use all of them
+   * @param options.thinkHarder let the model reason first, for this one message
    * @returns the model's final answer
    * @throws BusyError if a message is already in progress, RunEndedError if the run has ended,
    *   StoppedError if stop() was called
    */
-  async ask(input: string, events: ChatEvents = {}, tools: ToolRegistry = this.#registry): Promise<string> {
+  async ask(input: string, events: ChatEvents = {}, tools: ToolRegistry = this.#registry, { thinkHarder = false }: AskOptions = {}): Promise<string> {
     if (this.ended) throw new RunEndedError("This run has ended. Start a new chat.");
     if (this.#busy) throw new BusyError("Still working on the previous message.");
     this.#busy = true;
     const stopper = new AbortController();
     this.#stopper = stopper;
 
-    this.logger.log("user_message", { chars: input.length });
+    this.logger.log("user_message", { chars: input.length, ...(thinkHarder ? { thinkHarder } : {}) });
     const checkpoint = this.#messages.length;
     this.#messages.push({ role: "user", content: input });
     try {
       return await runAgent(this.#messages, {
         host: this.#config.ollamaHost,
         model: this.#config.model,
+        think: thinkHarder || this.#config.modelThinks,
         maxTurns: this.#config.maxTurns,
         modelTimeoutMs: this.#config.modelTimeoutMs,
         toolTimeoutMs: this.#config.toolTimeoutMs,

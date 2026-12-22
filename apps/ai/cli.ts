@@ -49,7 +49,7 @@ terminal.on("SIGINT", () => terminal.close()); // Ctrl+C
 
 console.log(`home-ai · ${config.model} · tools: ${tools.registry.listToolNames().join(", ")}`);
 console.log(`run ${session.runId} · log: ${path.relative(process.cwd(), session.logger.file)}`);
-console.log(`Type a question. /reset clears the conversation, /exit quits.\n`);
+console.log(`Type a question. /think <question> thinks harder, /reset clears the conversation, /exit quits.\n`);
 
 try {
   while (true) {
@@ -68,11 +68,13 @@ try {
       continue;
     }
 
+    const thinkHarder = /^\/think\s/.test(input);
+    const question = thinkHarder ? input.slice("/think".length).trim() : input;
     try {
-      const answer = await session.ask(input, {
+      const answer = await session.ask(question, {
         onToolCall: (name, args) => console.log(`  ↳ ${name} ${JSON.stringify(args)}`),
         onApprovalNeeded: (request, signal) => askForApproval(request, signal),
-      });
+      }, tools.registry, { thinkHarder });
       console.log(`\nai › ${answer}\n`);
     } catch (error) {
       console.log(`\n[error] ${describeError(error)}\n`);

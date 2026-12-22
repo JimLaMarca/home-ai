@@ -209,7 +209,7 @@ export function createAiApi(tools: ToolServer) {
             ...(result.ok ? {} : { error: result.text }),
           }),
         onApprovalNeeded: (request, signal) => waitForApproval(requester, request, sendEvent, response, signal),
-      }, getToolsFor(requester));
+      }, getToolsFor(requester), { thinkHarder: body.thinkHarder === true });
       sendEvent({ type: "answer", text: answer });
     } catch (error) {
       if (error instanceof StoppedError) sendEvent({ type: "info", text: error.message });

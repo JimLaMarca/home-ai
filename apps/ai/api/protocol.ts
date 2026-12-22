@@ -23,7 +23,13 @@ export type ChatEvent =
   | { type: "info"; text: string; runId?: string }
   | { type: "error"; message: string; busy?: boolean };
 
-export type ChatRequest = { message: string };
+export type ChatRequest = {
+  message: string;
+  /**
+   * let the model reason before it answers, for this message only
+   */
+  thinkHarder?: boolean;
+};
 
 /**
  * POST /api/approve: your answer to an approval_request. "change" means not like this: message says
