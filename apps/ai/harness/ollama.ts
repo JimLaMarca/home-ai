@@ -50,6 +50,10 @@ type ChatRequest = {
   messages: Message[];
   tools: ToolSpec[];
   /**
+   * whether the model reasons before it answers
+   */
+  think: boolean;
+  /**
    * carries the per-call timeout and the run cap
    */
   signal: AbortSignal;
@@ -69,6 +73,7 @@ export async function callOllamaChat(request: ChatRequest): Promise<ChatResponse
       model: request.model,
       messages: request.messages,
       tools: request.tools,
+      think: request.think,
       stream: false, // one JSON reply, which is simpler to work with than a stream of tokens
       // Ollama's default is 5 minutes, the same as the wait for an approval. Reloading the model and
       // rereading a long chat can take 2 minutes, so keep it in memory past that wait.

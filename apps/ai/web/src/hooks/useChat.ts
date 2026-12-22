@@ -108,15 +108,17 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
 
   /**
    * Sends a message to the agent and shows everything it does until the answer comes back.
+   *
+   * @param thinkHarder let the model reason first; slower, for hard questions
    */
   const sendMessage = useCallback(
-    async (message: string) => {
+    async (message: string, thinkHarder = false) => {
       addEntry({ kind: "user", text: message });
       setBusy(true);
       const controller = new AbortController();
       stream.current = controller;
       try {
-        await api.sendChatMessage(message, handleChatEvent, controller.signal);
+        await api.sendChatMessage({ message, thinkHarder }, handleChatEvent, controller.signal);
       } catch (error) {
         if (!controller.signal.aborted) addEntry({ kind: "error", text: (error as Error).message });
       } finally {

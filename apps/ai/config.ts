@@ -8,6 +8,7 @@ import { config as homeConfig, projectRoot, readPositiveNumber } from "../../src
 export const config = {
   ollamaHost: homeConfig.ollamaUrl,
   model: process.env.HOME_AI_MODEL ?? "gemma4:26b-a4b-it-qat",
+  modelThinks: process.env.HOME_AI_MODEL_THINK === "on", // reason before every answer; the Think harder button does it for one
   docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   logKeepDays: readPositiveNumber("HOME_AI_LOG_KEEP_DAYS", 30), // older logs, and the changes in them, get deleted
