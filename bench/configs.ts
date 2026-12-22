@@ -24,7 +24,7 @@ export type BenchConfig = {
 
 const GEMMA = "gemma4:26b-a4b-it-qat";
 const SHORT_PAGE_LENGTH = 12_000;
-const OLD_PAGE_LENGTH = 24_000; // what home-ai used before the benchmark
+const OLD_PAGE_LENGTH = 24_000; // the reported runs with this also had untidied pages
 const SMALL_CACHE = { LLAMA_ARG_CACHE_RAM: "2048" }; // in MiB; llama.cpp's default is 8192
 // oMLX keeps part of its cache on disk, which this computer is short on
 const OMLX_LIMITS = ["--headless", "--memory-guard", "balanced", "--max-concurrent-requests", "2", "--hot-cache-max-size", "4GB", "--paged-ssd-cache-max-size", "4GB"];
@@ -44,6 +44,7 @@ export const configs: Record<string, BenchConfig> = {
   "gemma-nothink": { runner: "ollama", model: GEMMA, contextTokens: 32_768, env: SMALL_CACHE, think: false, maxResultCharacters: OLD_PAGE_LENGTH },
   "gemma-nothink-short": { runner: "ollama", model: GEMMA, contextTokens: 32_768, env: SMALL_CACHE, think: false, maxResultCharacters: SHORT_PAGE_LENGTH },
   "gemma-pick": { runner: "ollama", model: GEMMA, contextTokens: 32_768, env: { LLAMA_ARG_CACHE_RAM: "4096" }, think: false, maxResultCharacters: SHORT_PAGE_LENGTH },
+  "gemma-final": { runner: "ollama", model: GEMMA, contextTokens: 32_768, env: { LLAMA_ARG_CACHE_RAM: "4096" }, think: false },
   "gemma-pick-think": { runner: "ollama", model: GEMMA, contextTokens: 32_768, env: { LLAMA_ARG_CACHE_RAM: "4096" }, think: true, maxResultCharacters: SHORT_PAGE_LENGTH },
   "gpt-oss": { runner: "ollama", model: "gpt-oss:20b", contextTokens: 32_768, env: SMALL_CACHE, maxResultCharacters: OLD_PAGE_LENGTH },
   "gemma-12b": { runner: "ollama", model: "gemma4:12b-it-qat", contextTokens: 32_768, env: SMALL_CACHE, maxResultCharacters: OLD_PAGE_LENGTH },

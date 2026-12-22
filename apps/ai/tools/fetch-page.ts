@@ -6,9 +6,9 @@ import { globalHttpAgent, globalHttpsAgent } from "request-filtering-agent";
 import { z } from "zod";
 
 /**
- * How much text one page can hand the model, about 3k tokens unless the setting says otherwise.
+ * How much text one page can hand the model, about 6k tokens unless the setting says otherwise.
  */
-const MAX_CHARACTERS = Number(process.env.HOME_AI_MAX_RESULT_CHARS) || 12_000;
+const MAX_CHARACTERS = Number(process.env.HOME_AI_MAX_RESULT_CHARS) || 24_000;
 
 /**
  * The page's structured data gets at most this much of MAX_CHARACTERS.
@@ -29,9 +29,20 @@ const FETCH_TIMEOUT_MS = 12_000;
 const SKIPPED_TYPES = new Set(["WebSite", "WebPage", "BreadcrumbList", "ImageObject", "VideoObject", "SearchAction"]);
 
 /**
- * Fields that are just links, images or IDs.
+ * Fields that are just links, images or IDs, and visitors' reviews and comments, which can fill half
+ * the report. The average rating stays.
  */
-const SKIPPED_FIELDS = new Set(["@context", "@id", "url", "image", "logo", "thumbnailUrl", "sameAs", "potentialAction", "mainEntityOfPage", "isPartOf"]);
+const SKIPPED_FIELDS = new Set(["@context", "@id", "url", "image", "logo", "thumbnailUrl", "sameAs", "potentialAction", "mainEntityOfPage", "isPartOf", "review", "reviews", "comment"]);
+
+/**
+ * What people ask about most, so it goes first and is the last to be cut when a page is too long.
+ */
+const FIRST_FIELDS = ["@type", "name", "headline", "offers", "recipeYield", "prepTime", "cookTime", "totalTime", "recipeIngredient", "recipeInstructions"];
+
+/**
+ * Long and rarely asked about, so it goes last.
+ */
+const LAST_FIELDS = ["nutrition", "aggregateRating", "keywords"];
 
 /**
  * fetch_page: visits a public web page and reads it. Read-only: it downloads the page and
@@ -134,13 +145,36 @@ export async function buildPageReport(finalUrl: string, html: string): Promise<s
   }
 
   const roomForText = Math.max(0, MAX_CHARACTERS - parts.join("\n").length - 50);
-  parts.push("", "## Page text", "", page.content?.trim() ? cutToLength(page.content.trim(), roomForText) : "(no readable text found)");
+  const text = tidyPageText(page.content ?? "");
+  parts.push("", "## Page text", "", text ? cutToLength(text, roomForText) : "(no readable text found)");
   return parts.join("\n");
 }
 
 /**
+ * Takes out what only uses up space: leftover images, and the addresses of links in the middle of
+ * a sentence. On a Wikipedia page those can be half of the text. A link on a line of its own, like
+ * in a list of recipes, keeps its address so the model can open it.
+ *
+ * @param markdown the page's text, as Defuddle returns it
+ */
+export function tidyPageText(markdown: string): string {
+  const address = String.raw`\((?:\\.|[^()\\]|\([^()]*\))*\)`; // (https://… "title"), which can have brackets in it
+  const image = new RegExp(String.raw`!\[[^\]]*\]${address}`, "g");
+  const link = new RegExp(String.raw`\[((?:\\.|[^\[\]\\])*)\]${address}`, "g");
+  const onlyLink = new RegExp(String.raw`^\s*(?:[-*+]|\d+\.|#+)?\s*(?!\[\])${link.source}\s*$`);
+
+  return markdown
+    .replace(image, "")
+    .split("\n")
+    .map((line) => (onlyLink.test(line) ? line : line.replace(link, "$1")).trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
  * Strips the page's schema.org data down to what's about its subject: drops site boilerplate,
- * images, links and IDs.
+ * images, links and IDs, and puts the fields people ask about first.
  *
  * @param data the raw schema.org data from Defuddle
  * @returns what's left, or undefined if nothing useful is
@@ -158,8 +192,18 @@ export function trimStructuredData(data: unknown): unknown {
   const kept = Object.entries(data)
     .filter(([key]) => !SKIPPED_FIELDS.has(key))
     .map(([key, value]) => [key, trimStructuredData(value)] as const)
-    .filter(([, value]) => value !== undefined);
+    .filter(([, value]) => value !== undefined)
+    .sort(([first], [second]) => rankField(first) - rankField(second));
   return kept.length && !(kept.length === 1 && kept[0]![0] === "@type") ? Object.fromEntries(kept) : undefined;
+}
+
+/**
+ * Where a field goes in the structured data: lower comes first. Fields in neither list stay in
+ * the page's own order, in between.
+ */
+function rankField(name: string): number {
+  if (FIRST_FIELDS.includes(name)) return FIRST_FIELDS.indexOf(name);
+  return FIRST_FIELDS.length + LAST_FIELDS.indexOf(name) + 1;
 }
 
 /**

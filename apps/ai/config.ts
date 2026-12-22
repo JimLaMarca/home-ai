@@ -53,7 +53,7 @@ export const config = {
 
   maxTurns: readPositiveNumber("HOME_AI_MAX_TURNS", 15), // model calls per question
   modelTimeoutMs: readPositiveNumber("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model
-  maxResultCharacters: readPositiveNumber("HOME_AI_MAX_RESULT_CHARS", 12_000), // the most one web page or sheet hands the model
+  maxResultCharacters: readPositiveNumber("HOME_AI_MAX_RESULT_CHARS", 24_000), // the most one web page or sheet hands the model
   toolTimeoutMs: readPositiveNumber("HOME_AI_TOOL_TIMEOUT_MS", 15_000),
   runCapMs: readPositiveNumber("HOME_AI_RUN_CAP_MS", 30 * 60_000), // whole chat session
 };
