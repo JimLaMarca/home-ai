@@ -47,7 +47,7 @@ const inputClosed = new AbortController();
 terminal.on("close", () => inputClosed.abort()); // Ctrl+D
 terminal.on("SIGINT", () => terminal.close()); // Ctrl+C
 
-console.log(`home-ai · ${config.model} · tools: ${tools.registry.listToolNames().join(", ")}`);
+console.log(`home-ai · ${config.model.name} · tools: ${tools.registry.listToolNames().join(", ")}`);
 console.log(`run ${session.runId} · log: ${path.relative(process.cwd(), session.logger.file)}`);
 console.log(`Type a question. /think <question> thinks harder, /reset clears the conversation, /exit quits.\n`);
 

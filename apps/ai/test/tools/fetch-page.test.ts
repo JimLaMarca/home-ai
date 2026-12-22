@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildPageReport, describeRefusal, registerFetchPage, trimStructuredData } from "../../tools/fetch-page.ts";
+import { buildPageReport, describeRefusal, registerFetchPage, tidyPageText, trimStructuredData } from "../../tools/fetch-page.ts";
 
 /**
  * Calls fetch_page the way the harness does, over MCP, and returns its text and whether it failed.
@@ -112,6 +112,42 @@ test("the report goes title, details, structured data, then the main text", asyn
   assert.match(report, /light and grippy/);
   assert.match(report, /Runs half a size small/);
   assert.doesNotMatch(report, /Copyright/);
+});
+
+test("a recipe's ingredients come before long steps, and ratings and nutrition come last", () => {
+  const trimmed = trimStructuredData({
+    "@type": "Recipe",
+    aggregateRating: { ratingValue: "4.8" },
+    nutrition: { calories: "310" },
+    review: [{ reviewBody: "Loved these!" }],
+    recipeInstructions: ["Mix.", "Bake."],
+    author: { name: "Charlotte" },
+    recipeIngredient: ["2 cups flour"],
+    name: "Rolls",
+  });
+  assert.deepEqual(Object.keys(trimmed as object), ["@type", "name", "recipeIngredient", "recipeInstructions", "author", "nutrition", "aggregateRating"]);
+});
+
+test("a recipe with very long steps still shows its ingredients", async () => {
+  const recipe = { "@type": "Recipe", name: "Rolls", recipeInstructions: ["Knead the dough again. ".repeat(3_000)], recipeIngredient: ["2 cups bread flour"] };
+  const html = `<html><head><title>Rolls</title><script type="application/ld+json">${JSON.stringify(recipe)}</script></head><body><article><p>Soft rolls for the weekend.</p></article></body></html>`;
+  assert.match(await buildPageReport("https://example.com/rolls", html), /2 cups bread flour/);
+});
+
+test("links inside a sentence lose their address, links on their own line keep it", () => {
+  const text = [
+    "A [curry](https://en.wikipedia.org/wiki/Curry \"Curry\") from [Moti Mahal](https://en.wikipedia.org/wiki/Moti_Mahal_\\(restaurant\\) \"Moti Mahal (restaurant)\") in Delhi.[^1]",
+    "",
+    "![](https://example.com/step.gif)",
+    "[](https://example.com/shop)",
+    "",
+    "- [Pasta Carbonara](https://example.com/carbonara)",
+    "- Flour (about 2 cups) [see note]",
+  ].join("\n");
+  assert.equal(
+    tidyPageText(text),
+    "A curry from Moti Mahal in Delhi.[^1]\n\n- [Pasta Carbonara](https://example.com/carbonara)\n- Flour (about 2 cups) [see note]",
+  );
 });
 
 test("the report cuts long pages down", async () => {

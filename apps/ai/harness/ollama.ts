@@ -8,79 +8,56 @@
 //   - You run the tool, add { role: "tool", tool_name, content } to the history, and call the
 //     model again. When a reply has no tool_calls, that's the final answer.
 
-export type ToolCall = {
-  function: { name: string; arguments: Record<string, unknown> | string };
-};
+import { postToRunner, type Message, type ModelReply, type ModelRequest } from "./model-client.ts";
 
-export type Message = {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string;
-  /**
-   * gpt-oss puts its reasoning here
-   */
-  thinking?: string;
-  tool_calls?: ToolCall[];
-  /**
-   * set on role: "tool" messages
-   */
-  tool_name?: string;
-};
-
-export type ToolSpec = {
-  type: "function";
-  function: { name: string; description: string; parameters: Record<string, unknown> };
-};
-
-export type ChatResponse = {
+type OllamaReply = {
   message: Message;
   done_reason?: string;
-  /**
-   * input tokens
-   */
   prompt_eval_count?: number;
-  /**
-   * output tokens
-   */
   eval_count?: number;
-};
-
-type ChatRequest = {
-  host: string;
-  model: string;
-  messages: Message[];
-  tools: ToolSpec[];
-  /**
-   * whether the model reasons before it answers
-   */
-  think: boolean;
-  /**
-   * carries the per-call timeout and the run cap
-   */
-  signal: AbortSignal;
+  // all in nanoseconds
+  load_duration?: number;
+  prompt_eval_duration?: number;
+  eval_duration?: number;
 };
 
 /**
- * Sends the conversation and the tool specs to the model.
- *
- * @returns the model's reply: either text (the answer) or tool calls, plus token counts
- * @throws if Ollama isn't reachable, returns an error, or the signal fires
+ * Sends one request to Ollama. callModel in model-client.ts explains what comes back.
  */
-export async function callOllamaChat(request: ChatRequest): Promise<ChatResponse> {
-  const response = await fetch(`${request.host}/api/chat`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      model: request.model,
-      messages: request.messages,
-      tools: request.tools,
-      think: request.think,
+export async function callOllama({ settings, messages, tools, signal }: ModelRequest): Promise<ModelReply> {
+  const reply = (await postToRunner(
+    "Ollama",
+    `${settings.url}/api/chat`,
+    {
+      model: settings.name,
+      messages,
+      tools,
       stream: false, // one JSON reply, which is simpler to work with than a stream of tokens
+      ...(settings.think === undefined ? {} : { think: settings.think }),
+      options: {
+        // Always send the same size: Ollama reloads the whole model when it changes.
+        num_ctx: settings.contextTokens,
+        ...(settings.temperature === undefined ? {} : { temperature: settings.temperature }),
+      },
       // Ollama's default is 5 minutes, the same as the wait for an approval. Reloading the model and
       // rereading a long chat can take 2 minutes, so keep it in memory past that wait.
       keep_alive: "10m",
-    }),
-    signal: request.signal,
-  });
-  if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}: ${await response.text()}`);
-  return (await response.json()) as ChatResponse;
+    },
+    signal,
+  )) as OllamaReply;
+  return {
+    message: reply.message,
+    doneReason: reply.done_reason,
+    inputTokens: reply.prompt_eval_count,
+    outputTokens: reply.eval_count,
+    timing: {
+      loadMs: toMilliseconds(reply.load_duration),
+      promptMs: toMilliseconds(reply.prompt_eval_duration),
+      outputMs: toMilliseconds(reply.eval_duration),
+    },
+  };
+}
+
+function toMilliseconds(nanoseconds: number | undefined): number | undefined {
+  return nanoseconds === undefined ? undefined : Math.round(nanoseconds / 1e6);
 }

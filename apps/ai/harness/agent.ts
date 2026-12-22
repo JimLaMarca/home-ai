@@ -7,9 +7,11 @@
 //
 // Everything else (where tools come from, how they run, where logs go) gets passed in.
 
+import { setTimeout as sleep } from "node:timers/promises";
+import { countCharacters, type ContextBudget } from "./context-budget.ts";
 import type { Logger } from "./logger.ts";
 import { describeError } from "./logger.ts";
-import { callOllamaChat, type Message } from "./ollama.ts";
+import { callModel, RunnerDownError, type Message, type ModelReply, type ModelSettings } from "./model-client.ts";
 import type { ToolRegistry, ToolResult } from "./registry.ts";
 
 /**
@@ -53,12 +55,11 @@ type Refusal = { approved: false; reason: "declined" | "no_answer" } | { approve
 export type ApproveToolCall = (request: ApprovalRequest, signal: AbortSignal) => Promise<ApprovalAnswer>;
 
 export type AgentOptions = AgentEvents & {
-  host: string;
-  model: string;
+  model: ModelSettings;
   /**
-   * Whether the model reasons before each answer. Slower, but better at hard questions.
+   * Keeps the conversation small enough for the model. Kept by the caller, for the whole chat.
    */
-  think: boolean;
+  budget: ContextBudget;
   maxTurns: number;
   modelTimeoutMs: number;
   toolTimeoutMs: number;
@@ -75,6 +76,11 @@ export type AgentOptions = AgentEvents & {
 };
 
 export class MaxTurnsError extends Error {}
+
+/**
+ * How long to wait before trying again after the model's program went down, so it can restart.
+ */
+const RESTART_WAIT_MS = 3_000;
 
 /**
  * The answer when an approval times out. Written here, not by the model.
@@ -105,20 +111,10 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
   let callToChange = null as { call: string; message: string } | null; // what the user just asked to change
 
   for (let turn = 1; turn <= options.maxTurns; turn++) {
-    // Each model call gets its own timeout, combined with the run-wide cap. Whichever fires first wins.
-    const modelSignal = AbortSignal.any([runSignal, AbortSignal.timeout(options.modelTimeoutMs)]);
-
     const modelStartedAt = performance.now();
     let reply;
     try {
-      reply = await callOllamaChat({
-        host: options.host,
-        model: options.model,
-        think: options.think,
-        messages,
-        tools: registry.getOllamaSpecs(),
-        signal: modelSignal,
-      });
+      reply = await callModelWithRetry(messages, turn, options);
     } catch (error) {
       logger.log("model_error", { turn, ms: millisecondsSince(modelStartedAt), error: describeError(error) });
       throw error; // no model, no progress: give up on this question
@@ -129,10 +125,11 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
     logger.log("model_call", {
       turn,
       ms: millisecondsSince(modelStartedAt),
-      model: options.model,
-      inputTokens: reply.prompt_eval_count,
-      outputTokens: reply.eval_count,
-      doneReason: reply.done_reason,
+      model: options.model.name,
+      inputTokens: reply.inputTokens,
+      outputTokens: reply.outputTokens,
+      ...reply.timing,
+      doneReason: reply.doneReason,
       toolCalls: toolCalls.map((toolCall) => toolCall.function.name),
     });
     messages.push(assistantMessage);
@@ -218,6 +215,49 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
 
   logger.log("max_turns", { maxTurns: options.maxTurns });
   throw new MaxTurnsError(`Stopped after ${options.maxTurns} turns without a final answer.`);
+}
+
+/**
+ * Makes the conversation fit, then calls the model. If the model's program went down (most likely
+ * out of memory), tries once more with a smaller context.
+ *
+ * @throws RunnerDownError with a message for the user if the second try fails the same way
+ */
+async function callModelWithRetry(messages: Message[], turn: number, options: AgentOptions): Promise<ModelReply> {
+  const { budget, logger, runSignal } = options;
+  const tools = options.registry.getToolSpecs();
+
+  const trimAndCall = async () => {
+    const trimmed = budget.trim(messages, tools);
+    if (trimmed) logger.log("context_trimmed", { turn, ...trimmed });
+    const reply = await callModel({
+      settings: { ...options.model, contextTokens: budget.contextTokens },
+      messages,
+      tools,
+      // Each model call gets its own timeout, combined with the run-wide cap. Whichever fires first wins.
+      signal: AbortSignal.any([runSignal, AbortSignal.timeout(options.modelTimeoutMs)]),
+    });
+    budget.recordUsage(countCharacters(messages, tools), reply.inputTokens);
+    return reply;
+  };
+
+  try {
+    return await trimAndCall();
+  } catch (error) {
+    if (!(error instanceof RunnerDownError)) throw error;
+    budget.shrink();
+    logger.log("model_retry", { turn, contextTokens: budget.contextTokens, error: describeError(error) });
+    await sleep(RESTART_WAIT_MS, undefined, { signal: runSignal });
+  }
+  try {
+    return await trimAndCall();
+  } catch (error) {
+    if (!(error instanceof RunnerDownError)) throw error;
+    throw new RunnerDownError(
+      "The model stopped working, most likely because the computer is out of memory. I tried twice. Close some apps, then ask again.",
+      { cause: error },
+    );
+  }
 }
 
 /**

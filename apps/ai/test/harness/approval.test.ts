@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { config } from "../../config.ts";
-import type { Message } from "../../harness/ollama.ts";
+import type { Message } from "../../harness/model-client.ts";
 import { NO_ANSWER_REPLY } from "../../harness/agent.ts";
 import { ToolRegistry, type ToolResult } from "../../harness/registry.ts";
 import { ChatSession, readRules, StoppedError, type ApprovalReply } from "../../harness/session.ts";
@@ -70,7 +70,7 @@ function makeSession(preview?: ToolResult) {
       },
     });
   }
-  const session = new ChatSession(registry, { ...config, ollamaHost, logDir }, "tester");
+  const session = new ChatSession(registry, { ...config, model: { ...config.model, url: ollamaHost }, logDir }, "tester");
   return { session, calls };
 }
 

@@ -34,7 +34,7 @@ export function createAiApp(): MountedApp {
       sendError(response, 405, "Method not allowed");
     },
 
-    describe: () => `model ${config.model} · tools: ${tools?.registry.listToolNames().join(", ") ?? "none"}`,
+    describe: () => `model ${config.model.name} · tools: ${tools?.registry.listToolNames().join(", ") ?? "none"}`,
 
     async stop() {
       api?.closeAll();
