@@ -30,6 +30,10 @@ export type Question = {
   changesHave?: string[];
   changesLack?: string[];
   /**
+   * For the stress test: which of two people asks this, while the other one is chatting too
+   */
+  soakPerson?: 1 | 2;
+  /**
    * What to look for when grading the answer by hand
    */
   rubric: string;

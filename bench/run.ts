@@ -116,7 +116,8 @@ async function measureConfig(name: string, config: BenchConfig): Promise<ConfigR
    */
   async function runSoak(): Promise<void> {
     const longChat = openSession(model, tools);
-    for (const [index, page] of [...soakPages, ...soakPages].entries()) {
+    const pagesToRemember = soakPages.slice(0, 2);
+    for (const [index, page] of [...soakPages, ...pagesToRemember].entries()) {
       if (emergencyStop.signal.aborted) return;
       const message = index < soakPages.length ? `Read ${page} and tell me the main points in three sentences.` : `Remind me what ${page} was about, in one sentence.`;
       await askAndRecord({ id: `long-chat-${index + 1}`, kind: "soak", messages: [message], rubric: "" }, longChat);
@@ -125,8 +126,7 @@ async function measureConfig(name: string, config: BenchConfig): Promise<ConfigR
       const session = openSession(model, tools);
       for (const question of someQuestions) if (!emergencyStop.signal.aborted) await askAndRecord(question, session);
     };
-    // Every other question, split between them, so each person gets a mix of quick and slow ones.
-    const [firstPerson, secondPerson] = [0, 1].map((start) => questions.filter((_, index) => index % 4 === start * 2));
+    const [firstPerson, secondPerson] = [1, 2].map((person) => questions.filter((question) => question.soakPerson === person));
     await Promise.all([askAll(firstPerson!), askAll(secondPerson!)]);
   }
 }
