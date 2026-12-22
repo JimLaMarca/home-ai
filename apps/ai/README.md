@@ -49,6 +49,19 @@ open the AI gets it.
 `npm start` uses Gemma 4 26B (about 16 GB of memory). `npm run start-low` uses gpt-oss 20B (about
 12 GB). Download a model first with `ollama pull <name>`, and set `HOME_AI_MODEL` to use another.
 
+The model answers without reasoning first, which is about twice as fast. **Think harder** in the chat
+(`/think` in the terminal) turns reasoning on for one message.
+
+**If the Mac freezes while the AI is busy**, limit Ollama's cache of earlier chats. It can grow to 8 GB on
+top of the model. Run this, then quit and reopen Ollama. It lasts until the Mac restarts:
+
+```bash
+launchctl setenv LLAMA_ARG_CACHE_RAM 4096
+```
+
+`bench/REPORT.md` has the measurements behind these choices, and `bench/README.md` explains how to test
+another model.
+
 The model doesn't have to run in Ollama. Anything that speaks the OpenAI chat format works, like oMLX
 or LM Studio: set `HOME_AI_MODEL_API=openai` and `HOME_AI_MODEL_URL` to where it runs. `harness/model-client.ts`
 picks the client, and the rest of the code doesn't know the difference.

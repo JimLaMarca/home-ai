@@ -26,6 +26,8 @@ const GEMMA = "gemma4:26b-a4b-it-qat";
 const SHORT_PAGE_LENGTH = 12_000;
 const OLD_PAGE_LENGTH = 24_000; // what home-ai used before the benchmark
 const SMALL_CACHE = { LLAMA_ARG_CACHE_RAM: "2048" }; // in MiB; llama.cpp's default is 8192
+// oMLX keeps part of its cache on disk, which this computer is short on
+const OMLX_LIMITS = ["--headless", "--memory-guard", "balanced", "--max-concurrent-requests", "2", "--hot-cache-max-size", "4GB", "--paged-ssd-cache-max-size", "4GB"];
 const NO_CACHE = { LLAMA_ARG_CACHE_RAM: "0" };
 const QUANTIZED = { OLLAMA_FLASH_ATTENTION: "1", OLLAMA_KV_CACHE_TYPE: "q8_0" };
 
@@ -48,5 +50,5 @@ export const configs: Record<string, BenchConfig> = {
   "gemma-12b-nothink": { runner: "ollama", model: "gemma4:12b-it-qat", contextTokens: 32_768, env: SMALL_CACHE, think: false, maxResultCharacters: OLD_PAGE_LENGTH },
   "qwen-9b": { runner: "ollama", model: "qwen3.5:9b", contextTokens: 32_768, env: SMALL_CACHE, maxResultCharacters: OLD_PAGE_LENGTH },
   "qwen-9b-nothink": { runner: "ollama", model: "qwen3.5:9b", contextTokens: 32_768, env: SMALL_CACHE, think: false, maxResultCharacters: OLD_PAGE_LENGTH },
-  "omlx-gemma": { runner: "omlx", model: "gemma-4-26B-A4B-it-qat-4bit", contextTokens: 32_768, think: false, maxResultCharacters: SHORT_PAGE_LENGTH },
+  "omlx-gemma": { runner: "omlx", model: "gemma-4-26B-A4B-it-qat-4bit", contextTokens: 32_768, think: false, maxResultCharacters: SHORT_PAGE_LENGTH, args: OMLX_LIMITS },
 };

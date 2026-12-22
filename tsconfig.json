@@ -15,5 +15,5 @@
     "types": ["node"]
   },
   "include": ["src", "test", "scripts", "bench", "apps", "web/vite.config.ts"],
-  "exclude": ["apps/*/web/src", "web/src"]
+  "exclude": ["apps/*/web/src", "web/src", "bench/private", "bench/results"]
 }
