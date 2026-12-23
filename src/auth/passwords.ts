@@ -23,8 +23,6 @@ const COST = { N: 2 ** 15, r: 8, p: 1 };
 const KEY_LENGTH = 32;
 const MAX_MEMORY = 64 * 1024 * 1024; // scrypt needs 128·N·r bytes = 32 MiB at this cost
 
-const MIN_PASSWORD_LENGTH = 10;
-
 /**
  * Hashes a new password for storing, with a fresh random salt.
  *
@@ -54,13 +52,4 @@ export async function verifyPassword(password: string, storedHash: string): Prom
     maxmem: MAX_MEMORY,
   });
   return timingSafeEqual(actual, expected); // constant time: no hints from response timing
-}
-
-/**
- * @returns why the password is too weak, or null if it's fine
- */
-export function getPasswordProblem(password: string): string | null {
-  if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  if (/^(.)\1*$/.test(password)) return "Don't use one repeated character.";
-  return null;
 }

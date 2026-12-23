@@ -1,5 +1,7 @@
+import PeopleIcon from "@mui/icons-material/People";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 import type { Me } from "../../src/http/protocol.ts";
@@ -29,7 +31,14 @@ export function HomePage({ account }: { account: Account | null }) {
         <Typography component="h1" variant="h5" sx={{ fontWeight: 600 }}>
           Home
         </Typography>
-        {account && <AccountMenu account={account} />}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          {account?.admin && (
+            <Button size="small" color="inherit" href="/admin" startIcon={<PeopleIcon />}>
+              People
+            </Button>
+          )}
+          {account && <AccountMenu account={account} />}
+        </Box>
       </Box>
 
       {error && <Alert severity="error">Can't load your apps: {error}</Alert>}

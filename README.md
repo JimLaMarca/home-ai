@@ -61,6 +61,20 @@ from `localhost` or an IP address, so you'd have to sign in again.
 If the server's name changes, for example when you host it somewhere, set `HOME_AI_PUBLIC_HOST` and
 run `npm run cert` and `npm run kitchen:up` again.
 
+### Adding and removing people
+
+Admins have a **People** page, from the button on the home page:
+
+- **Invite** makes a link to send someone. They pick their own username and password (at least 10
+  characters). A link works once, for 7 days, and only on your network. A new device needs the
+  certificate from `/ca.crt` first.
+- **Edit** chooses which apps someone can open, and whether they're an admin.
+- **Remove** deletes the account and signs them out. Their recipes stay in Kitchen. Nobody invited
+  later can take their username, since old logs and Kitchen accounts are found by name.
+
+You can't remove yourself or stop being an admin there, so there's always an admin left. The first
+account, and new passwords, still come from `npm run user`.
+
 ## How it's organized
 
 ```
@@ -90,8 +104,8 @@ Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
 3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the
    `build` and `typecheck` scripts and to `scripts/dev.ts`.
 
-Accounts without an app list can open every app, including new ones. Everyone else needs
-`npm run user -- apps`.
+Accounts without an app list can open every app, including new ones. For everyone else, turn the new
+app on from the People page or with `npm run user -- apps`.
 
 There's also a `public` access rule for pages that need no login. Nothing uses it yet, and the server
 hasn't been checked for it, so review that before you do.
