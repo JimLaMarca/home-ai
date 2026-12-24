@@ -9,7 +9,7 @@ import { describeJob, timeSchema, WEEKDAYS, type Job } from "../jobs/job.ts";
  * What every tool in this file has in common. Only admins get them. Each change asks, every time: a job opens the
  * links in its instructions without asking, so hidden text on a page must never be able to change one.
  */
-const JOB_TOOL = { access: "admin" as const, failure: "The jobs couldn't be read or saved" };
+const JOB_TOOL = { access: "admin" as const, haiku: "never" as const, failure: "The jobs couldn't be read or saved" };
 const JOB_CHANGE = { ...JOB_TOOL, changesThings: true, askEveryTime: true };
 
 const daysSchema = z

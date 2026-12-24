@@ -1,10 +1,12 @@
 import { canOpenApp } from "../../../src/auth/access.ts";
 import type { Identity } from "../../../src/auth/auth.ts";
 import type { PersonalCalendars } from "../../../src/calendars/personal-calendars.ts";
+import { RequestError } from "../../../src/http/request-error.ts";
 import type { Config } from "../config.ts";
 import { toLocalTool } from "../harness/define-tool.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
 import { ChatSession } from "../harness/session.ts";
+import type { HaikuSwitch } from "../shared/haiku-switches.ts";
 import { CalendarReader } from "../shared/calendar-reader.ts";
 import { createCalendarTools } from "../tools/calendar.ts";
 
@@ -34,13 +36,37 @@ export class Chats {
   }
 
   /**
-   * Ends this person's chat, if they have one, and starts a new one.
+   * Ends this person's chat, if they have one, and starts a new one with the home model.
    */
   start(requester: Identity): ChatSession {
+    return this.#open(requester, new ChatSession(this.#tools, this.#config, requester.user));
+  }
+
+  /**
+   * Ends this person's chat, if they have one, and starts a new one with Haiku.
+   *
+   * @param canSee the switches that are on
+   * @throws RequestError if they may not use Haiku
+   */
+  startWithHaiku(requester: Identity, canSee: HaikuSwitch[]): ChatSession {
+    const { haiku } = this.#config;
+    if (!haiku || !this.mayUseHaiku(requester)) throw new RequestError("Only admins can use Haiku.", 403);
+    const config = { ...this.#config, model: haiku };
+    const tools = this.#tools.limitToHaiku(canSee);
+    return this.#open(requester, new ChatSession(tools, config, requester.user, canSee));
+  }
+
+  #open(requester: Identity, session: ChatSession): ChatSession {
     this.end(requester);
-    const session = new ChatSession(this.#tools, this.#config, requester.user);
     this.#sessions.set(requester.user, session);
     return session;
+  }
+
+  /**
+   * Only admins, and only with an API key in .env.
+   */
+  mayUseHaiku(requester: Identity): boolean {
+    return requester.admin && this.#config.haiku !== null;
   }
 
   end({ user }: Identity): void {
@@ -56,17 +82,20 @@ export class Chats {
   }
 
   /**
-   * The tools this person may use. Checked for every message, so a change to someone's apps counts
-   * right away.
+   * The tools this person may use in a chat. Checked for every message, so a change to someone's apps counts
+   * right away. In a Haiku chat, it's only the ones that are switched on.
+   *
+   * @param session their chat, or null if they haven't started one
    */
-  getToolsFor(requester: Identity): ToolRegistry {
+  getToolsFor(requester: Identity, session: ChatSession | null): ToolRegistry {
     const username = requester.user;
     const people = username ? { readCalendars: () => this.#calendars.readVisibleTo(username), username } : null;
     const calendarTools = createCalendarTools(new CalendarReader(this.#config.familyHubUrl, people)).map(toLocalTool);
-    return this.#tools.with(calendarTools).limitToPerson({
+    const tools = this.#tools.with(calendarTools).limitToPerson({
       admin: requester.admin,
       canOpenApp: (appId) => canOpenApp(requester, appId),
     });
+    return session?.haikuCanSee ? tools.limitToHaiku(session.haikuCanSee) : tools;
   }
 
   /**

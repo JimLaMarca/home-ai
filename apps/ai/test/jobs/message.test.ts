@@ -243,6 +243,7 @@ async function writeFromPages(
   const fetchPage: Tool = {
     name: "fetch_page",
     access: "everyone",
+    haiku: "always",
     description: "",
     inputSchema: {},
     needsApproval: false,

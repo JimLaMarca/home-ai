@@ -10,6 +10,7 @@ const DEFAULT_DAYS = 7;
  */
 const CALENDAR_TOOL = {
   access: { app: "family-hub" },
+  haiku: "calendars" as const,
   changesThings: false,
   failure: "Couldn't read the calendar",
 };

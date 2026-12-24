@@ -1,6 +1,7 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { HAIKU_SWITCH_IDS } from "../shared/haiku-switches.ts";
 import { runTool, type ToolDefinition } from "./define-tool.ts";
 import type { ToolRegistry, ToolResult } from "./registry.ts";
 
@@ -11,11 +12,12 @@ const DETAILS_KEY = "home-ai/tool";
 const FOUND_KEY = "home-ai/found";
 
 /**
- * What the tool server says about each tool. access has no default on purpose: a tool without it stops home-ai
- * from starting, instead of quietly being for everyone.
+ * What the tool server says about each tool. access and haiku have no default on purpose: a tool without them stops
+ * home-ai from starting, instead of quietly being for everyone.
  */
 const detailsSchema = z.object({
   access: z.union([z.literal("everyone"), z.literal("admin"), z.object({ app: z.string() })]),
+  haiku: z.enum([...HAIKU_SWITCH_IDS, "always", "never"]).exclude(["rules"]),
   changesThings: z.boolean(),
   askEveryTime: z.boolean().optional(),
   linkInput: z.string().optional(),
@@ -32,9 +34,9 @@ const detailsSchema = z.object({
  */
 export function serveTools(server: McpServer, tools: ToolDefinition[]): void {
   for (const tool of tools) {
-    const { access, changesThings, askEveryTime, linkInput, timeoutMs, jobLabel } = tool;
+    const { access, haiku, changesThings, askEveryTime, linkInput, timeoutMs, jobLabel } = tool;
     const previewTool = tool.preview ? `preview_${tool.name}` : undefined;
-    const details = { access, changesThings, askEveryTime, linkInput, timeoutMs, jobLabel, previewTool };
+    const details = { access, haiku, changesThings, askEveryTime, linkInput, timeoutMs, jobLabel, previewTool };
     const addTool = (name: string, action: "run" | "preview", readOnlyHint: boolean) =>
       server.registerTool(
         name,

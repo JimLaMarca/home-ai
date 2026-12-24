@@ -49,7 +49,11 @@ export class KitchenError extends ToolError {}
 /**
  * What every tool that uses Mealie has in common. Only people who can open Kitchen get it.
  */
-export const KITCHEN_TOOL = { access: { app: "kitchen" }, failure: "Something went wrong with Kitchen" };
+export const KITCHEN_TOOL = {
+  access: { app: "kitchen" },
+  haiku: "food" as const,
+  failure: "Something went wrong with Kitchen",
+};
 
 /**
  * The few things the AI may do in Mealie, through its own account. There's nothing here to

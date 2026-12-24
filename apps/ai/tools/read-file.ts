@@ -20,6 +20,7 @@ export function createReadFileTool(docsRoot: string, maxCharacters: number): Too
       "Pass a path relative to that folder, e.g. 'notes/todo.md'. Paths outside it are rejected. " +
       "If you don't know the file's name, call list_files first. A long file comes in parts, and says how to get the next one.",
     access: "admin",
+    haiku: "files",
     changesThings: false,
     failure: "Couldn't read the file",
     input: {

@@ -14,6 +14,7 @@ import { config } from "../../config.ts";
 import { type Tool, ToolRegistry } from "../../harness/registry.ts";
 import { serveApi } from "./serve-api.ts";
 import { JobEditor } from "../../jobs/job-editor.ts";
+import { startPretendHaiku } from "../harness/pretend-haiku.ts";
 import { startPretendModel } from "./pretend-model.ts";
 
 const people: Record<string, Identity> = {
@@ -23,6 +24,7 @@ const people: Record<string, Identity> = {
 };
 
 let model: Awaited<ReturnType<typeof startPretendModel>>;
+let haiku: Awaited<ReturnType<typeof startPretendHaiku>>;
 let options: AiApiOptions;
 let api: ReturnType<typeof createAiApi>;
 let server: http.Server;
@@ -35,13 +37,15 @@ const makeTool = (name: string, more: Partial<Tool>): Tool => ({
   description: "",
   inputSchema: { type: "object" },
   access: "everyone",
+  haiku: "always",
   needsApproval: false,
   call: async () => ({ ok: true, text: `${name} ran` }),
   ...more,
 });
 const registry = new ToolRegistry().with([
   makeTool("read_list", {}),
-  makeTool("read_files", { access: "admin" }),
+  makeTool("read_files", { access: "admin", haiku: "files" }),
+  makeTool("list_jobs", { access: "admin", haiku: "never" }),
   makeTool("change_list", {
     needsApproval: true,
     call: async () => {
@@ -53,6 +57,7 @@ const registry = new ToolRegistry().with([
 
 before(async () => {
   model = await startPretendModel();
+  haiku = await startPretendHaiku();
   server = http.createServer(
     getRequestListener((request, bindings) => serveApi((user) => people[user]!, api.routes).fetch(request, bindings)),
   );
@@ -61,10 +66,12 @@ before(async () => {
 });
 after(() => {
   model.close();
+  haiku.close();
   server.close().closeAllConnections();
 });
 beforeEach(() => {
   changes = 0;
+  haiku.received.length = 0;
   folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-chat-api-"));
   options = {
     tools: registry,
@@ -73,6 +80,7 @@ beforeEach(() => {
     config: {
       ...config,
       model: { ...config.model, api: "ollama", url: model.url },
+      haiku: haiku.settings,
       logDir: path.join(folder, "logs"),
       jobsFolder: folder,
     },
@@ -291,4 +299,92 @@ test("just opening the page doesn't start a chat", async () => {
   await readLogs("dani");
   await send("dani", "POST", "/new");
   assert.ok(!existsSync(path.join(folder, "logs")) || readdirSync(path.join(folder, "logs")).length === 0);
+});
+
+const startHaiku = (user: string, canSee: string[]) => send(user, "POST", "/haiku", { canSee });
+const askHaiku = (user: string, message: string) => send(user, "POST", "/chat", { message, haiku: true });
+
+test("every chat starts on the home model, and New chat goes back to it", async () => {
+  await chat("jim", "hi");
+  assert.equal((await readStatus("jim")).haikuCanSee, null);
+  assert.equal(haiku.received.length, 0);
+
+  assert.equal((await startHaiku("jim", ["files"])).status, 200);
+  assert.match(await (await askHaiku("jim", "hello")).text(), /haiku: hello/);
+  const status = await readStatus("jim");
+  assert.deepEqual([status.model, status.haikuCanSee], ["claude-haiku-5-5", ["files"]]);
+  assert.doesNotMatch(JSON.stringify(haiku.received), /"hi"/, "it never gets the earlier chat");
+
+  await send("jim", "POST", "/new");
+  assert.equal((await readStatus("jim")).haikuCanSee, null);
+  await chat("jim", "hi again");
+  assert.equal(haiku.received.length, 1);
+});
+
+test("only admins can use Haiku, and only with a key", async () => {
+  assert.equal((await readStatus("dani")).mayUseHaiku, false);
+  assert.equal((await startHaiku("dani", [])).status, 403);
+  assert.equal((await readStatus("jim")).mayUseHaiku, true);
+
+  api = createAiApi({ ...options, config: { ...options.config, haiku: null } });
+  assert.equal((await readStatus("jim")).mayUseHaiku, false);
+  assert.equal((await startHaiku("jim", [])).status, 403);
+});
+
+test("someone who stops being an admin loses Haiku with their next message", async () => {
+  await startHaiku("jim", ["files"]);
+  const jim = people.jim!;
+  people.jim = { ...jim, admin: false, apps: ["ai"] };
+  try {
+    assert.equal((await askHaiku("jim", "hi")).status, 403);
+    assert.equal((await readStatus("jim")).haikuCanSee, null);
+  } finally {
+    people.jim = jim;
+  }
+  assert.equal(haiku.received.length, 0);
+});
+
+test("Haiku only gets the tools that are on, even if it makes up a call", async () => {
+  await startHaiku("jim", ["web"]);
+  const answer = await (await askHaiku("jim", "use read_files and use list_jobs")).text();
+  assert.match(answer, /Unknown tool/);
+  assert.doesNotMatch(answer, /ran/);
+  assert.deepEqual(
+    haiku.received[0]!.tools.map((tool) => tool.name),
+    ["read_list", "change_list"],
+  );
+
+  await startHaiku("jim", ["files"]);
+  assert.match(await (await askHaiku("jim", "use read_files")).text(), /read_files ran/);
+  assert.equal((await startHaiku("jim", ["jobs"])).status, 400, "there's no switch for that");
+});
+
+test("a page that still shows the home model can't send to Haiku", async () => {
+  await startHaiku("jim", []);
+  assert.equal((await send("jim", "POST", "/chat", { message: "private" })).status, 409);
+  assert.equal(haiku.received.length, 0);
+});
+
+test("a quiet Haiku chat goes back to the home model, and says so", async () => {
+  api.closeAll();
+  api = createAiApi({ ...options, config: { ...options.config, runCapMs: 100 } });
+  await startHaiku("jim", []);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal((await readStatus("jim")).haikuCanSee, null);
+  assert.match(await (await askHaiku("jim", "hi")).text(), /home model is answering.*\n.*answer: hi/s);
+  assert.equal(haiku.received.length, 0);
+});
+
+test("changes still need your OK with Haiku", async () => {
+  await startHaiku("jim", []);
+  const page = new AbortController();
+  const response = await send("jim", "POST", "/chat", { message: "use change_list", haiku: true }, page.signal);
+  let text = "";
+  for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
+    text += chunk;
+    if (text.includes("approval_request")) break;
+  }
+  assert.match(text, /approval_request/);
+  assert.equal(changes, 0);
+  page.abort();
 });

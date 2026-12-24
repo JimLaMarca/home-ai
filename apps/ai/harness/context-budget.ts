@@ -65,7 +65,8 @@ export class ContextBudget {
   /**
    * Makes the conversation fit: first by removing the oldest big tool results, then, if that's not
    * enough, the oldest questions with their answers. The system prompt and the latest question
-   * always stay. Changes `messages` in place.
+   * always stay. Changes `messages` in place. Haiku's reasoning goes too, since it's only valid while everything
+   * before it stays the same.
    *
    * @returns how many results and messages were removed, or null if it already fit
    */
@@ -73,6 +74,8 @@ export class ContextBudget {
     const maxCharacters = Math.max(1_000, this.contextTokens - TOKENS_FOR_ANSWER) * this.#charactersPerToken;
     let characters = countCharacters(messages, tools);
     if (characters <= maxCharacters) return null;
+    for (const [index, { haikuReply, ...message }] of messages.entries()) if (haikuReply) messages[index] = message;
+    characters = countCharacters(messages, tools);
 
     const target = maxCharacters * TRIM_TO_SHARE;
     let resultsRemoved = 0;

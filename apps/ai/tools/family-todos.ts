@@ -35,6 +35,7 @@ export function createFamilyTodoTools(familyHub: FamilyHub): ToolDefinition[] {
   return [
     defineTool({
       ...FAMILY_HUB_TOOL,
+      haiku: "todos",
       name: "read_family_todos",
       description:
         "Read the family's to-do list in Family Hub: what still has to be done, with whose it is in front. No name means it's for everyone.",
@@ -58,6 +59,7 @@ export function createFamilyTodoTools(familyHub: FamilyHub): ToolDefinition[] {
     }),
     defineTool({
       ...FAMILY_HUB_TOOL,
+      haiku: "todos",
       name: "add_family_todos",
       title: "Add this to the family to-do list?",
       description:
@@ -79,6 +81,7 @@ export function createFamilyTodoTools(familyHub: FamilyHub): ToolDefinition[] {
     }),
     defineTool({
       ...FAMILY_HUB_TOOL,
+      haiku: "todos",
       name: "check_off_family_todos",
       title: "Check this off the family to-do list?",
       description:

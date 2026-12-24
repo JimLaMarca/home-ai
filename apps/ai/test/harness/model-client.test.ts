@@ -188,7 +188,14 @@ const toolCall: PretendReply = {
 };
 
 function makeLookUpTool(call: Tool["call"]): ToolRegistry {
-  const tool = { name: "look_up", description: "", access: "everyone", needsApproval: false, inputSchema: {} } as const;
+  const tool = {
+    name: "look_up",
+    description: "",
+    access: "everyone",
+    haiku: "always",
+    needsApproval: false,
+    inputSchema: {},
+  } as const;
   return new ToolRegistry().with([{ ...tool, call }]);
 }
 

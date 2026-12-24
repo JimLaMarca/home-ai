@@ -8,6 +8,8 @@ import { ChangesView } from "./components/changes/ChangesView";
 import { ChatView } from "./components/chat/ChatView";
 import type { Account } from "#shared/AccountMenu.tsx";
 import { AppHeader } from "./components/header/AppHeader";
+import { HaikuDialog } from "./components/haiku/HaikuDialog";
+import type { HaikuSwitch } from "../../shared/haiku-switches.ts";
 import type { View } from "./components/header/ViewTabs";
 import { JobsView } from "./components/jobs/JobsView";
 import { LogsView } from "./components/logs/LogsView";
@@ -22,6 +24,7 @@ import { statusQuery, useStatus } from "./hooks/useStatus";
  */
 export function App({ account }: { account: Account | null }) {
   const [view, setView] = useState<View>("chat");
+  const [choosingHaiku, setChoosingHaiku] = useState(false);
   const queryClient = useQueryClient();
   const { data: status, error } = useStatus();
   const refreshStatus = useCallback(() => void queryClient.invalidateQueries(statusQuery), [queryClient]);
@@ -46,6 +49,15 @@ export function App({ account }: { account: Account | null }) {
     }
   }, [addInfo, addError, queryClient]);
 
+  const startHaikuChat = useCallback(
+    async (canSee: HaikuSwitch[]) => {
+      queryClient.setQueryData(statusQuery.queryKey, await readSignedInReply(aiApi.haiku.$post({ json: { canSee } })));
+      addInfo("— new chat with Haiku — it can't see anything above this line");
+      setView("chat");
+    },
+    [addInfo, queryClient],
+  );
+
   // With login off, whoever is at this computer counts as an admin.
   const isAdmin = !account || account.admin;
 
@@ -57,9 +69,11 @@ export function App({ account }: { account: Account | null }) {
         showJobs={isAdmin}
         status={status ?? null}
         onNewChat={startNewChat}
+        onUseHaiku={() => setChoosingHaiku(true)}
         newChatDisabled={chat.busy || (status?.busy ?? false)}
         account={account}
       />
+      {choosingHaiku && <HaikuDialog onStart={startHaikuChat} onClose={() => setChoosingHaiku(false)} />}
       {error && <Alert severity="error">Can't reach the server: {error.message}</Alert>}
 
       {/* The views stay mounted, so the chat keeps its place while you look at the logs. */}
@@ -67,6 +81,7 @@ export function App({ account }: { account: Account | null }) {
         <ChatView
           chat={chat}
           serverBusy={status?.busy ?? false}
+          haikuCanSee={status?.haikuCanSee ?? null}
           onStopped={refreshStatus}
           onNewChat={startNewChat}
           onShowLogs={() => setView("logs")}

@@ -1,7 +1,7 @@
 # AI
 
-A chat assistant that runs on this computer, using a local model through Ollama. It's written from
-scratch, without an agent framework.
+A chat assistant that runs on this computer, using a local model through Ollama. Admins can also start a chat with
+[Claude Haiku](#using-haiku), which doesn't. It's written from scratch, without an agent framework.
 
 - `harness/` runs the conversation: it sends messages to the model, runs the tools it asks for, and
   writes a log.
@@ -40,6 +40,8 @@ scratch, without an agent framework.
 Copy `tools/get-time.ts` and add yours to `tools/index.ts`. Everything about a tool is in that one place:
 
 - `access` says who gets it: everyone, admins, or people who can open an app. It's required.
+- `haiku` says which switch lets Haiku use it, or `"always"` or `"never"`. It decides what may leave this computer, so
+  it's required too.
 - `changesThings: true` makes it wait for the user's OK. Give it a `title` too, which is the question on the card, and a
   `preview` to show exactly what would change, like in `tools/edit-recipe.ts`.
 - `jobLabel` lets jobs use it. Only for tools that read.
@@ -143,6 +145,28 @@ Good to know:
 - If a text doesn't arrive, the reason is in the terminal where home-ai runs.
 
 The code is in `jobs/`, and the jobs are saved in `data/jobs.json`.
+
+## Using Haiku
+
+Claude Haiku is faster and better at hard questions than the local model, but it runs at Anthropic and costs money.
+Without a key, there's no Haiku and everything stays on this computer.
+
+1. Add credits and set a monthly limit at [platform.claude.com](https://platform.claude.com).
+2. [Make a key](https://platform.claude.com/settings/keys), ideally one that expires, and put it in `.env` as `HOME_AI_ANTHROPIC_KEY`.
+3. Restart home-ai. Admins now have a **Use Haiku** button.
+
+**Use Haiku** starts a new chat and asks what Haiku can see: web pages, recipes and groceries, weather, to-dos,
+calendars, files, sheets, and your own AI rules. Everything starts on.
+
+- Haiku always gets your messages, your username, and today's date. It never gets your earlier chats, jobs, the
+  server's status or the house temperature.
+- The switches can't change during a chat. A label above the prompt shows what's on.
+- Every new chat starts on the home model, and so does the next one after 30 quiet minutes. Jobs always use the home model.
+- Changes, and links you didn't type, need your OK like always.
+- If the money runs out, the chat says so. It never switches models by itself.
+- **Think harder** has it reason more, which costs more.
+
+The switches are in `shared/haiku-switches.ts`, and `harness/anthropic.ts` does the talking.
 
 ## Models
 

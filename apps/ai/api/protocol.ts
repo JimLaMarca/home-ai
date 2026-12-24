@@ -1,12 +1,18 @@
 // The shapes of the AI API's answers. Types only, since the web page imports them too.
 
 import type { JobDetails } from "../jobs/job.ts";
+import type { HaikuSwitch } from "../shared/haiku-switches.ts";
 
 export type { JobDetails };
 
 export type Status = {
   model: string;
   tools: string[];
+  mayUseHaiku: boolean;
+  /**
+   * the switches that are on in your Haiku chat, or null when the home model answers
+   */
+  haikuCanSee: HaikuSwitch[] | null;
   runId: string | null; // your chat's ID, once you've sent a message
   busy: boolean;
 };
@@ -48,6 +54,10 @@ export type ChatRequest = {
    * let the model reason before it answers, for this message only
    */
   thinkHarder?: boolean;
+  /**
+   * the page shows that this is a Haiku chat. Without it, nothing gets sent to Haiku.
+   */
+  haiku?: boolean;
 };
 
 /**

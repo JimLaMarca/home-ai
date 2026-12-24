@@ -33,6 +33,7 @@ export function createFetchPageTool(maxCharacters: number): ToolDefinition {
       "they didn't type, so call this directly instead of asking. Can't read pages that need a login or JavaScript, " +
       "sites that block automated readers, or local network addresses.",
     access: "everyone",
+    haiku: "web",
     changesThings: false,
     linkInput: "url", // asks the user first, unless they typed the link
     timeoutMs: FETCH_TIMEOUT_MS + READ_TIMEOUT_MS + 3_000,

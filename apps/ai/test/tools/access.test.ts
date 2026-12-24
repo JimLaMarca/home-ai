@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { config } from "../../config.ts";
 import { toLocalTool } from "../../harness/define-tool.ts";
 import type { ToolRegistry } from "../../harness/registry.ts";
+import { HAIKU_SWITCH_IDS, type HaikuSwitch } from "../../shared/haiku-switches.ts";
 import { CalendarReader } from "../../shared/calendar-reader.ts";
 import { createCalendarTools } from "../../tools/calendar.ts";
 import { JobEditor } from "../../jobs/job-editor.ts";
@@ -91,6 +92,36 @@ test("jobs only get these tools, which all just read", () => {
     "read_weather_alerts",
     "search_recipes",
   ]);
+});
+
+// What may leave this computer. A new tool has to be added here too, unless Haiku never gets it.
+test("each Haiku switch turns on exactly these tools", () => {
+  const always = ["get_time"];
+  const bySwitch: Record<HaikuSwitch, string[]> = {
+    web: ["fetch_page"],
+    food: ["read_grocery_list", "add_grocery_items", "check_off_grocery_items", ...forKitchen],
+    weather: ["read_weather", "read_weather_alerts"],
+    todos: ["read_family_todos", "add_family_todos", "check_off_family_todos"],
+    calendars: ["read_calendar", "find_calendar_conflicts"],
+    files: ["list_files", "read_file"],
+    sheets: ["read_sheet"],
+    rules: [],
+  };
+  assert.deepEqual(allTools.limitToHaiku([]).listToolNames(), always);
+  for (const id of HAIKU_SWITCH_IDS)
+    assert.deepEqual(sorted(allTools.limitToHaiku([id]).listToolNames()), sorted([...always, ...bySwitch[id]]), id);
+
+  const neverForHaiku = [
+    "add_job",
+    "change_job",
+    "check_server",
+    "list_jobs",
+    "read_house_temperature",
+    "remove_job",
+    "send_job_now",
+  ];
+  const everything = allTools.limitToHaiku(HAIKU_SWITCH_IDS);
+  assert.deepEqual(sorted(allTools.listToolNames().filter((name) => !everything.has(name))), neverForHaiku);
 });
 
 test("everything that changes something asks first, with a clear question", () => {

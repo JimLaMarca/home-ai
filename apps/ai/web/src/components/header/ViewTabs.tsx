@@ -23,7 +23,7 @@ export function ViewTabs({ view, onViewChange, showJobs }: ViewTabsProps) {
       textColor="inherit"
       indicatorColor="primary"
       // Closer together on phones, so they all fit next to the buttons.
-      sx={{ flexShrink: 0, "& .MuiTab-root": { minWidth: { xs: 0, sm: 64 }, paddingX: { xs: 1, sm: 1.5 } } }}
+      sx={{ flexShrink: 0, "& .MuiTab-root": { minWidth: { xs: 0, sm: 64 }, paddingX: { xs: 0.75, sm: 1.5 } } }}
     >
       <Tab value="chat" label="Chat" />
       <Tab value="changes" label="Changes" />
