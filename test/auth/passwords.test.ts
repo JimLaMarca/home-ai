@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashPassword, getPasswordProblem, verifyPassword } from "../../src/auth/passwords.ts";
+import { getPasswordProblem } from "../../src/auth/account-rules.ts";
+import { hashPassword, verifyPassword } from "../../src/auth/passwords.ts";
 
 test("a hash verifies its own password and nothing else", async () => {
   const hash = await hashPassword("correct horse battery");

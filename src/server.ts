@@ -14,6 +14,7 @@ import { createGatewayHandler } from "./gateway/gateway.ts";
 import { createHomeHandler } from "./home.ts";
 import type net from "node:net";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
+import { InviteStore } from "./people/invites.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
 import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
@@ -94,6 +95,8 @@ const server = createListener({
   onRequest: createHomeHandler({
     auth,
     users,
+    invites: new InviteStore(path.join(config.dataDir, "invites.json")),
+    inviteOrigin: tls && !isLoopback(host) ? homeOrigin : null,
     apps,
     unavailableApps,
     loginService,

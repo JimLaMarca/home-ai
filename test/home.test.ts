@@ -9,6 +9,7 @@ import type { AppEntry } from "../src/apps.ts";
 import { Auth, SESSION_COOKIE } from "../src/auth/auth.ts";
 import { SessionStore } from "../src/auth/sessions.ts";
 import { UserStore } from "../src/auth/users.ts";
+import { InviteStore } from "../src/people/invites.ts";
 import { createHomeHandler } from "../src/home.ts";
 import { sendJson } from "../src/http/json.ts";
 import type { Me, ServerStatus } from "../src/http/protocol.ts";
@@ -69,6 +70,8 @@ before(async () => {
   const handler = createHomeHandler({
     auth,
     users,
+    invites: new InviteStore(path.join(folder, "invites.json")),
+    inviteOrigin: null,
     apps: [makeApp("ai"), makeApp("broken"), kitchen],
     unavailableApps: new Set(["broken"]),
     loginService: null,

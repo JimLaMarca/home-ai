@@ -9,9 +9,10 @@
 // - A login for a username that doesn't exist still runs the slow password check against a
 //   dummy hash, so response timing can't reveal which usernames exist.
 
+import { normalizeUsername } from "./account-rules.ts";
 import { hashPassword, verifyPassword } from "./passwords.ts";
 import type { SessionStore } from "./sessions.ts";
-import { normalizeUsername, type UserStore } from "./users.ts";
+import type { UserStore } from "./users.ts";
 
 export const SESSION_COOKIE = "home_ai_session";
 const MAX_FAILURES = 5;
@@ -99,6 +100,15 @@ export class Auth {
 
     for (const key of keys) this.#failures.delete(key);
     return { ok: true, token: this.#sessions.create(user.username), user: user.username };
+  }
+
+  /**
+   * Signs in someone whose account was just made, so they don't have to type it all again.
+   *
+   * @returns a session token
+   */
+  startSession(username: string): string {
+    return this.#sessions.create(username);
   }
 
   /**

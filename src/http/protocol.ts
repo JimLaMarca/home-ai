@@ -25,6 +25,33 @@ export type AppTile = {
 export type Me = { user: string | null; admin: boolean; apps: AppTile[] };
 
 /**
+ * One account on the admin page. apps is null when they can open every app, including new ones.
+ */
+export type Person = { username: string; admin: boolean; apps: string[] | null; createdAt: string };
+
+/**
+ * An invite nobody has used yet. The link itself is only shown once, when it's made.
+ */
+export type Invite = { id: string; note: string; apps: string[]; createdBy: string; expiresAt: string };
+
+/**
+ * GET /api/people: everything the admin page shows.
+ */
+export type PeopleList = { people: Person[]; invites: Invite[]; apps: { id: string; name: string }[] };
+export type ChangePersonRequest = { admin?: boolean; apps?: string[] | null };
+export type CreateInviteRequest = { note: string; apps: string[] };
+export type CreatedInvite = { url: string; expiresAt: string };
+
+/**
+ * POST /api/invites/check, /check-username and /accept, from the page an invite link opens.
+ */
+export type CheckInviteRequest = { token: string };
+export type InviteDetails = { invitedBy: string; appNames: string[] };
+export type CheckUsernameRequest = { token: string; username: string };
+export type UsernameCheck = { problem: string | null }; // null when it's free
+export type AcceptInviteRequest = { token: string; username: string; password: string };
+
+/**
  * What every failed API call answers with, in home and in the apps.
  */
 export type ErrorResponse = { error: string };

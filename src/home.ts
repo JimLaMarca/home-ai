@@ -7,9 +7,11 @@
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
 //   GET  /api/me                  you, and the apps you can open                (login required)
 //   GET  /api/server-status       how this computer is doing                    (admins only)
+//   /api/people, /api/invites     the admin page, and accepting an invite (src/people/people-routes.ts)
 //   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
 //   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
 //   /oidc/...                     signs people in to other apps with their home login (src/oidc)
+//   GET  /admin                   the admin page; everyone else goes to the home page
 //   GET  anything else            the home page and login page, from dist/home
 //
 // Security:
@@ -35,10 +37,17 @@ import { redirectTo, sendMessagePage } from "./http/pages.ts";
 import type { AuthStatus, LoginTarget, Me, ServerStatus } from "./http/protocol.ts";
 import { serveWebApp } from "./http/static-files.ts";
 import { isTokenRequest, type LoginService } from "./oidc/login-service.ts";
+import type { InviteStore } from "./people/invites.ts";
+import { createPeopleRoutes } from "./people/people-routes.ts";
 
 export type HomeOptions = {
   auth: Auth;
   users: UserStore;
+  invites: InviteStore;
+  /**
+   * where invite links point, like "https://mac.local:4321"; null uses the address the admin is on
+   */
+  inviteOrigin: string | null;
   apps: AppEntry[];
   /**
    * IDs of apps that failed to start. Their tiles say so, and the rest of home keeps working.
@@ -74,8 +83,10 @@ function buildAuthStatus(requester: Identity): AuthStatus {
  * Makes the main port's request handler.
  */
 export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
+  const { auth, users, invites, inviteOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
+
+  const peopleRoutes = createPeopleRoutes({ auth, users, invites, inviteOrigin, apps, secure });
 
   function buildMe(requester: Identity): Me {
     const tiles = apps
@@ -161,6 +172,8 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
       return sendJson(response, 200, { required: await auth.required(), authenticated: false, user: null, admin: false } satisfies AuthStatus);
     }
 
+    if (await peopleRoutes.handlePublicRequest(request, response, route)) return;
+
     // Everything else under /api needs a signed-in user (when login is required).
     const requester = await auth.identify(cookies);
     if (url.pathname.startsWith("/api/") && requester.required && !requester.user) return sendError(response, 401, "Not signed in");
@@ -178,12 +191,16 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
       if (!requester.admin) return sendError(response, 403, "Only admins can see how the server is doing.");
       return sendJson(response, 200, await readServerStatus());
     }
+    if (await peopleRoutes.handleAdminRequest(request, response, url, requester)) return;
     if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
 
     for (const app of apps) {
       if (app.kind !== "mounted") continue;
       if (url.pathname === app.href.slice(0, -1)) return redirectTo(response, app.href); // "/ai" -> "/ai/"
       if (url.pathname.startsWith(app.href)) return handleMountedApp(app, url, requester, request, response);
+    }
+    if (route === "GET /admin" && !(requester.user && requester.admin)) {
+      return redirectTo(response, requester.required && !requester.user ? "/login?next=%2Fadmin" : "/");
     }
     if (request.method === "GET") return serveWebApp(webFolder, url.pathname, response);
     sendError(response, 405, "Method not allowed");
