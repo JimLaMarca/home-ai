@@ -17,16 +17,15 @@ import { randomUUID } from "node:crypto";
 import type http from "node:http";
 import { canOpenApp } from "../../../src/auth/access.ts";
 import type { Identity } from "../../../src/auth/auth.ts";
-import { personalCalendars } from "../../../src/calendars/index.ts";
+import type { PersonalCalendars } from "../../../src/calendars/personal-calendars.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../../../src/http/json.ts";
 import type { AppRequest } from "../../../src/http/mounted-app.ts";
-import { config } from "../config.ts";
+import type { Config } from "../config.ts";
 import type { ApprovalRequest } from "../harness/approval-gate.ts";
 import { toLocalTool } from "../harness/define-tool.ts";
 import { describeError } from "../harness/logger.ts";
 import { BusyError, StoppedError, ChatSession, type ApprovalReply } from "../harness/session.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
-import type { ToolServer } from "../harness/tool-server.ts";
 import { JobEditor } from "../jobs/job-editor.ts";
 import { readPeople } from "../jobs/people.ts";
 import { handleJobRequest } from "./job-routes.ts";
@@ -72,13 +71,15 @@ function parseApprovalReply(
   }
 }
 
+export type AiApiOptions = { tools: ToolRegistry; calendars: PersonalCalendars; config: Config };
+
 /**
  * The AI API and the conversations behind it.
  *
  * @param tools the running tool server every conversation shares
  * @returns handleApiRequest for everything under /api/, and closeAll to end every conversation
  */
-export function createAiApi(tools: ToolServer) {
+export function createAiApi({ tools, calendars, config }: AiApiOptions) {
   const jobEditor = new JobEditor({
     folder: config.jobsFolder,
     peopleNames: readPeople(config.textPeople).map((person) => person.name),
@@ -97,7 +98,7 @@ export function createAiApi(tools: ToolServer) {
     const sessionKey = requester.user ?? "";
     let session = sessions.get(sessionKey);
     if (!session) {
-      session = new ChatSession(tools.registry, config, requester.user);
+      session = new ChatSession(tools, config, requester.user);
       sessions.set(sessionKey, session);
     }
     return session;
@@ -109,9 +110,9 @@ export function createAiApi(tools: ToolServer) {
    */
   function getToolsFor(requester: Identity): ToolRegistry {
     const username = requester.user;
-    const people = username ? { readCalendars: () => personalCalendars.readVisibleTo(username), username } : null;
+    const people = username ? { readCalendars: () => calendars.readVisibleTo(username), username } : null;
     const calendarTools = createCalendarTools(new CalendarReader(config.familyHubUrl, people)).map(toLocalTool);
-    return tools.registry.with(calendarTools).limitToPerson({
+    return tools.with(calendarTools).limitToPerson({
       admin: requester.admin,
       canOpenApp: (app) => canOpenApp(requester, { kind: "signed-in", app }),
     });
