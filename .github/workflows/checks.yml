@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   checks:
-    # Some tests read the Mac's own numbers, like free disk space
-    runs-on: macos-latest
+    # home-ai runs on a Mac, but the tests don't need one, and GitHub's Macs can take a long time to get
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
