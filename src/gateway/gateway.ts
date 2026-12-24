@@ -16,7 +16,14 @@ import { readCookie, SESSION_COOKIE } from "../auth/session-cookie.ts";
 import { isAllowedHost } from "../http/hosts.ts";
 import { sendError } from "../http/json.ts";
 import { redirectTo, sendMessagePage } from "../http/pages.ts";
-import { buildClearedCookie, buildOwnerCookie, filterRequestCookies, filterResponseCookies, getOwnerId, OWNER_COOKIE } from "./cookies.ts";
+import {
+  buildClearedCookie,
+  buildOwnerCookie,
+  filterRequestCookies,
+  filterResponseCookies,
+  getOwnerId,
+  OWNER_COOKIE,
+} from "./cookies.ts";
 import { askForWholePage, HOME_LINK, sendPageWithHomeLink } from "./home-link.ts";
 import { sendChangedReply } from "./changed-reply.ts";
 import { isServiceWorkerRequest, sendReplacementServiceWorker } from "./offline-pages.ts";
@@ -76,14 +83,26 @@ function isBlockedPath(pathname: string, blockedPaths: string[]): boolean {
  * Makes the request handler for one app's gateway.
  */
 export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: GatewayOptions): http.RequestListener {
-  const { port, upstreamUrl, loginCookies, tokenCookie, topBarSelector, topBarLink, changedReplies, blockedPaths = [] } = app.app;
+  const {
+    port,
+    upstreamUrl,
+    loginCookies,
+    tokenCookie,
+    topBarSelector,
+    topBarLink,
+    changedReplies,
+    blockedPaths = [],
+  } = app.app;
   const appOrigin = new URL(app.href).origin;
   const homeUrl = `${homeOrigin}/`;
   const proxy = createProxyServer({ target: upstreamUrl });
 
   // Cookies to send along with the app's own reply to each request.
   const extraCookies = new WeakMap<http.IncomingMessage, string[]>();
-  const topBarLinks = [HOME_LINK, ...(topBarLink ? [topBarLink] : [])].map(({ homePath, ...link }) => ({ ...link, href: homeOrigin + homePath }));
+  const topBarLinks = [HOME_LINK, ...(topBarLink ? [topBarLink] : [])].map(({ homePath, ...link }) => ({
+    ...link,
+    href: homeOrigin + homePath,
+  }));
 
   /**
    * @returns the address, if it's a reply that home adds something to
@@ -94,7 +113,10 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
   }
 
   proxy.on("proxyRes", (appResponse, request, response) => {
-    const cookies = [...(extraCookies.get(request) ?? []), ...(loginCookies ? filterResponseCookies(appResponse.headers["set-cookie"]) : [])];
+    const cookies = [
+      ...(extraCookies.get(request) ?? []),
+      ...(loginCookies ? filterResponseCookies(appResponse.headers["set-cookie"]) : []),
+    ];
     if (cookies.length > 0) appResponse.headers["set-cookie"] = cookies;
     else delete appResponse.headers["set-cookie"];
 
@@ -117,7 +139,13 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     if (!(response instanceof http.ServerResponse) || response.headersSent) return void response.destroy();
     console.error(`[gateway] ${app.name} didn't answer: ${error.message}`);
     if (!isPageLoad(request)) return sendError(response, 502, `${app.name} isn't running.`);
-    sendMessagePage(response, 502, `${app.name} isn't running`, "It may still be starting. Try again in a minute.", homeUrl);
+    sendMessagePage(
+      response,
+      502,
+      `${app.name} isn't running`,
+      "It may still be starting. Try again in a minute.",
+      homeUrl,
+    );
   });
 
   /**
@@ -136,7 +164,10 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     const isSameLogin = readCookie(request.headers.cookie, OWNER_COOKIE) === ownerId;
     if (!isSameLogin) extraCookies.set(request, [buildOwnerCookie(ownerId), ...loginCookies.map(buildClearedCookie)]);
 
-    const cookies = filterRequestCookies(request.headers.cookie, isSameLogin ? [] : loginCookies.map((cookie) => cookie.name));
+    const cookies = filterRequestCookies(
+      request.headers.cookie,
+      isSameLogin ? [] : loginCookies.map((cookie) => cookie.name),
+    );
     if (cookies) request.headers.cookie = cookies;
     else delete request.headers.cookie;
 
@@ -162,7 +193,13 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     }
     if (!canOpenApp(requester, app.access)) {
       if (!isPageLoad(request)) return sendError(response, 403, "You don't have access to this app.");
-      return sendMessagePage(response, 403, "No access", `Your account can't open ${app.name}. Ask whoever runs this server.`, homeUrl);
+      return sendMessagePage(
+        response,
+        403,
+        "No access",
+        `Your account can't open ${app.name}. Ask whoever runs this server.`,
+        homeUrl,
+      );
     }
 
     if (isBlockedPath(url.pathname, blockedPaths)) return sendError(response, 403, "Sign in on the home page instead.");

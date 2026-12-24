@@ -49,7 +49,13 @@ export function JobCard({ job, canText, onEdit, onSend, onDelete }: JobCardProps
         <Button size="small" variant="outlined" startIcon={<SendIcon />} onClick={onSend} disabled={!canText}>
           Send now
         </Button>
-        <Button size="small" color="error" startIcon={<DeleteOutlineIcon />} onClick={onDelete} sx={{ marginLeft: "auto" }}>
+        <Button
+          size="small"
+          color="error"
+          startIcon={<DeleteOutlineIcon />}
+          onClick={onDelete}
+          sx={{ marginLeft: "auto" }}
+        >
           Delete
         </Button>
       </Box>
@@ -77,5 +83,11 @@ function NextTimeOnly({ notes }: { notes: string[] }) {
  * Writes a moment like "Mon, Dec 28, 7:00 AM".
  */
 function formatMoment(milliseconds: number): string {
-  return new Date(milliseconds).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return new Date(milliseconds).toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }

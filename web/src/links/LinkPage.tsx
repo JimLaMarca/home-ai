@@ -45,7 +45,10 @@ export function LinkPage<Details>({ title, checkLink, children }: LinkPageProps<
 
   return (
     <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 2 }}>
-      <Paper variant="outlined" sx={{ width: "100%", maxWidth: 380, padding: 4, display: "flex", flexDirection: "column", gap: 2.5 }}>
+      <Paper
+        variant="outlined"
+        sx={{ width: "100%", maxWidth: 380, padding: 4, display: "flex", flexDirection: "column", gap: 2.5 }}
+      >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "primary.main" }}>
           <HomeIcon />
           <Typography component="h1" variant="h6" sx={{ fontWeight: 600 }}>

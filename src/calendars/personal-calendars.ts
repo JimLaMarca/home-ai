@@ -28,7 +28,13 @@ type SavedCalendar = { link: string; name?: string; isShared: boolean };
 
 type Copy = { link: string; events: CalendarEvent[]; updatedAt: number; triedAt: number; update: Promise<void> | null };
 
-type PersonalCalendarsOptions = { download?: (link: string) => Promise<string>; getNow?: () => Date; maxWaitMs?: number; familyLink?: string; holidaysLink?: string };
+type PersonalCalendarsOptions = {
+  download?: (link: string) => Promise<string>;
+  getNow?: () => Date;
+  maxWaitMs?: number;
+  familyLink?: string;
+  holidaysLink?: string;
+};
 
 /**
  * The calendars people added. Each one is only for the person who added it, until they share it.
@@ -49,7 +55,16 @@ export class PersonalCalendars {
    * @param options.familyLink the family calendar's link, which nobody needs to add again
    * @param options.holidaysLink a public calendar that everyone gets; "" for none
    */
-  constructor(file: string, { download = downloadCalendar, getNow = () => new Date(), maxWaitMs = MAX_WAIT_MS, familyLink = "", holidaysLink = "" }: PersonalCalendarsOptions = {}) {
+  constructor(
+    file: string,
+    {
+      download = downloadCalendar,
+      getNow = () => new Date(),
+      maxWaitMs = MAX_WAIT_MS,
+      familyLink = "",
+      holidaysLink = "",
+    }: PersonalCalendarsOptions = {},
+  ) {
     this.file = file;
     this.#download = download;
     this.#getNow = getNow;
@@ -77,7 +92,9 @@ export class PersonalCalendars {
     if (link.trim() || !address) {
       address = cleanCalendarLink(link);
       if (address === this.#familyLink) {
-        throw new CalendarError("That's the family calendar, which is on Family Hub already. In Google Calendar's settings, pick your own calendar on the left and copy its link.");
+        throw new CalendarError(
+          "That's the family calendar, which is on Family Hub already. In Google Calendar's settings, pick your own calendar on the left and copy its link.",
+        );
       }
       const { events, name: newName } = await this.#fetchCalendar(address);
       name = newName;
@@ -100,8 +117,20 @@ export class PersonalCalendars {
    */
   async readVisibleTo(username: string | null): Promise<PersonCalendar[]> {
     const visible = Object.entries(this.#readSaved()).filter(([owner, saved]) => saved?.isShared || owner === username);
-    const reading = visible.map(async ([owner, saved]) => ({ username: owner, isShared: saved!.isShared, ...(await this.#readCopy(owner, saved!.link, REFRESH_MS)) }));
-    const holidays = this.#holidaysLink ? [this.#readCopy(HOLIDAYS_KEY, this.#holidaysLink, HOLIDAYS_REFRESH_MS).then((copy) => ({ username: null, isShared: true, ...copy }))] : [];
+    const reading = visible.map(async ([owner, saved]) => ({
+      username: owner,
+      isShared: saved!.isShared,
+      ...(await this.#readCopy(owner, saved!.link, REFRESH_MS)),
+    }));
+    const holidays = this.#holidaysLink
+      ? [
+          this.#readCopy(HOLIDAYS_KEY, this.#holidaysLink, HOLIDAYS_REFRESH_MS).then((copy) => ({
+            username: null,
+            isShared: true,
+            ...copy,
+          })),
+        ]
+      : [];
     return Promise.all([...reading, ...holidays]);
   }
 
@@ -110,7 +139,11 @@ export class PersonalCalendars {
    *
    * @param key whose copy it is: a username, or HOLIDAYS_KEY
    */
-  async #readCopy(key: string, link: string, refreshMs: number): Promise<{ events: CalendarEvent[]; isBehind: boolean }> {
+  async #readCopy(
+    key: string,
+    link: string,
+    refreshMs: number,
+  ): Promise<{ events: CalendarEvent[]; isBehind: boolean }> {
     let copy = this.#copies.get(key);
     if (copy?.link !== link) {
       copy = { link, events: [], updatedAt: 0, triedAt: 0, update: null };
@@ -139,7 +172,10 @@ export class PersonalCalendars {
     const text = await this.#download(link);
     const now = this.#getNow().getTime();
     try {
-      return { name: readCalendarName(text), events: readIcs(text, new Date(now - PAST_DAYS * DAY_MS), new Date(now + FUTURE_DAYS * DAY_MS)) };
+      return {
+        name: readCalendarName(text),
+        events: readIcs(text, new Date(now - PAST_DAYS * DAY_MS), new Date(now + FUTURE_DAYS * DAY_MS)),
+      };
     } catch {
       throw new CalendarError("That link opens something, but it isn't a calendar.");
     }
@@ -147,7 +183,9 @@ export class PersonalCalendars {
 
   // Read each time, since `npm run user` can change the file while the server is running.
   #readSaved(): Partial<Record<string, SavedCalendar>> {
-    const saved: Partial<Record<string, SavedCalendar>> = existsSync(this.file) ? JSON.parse(readFileSync(this.file, "utf8")) : {};
+    const saved: Partial<Record<string, SavedCalendar>> = existsSync(this.file)
+      ? JSON.parse(readFileSync(this.file, "utf8"))
+      : {};
     return Object.assign(Object.create(null), saved); // so a name like "constructor" isn't found by accident
   }
 

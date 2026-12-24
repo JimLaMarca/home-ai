@@ -13,7 +13,14 @@ export const jobNameSchema = z.string().trim().min(1).max(60);
  */
 export class JobError extends Error {}
 
-export type AddInput = { name: string; days?: Job["days"]; date?: string; time: string; instructions: string; send_to: string[] };
+export type AddInput = {
+  name: string;
+  days?: Job["days"];
+  date?: string;
+  time: string;
+  instructions: string;
+  send_to: string[];
+};
 export type ChangeInput = {
   job: string;
   instructions?: string;
@@ -79,14 +86,17 @@ export class JobEditor {
     const job = this.#jobs.find(name);
     if (job) return this.#withoutUsedNotes(job);
     const names = this.#jobs.list().map((other) => `"${other.name}"`);
-    throw new JobError(`There's no job called "${name}". ${names.length > 0 ? `The jobs are: ${names.join(", ")}.` : "There are no jobs yet."}`);
+    throw new JobError(
+      `There's no job called "${name}". ${names.length > 0 ? `The jobs are: ${names.join(", ")}.` : "There are no jobs yet."}`,
+    );
   }
 
   /**
    * @throws JobError if it can't be added like this
    */
   buildNew(input: AddInput): Job {
-    if (this.#jobs.list().length >= MAX_JOBS) throw new JobError(`There are already ${MAX_JOBS} jobs. Delete one first.`);
+    if (this.#jobs.list().length >= MAX_JOBS)
+      throw new JobError(`There are already ${MAX_JOBS} jobs. Delete one first.`);
     this.#checkNameIsFree(input.name);
     const job: Job = {
       name: input.name,
@@ -116,7 +126,9 @@ export class JobEditor {
     const removed = before.filter((line) => !after.includes(line)).map((line) => `- ${line}`);
     const added = after.filter((line) => !before.includes(line)).map((line) => `+ ${line}`);
     // Moving lines around doesn't add or remove any, so then the whole new version is shown.
-    return removed.length + added.length > 0 ? [...removed, ...added].join("\n") : `The new order:\n${after.join("\n")}`;
+    return removed.length + added.length > 0
+      ? [...removed, ...added].join("\n")
+      : `The new order:\n${after.join("\n")}`;
   }
 
   change(input: ChangeInput): string {
@@ -148,7 +160,9 @@ export class JobEditor {
       time: form.time,
       instructions: form.instructions,
       sendTo: this.#findPeople(form.sendTo),
-      nextTimeOnly: form.nextTimeOnly.map((text) => job.nextTimeOnly.find((note) => note.text === text) ?? { text, addedAt: Date.now() }),
+      nextTimeOnly: form.nextTimeOnly.map(
+        (text) => job.nextTimeOnly.find((note) => note.text === text) ?? { text, addedAt: Date.now() },
+      ),
     };
     this.#jobs.save(finishChange(job, changed), job.name);
   }
@@ -196,7 +210,8 @@ export class JobEditor {
   #buildChanged(input: ChangeInput): Job {
     const job = this.get(input.job);
     if (input.new_name && !isSameName(input.new_name, job.name)) this.#checkNameIsFree(input.new_name);
-    const isRemoved = (text: string) => (input.remove_next_time_only ?? []).some((removed) => isSameName(removed, text));
+    const isRemoved = (text: string) =>
+      (input.remove_next_time_only ?? []).some((removed) => isSameName(removed, text));
     for (const removed of input.remove_next_time_only ?? []) {
       if (job.nextTimeOnly.some((note) => isSameName(note.text, removed))) continue;
       throw new JobError(`"${removed}" isn't a "next time only" note. The job is:\n${describeJob(job).join("\n")}`);
@@ -216,7 +231,8 @@ export class JobEditor {
       sendTo: input.send_to ? this.#findPeople(input.send_to) : job.sendTo,
     };
     const before = describeJob(job).join("\n");
-    if (describeJob(changed).join("\n") === before) throw new JobError(`Nothing would change. "${job.name}" is already:\n${before}`);
+    if (describeJob(changed).join("\n") === before)
+      throw new JobError(`Nothing would change. "${job.name}" is already:\n${before}`);
     return finishChange(job, changed);
   }
 
@@ -225,7 +241,8 @@ export class JobEditor {
   }
 
   #checkNameIsFree(name: string): void {
-    if (this.#jobs.find(name)) throw new JobError(`There's already a job called "${name}". Change that one, or pick another name.`);
+    if (this.#jobs.find(name))
+      throw new JobError(`There's already a job called "${name}". Change that one, or pick another name.`);
   }
 
   /**
@@ -233,10 +250,16 @@ export class JobEditor {
    * @throws JobError if someone isn't in the setting
    */
   #findPeople(names: string[]): string[] {
-    if (this.#peopleNames.length === 0) throw new JobError("Nobody is set up to get texts. The user has to add HOME_AI_TEXT_PEOPLE to the .env file and restart home-ai.");
+    if (this.#peopleNames.length === 0)
+      throw new JobError(
+        "Nobody is set up to get texts. The user has to add HOME_AI_TEXT_PEOPLE to the .env file and restart home-ai.",
+      );
     const found = names.map((name) => {
       const known = this.#peopleNames.find((person) => isSameName(person, name));
-      if (!known) throw new JobError(`${name} isn't set up to get texts. Only ${this.#peopleNames.join(", ")} can. The user can add people to HOME_AI_TEXT_PEOPLE in the .env file.`);
+      if (!known)
+        throw new JobError(
+          `${name} isn't set up to get texts. Only ${this.#peopleNames.join(", ")} can. The user can add people to HOME_AI_TEXT_PEOPLE in the .env file.`,
+        );
       return known;
     });
     return [...new Set(found)];

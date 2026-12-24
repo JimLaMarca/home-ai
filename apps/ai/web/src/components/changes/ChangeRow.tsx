@@ -12,11 +12,15 @@ export function ChangeRow({ change, showOwner }: { change: ChangeEntry; showOwne
       <Box sx={{ color: "text.secondary", flex: "none", width: "8ch" }}>{time}</Box>
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <Box component="span" sx={{ color: "warning.main" }}>{change.tool}</Box>
+          <Box component="span" sx={{ color: "warning.main" }}>
+            {change.tool}
+          </Box>
           {showOwner && <Chip size="small" variant="outlined" label={change.user ?? "terminal / local"} />}
           {change.approval === "allowed_for_chat" && <Chip size="small" variant="outlined" label="allowed for chat" />}
         </Box>
-        <Box sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{change.result || JSON.stringify(change.args)}</Box>
+        <Box sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+          {change.result || JSON.stringify(change.args)}
+        </Box>
       </Box>
     </Box>
   );

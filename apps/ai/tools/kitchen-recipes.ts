@@ -1,7 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { findRecipeByName, matchRecipeNames } from "./shared/find-recipe.ts";
-import { connectToMealie, getIngredientLines, KITCHEN_TOOL, KitchenError, replyFromKitchen, type Mealie, type Recipe, type RecipeSummary } from "./shared/mealie.ts";
+import {
+  connectToMealie,
+  getIngredientLines,
+  KITCHEN_TOOL,
+  KitchenError,
+  replyFromKitchen,
+  type Mealie,
+  type Recipe,
+  type RecipeSummary,
+} from "./shared/mealie.ts";
 
 const MAX_RESULTS = 25;
 
@@ -17,13 +26,13 @@ export function registerKitchenRecipes(server: McpServer, mealie: Mealie = conne
     {
       description:
         "Search the user's own recipes in Kitchen, their recipe app. Use it first for anything about dinners, " +
-        "dishes or recipes. Give the dish or an ingredient, like \"mozzarella salad\" or \"chicken\". Leave out " +
+        'dishes or recipes. Give the dish or an ingredient, like "mozzarella salad" or "chicken". Leave out ' +
         "both fields to list every recipe. If several recipes fit what the user asked for, ask which one.",
       annotations: { readOnlyHint: true }, // runs without asking the user
       _meta: KITCHEN_TOOL,
       inputSchema: {
         words: z.string().optional().describe("Words from the dish's name, or an ingredient"),
-        category: z.string().optional().describe("Only recipes in this category, like \"Dinner\" or \"Side\""),
+        category: z.string().optional().describe('Only recipes in this category, like "Dinner" or "Side"'),
       },
     },
     async ({ words, category }) =>
@@ -33,11 +42,17 @@ export function registerKitchenRecipes(server: McpServer, mealie: Mealie = conne
 
         const nameMatches = matchRecipeNames(recipes, words);
         const nameSlugs = new Set(nameMatches.map((recipe) => recipe.slug));
-        const otherMatches = filterByCategory(await mealie.searchRecipes(words), category).filter((recipe) => !nameSlugs.has(recipe.slug));
+        const otherMatches = filterByCategory(await mealie.searchRecipes(words), category).filter(
+          (recipe) => !nameSlugs.has(recipe.slug),
+        );
         if (nameMatches.length + otherMatches.length === 0) return `No recipe in Kitchen matches "${words}".`;
         return [
-          nameMatches.length > 0 ? describeResults("Matching names, best first", nameMatches, MAX_RESULTS) : "No recipe name matches.",
-          ...(otherMatches.length > 0 ? [describeResults("Mentioned in the recipe, such as an ingredient", otherMatches, MAX_RESULTS)] : []),
+          nameMatches.length > 0
+            ? describeResults("Matching names, best first", nameMatches, MAX_RESULTS)
+            : "No recipe name matches.",
+          ...(otherMatches.length > 0
+            ? [describeResults("Mentioned in the recipe, such as an ingredient", otherMatches, MAX_RESULTS)]
+            : []),
         ].join("\n\n");
       }),
   );
@@ -45,7 +60,8 @@ export function registerKitchenRecipes(server: McpServer, mealie: Mealie = conne
   server.registerTool(
     "read_recipe",
     {
-      description: "Read one of the user's recipes in Kitchen: its ingredients, steps, notes and link. Use the exact name search_recipes shows.",
+      description:
+        "Read one of the user's recipes in Kitchen: its ingredients, steps, notes and link. Use the exact name search_recipes shows.",
       annotations: { readOnlyHint: true }, // runs without asking the user
       _meta: KITCHEN_TOOL,
       inputSchema: { recipe: z.string().describe("The recipe's exact name") },
@@ -69,7 +85,8 @@ function filterByCategory(recipes: RecipeSummary[], category: string | undefined
   const matching = recipes.filter((recipe) => recipe.recipeCategory.some(({ name }) => name.toLowerCase() === wanted));
   if (matching.length === 0 && recipes.length > 0) {
     const names = [...new Set(recipes.flatMap((recipe) => recipe.recipeCategory.map(({ name }) => name)))];
-    if (!names.some((name) => name.toLowerCase() === wanted)) throw new KitchenError(`No recipes in "${category}". Categories: ${names.join(", ") || "none"}.`);
+    if (!names.some((name) => name.toLowerCase() === wanted))
+      throw new KitchenError(`No recipes in "${category}". Categories: ${names.join(", ") || "none"}.`);
   }
   return matching;
 }
@@ -87,7 +104,11 @@ function describeResults(heading: string, recipes: RecipeSummary[], limit: numbe
 }
 
 function describeTimes({ prepTime, performTime, totalTime }: Recipe): string[] {
-  const times = [["Prep", prepTime], ["Cook", performTime], ["Total", totalTime]].filter(([, time]) => time);
+  const times = [
+    ["Prep", prepTime],
+    ["Cook", performTime],
+    ["Total", totalTime],
+  ].filter(([, time]) => time);
   return times.length > 0 ? [times.map(([label, time]) => `${label} time: ${time}`).join(", ")] : [];
 }
 
@@ -97,8 +118,12 @@ function describeRecipe(recipe: Recipe): string {
   const sections = [
     recipe.name + (recipe.recipeServings ? ` (serves ${recipe.recipeServings})` : ""),
     ...describeTimes(recipe),
-    ingredients.length > 0 ? `Ingredients:\n${ingredients.map((line) => `- ${line}`).join("\n")}` : "No ingredients are saved for this recipe.",
-    steps.length > 0 ? `Steps:\n${steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}` : "No steps are saved for this recipe.",
+    ingredients.length > 0
+      ? `Ingredients:\n${ingredients.map((line) => `- ${line}`).join("\n")}`
+      : "No ingredients are saved for this recipe.",
+    steps.length > 0
+      ? `Steps:\n${steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}`
+      : "No steps are saved for this recipe.",
     ...(recipe.notes ?? []).map((note) => `Note, ${note.title || "untitled"}:\n${note.text}`),
     ...(recipe.orgURL ? [`Link: ${recipe.orgURL}`] : []),
   ];

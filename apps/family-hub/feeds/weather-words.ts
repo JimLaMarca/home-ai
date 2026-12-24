@@ -19,7 +19,16 @@ export function describeAirQuality(aqi: number): string {
 
 const KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
 const DAYS_BETWEEN_NEW_MOONS = 29.530588;
-const MOON_PHASES = ["New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous", "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent"];
+const MOON_PHASES = [
+  "New Moon",
+  "Waxing Crescent",
+  "First Quarter",
+  "Waxing Gibbous",
+  "Full Moon",
+  "Waning Gibbous",
+  "Last Quarter",
+  "Waning Crescent",
+];
 
 /**
  * Works out how the moon looks by counting from a known new moon. It can be off by half a day or so,

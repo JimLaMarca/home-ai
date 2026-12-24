@@ -40,9 +40,18 @@ const signal = new AbortController().signal;
 test("the card shows exactly what gets added, and showing it adds nothing", async () => {
   const hub = new FakeFamilyHub();
   const registry = await connectRegistry(hub);
-  const request = { todos: [{ person: "jim", task: "wash the car" }, { person: "Dani", task: "Pay the electric bill" }, { person: "everyone", task: "clean up" }] };
+  const request = {
+    todos: [
+      { person: "jim", task: "wash the car" },
+      { person: "Dani", task: "Pay the electric bill" },
+      { person: "everyone", task: "clean up" },
+    ],
+  };
   assert.equal(registry.needsApproval("add_family_todos"), true);
-  assert.equal((await registry.previewTool("add_family_todos", request, signal))!.text, "+ Jim: Wash the car\n+ Dani: Pay the electric bill\n+ Clean up");
+  assert.equal(
+    (await registry.previewTool("add_family_todos", request, signal))!.text,
+    "+ Jim: Wash the car\n+ Dani: Pay the electric bill\n+ Clean up",
+  );
   assert.deepEqual(hub.titles, []);
   await registry.callTool("add_family_todos", request, signal);
   assert.deepEqual(hub.titles, ["Jim: Wash the car", "Dani: Pay the electric bill", "Clean up"]);
@@ -53,7 +62,11 @@ test("to-dos already on the list are skipped, and nothing new means nothing to a
   const registry = await connectRegistry(hub);
   const again = { person: "Jim", task: "wash the car" };
   assert.equal((await registry.previewTool("add_family_todos", { todos: [again] }, signal))!.ok, false);
-  const reply = await registry.callTool("add_family_todos", { todos: [again, { person: "Dani", task: "wash the car" }] }, signal);
+  const reply = await registry.callTool(
+    "add_family_todos",
+    { todos: [again, { person: "Dani", task: "wash the car" }] },
+    signal,
+  );
   assert.match(reply.text, /skipped: Jim: Wash the car/);
   assert.deepEqual(hub.titles, ["Jim: Wash the car", "Dani: Wash the car"]);
 });
@@ -68,7 +81,11 @@ test("only people who can open Family Hub get the tools", async () => {
   const registry = await connectRegistry(new FakeFamilyHub());
   const limited = registry.limitToPerson({ admin: true, canOpenApp: (app) => app !== "family-hub" });
   assert.deepEqual(limited.listToolNames(), []);
-  assert.deepEqual(registry.listToolNames(), ["read_family_todos", "add_family_todos"], "the preview isn't a tool of its own");
+  assert.deepEqual(
+    registry.listToolNames(),
+    ["read_family_todos", "add_family_todos"],
+    "the preview isn't a tool of its own",
+  );
 });
 
 test("when Family Hub is off, the reply says so", async () => {

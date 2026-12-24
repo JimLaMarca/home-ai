@@ -71,7 +71,12 @@ export class LinkStore<Link extends LinkRecord<object>> {
    */
   create(details: Omit<Link, "id" | "tokenHash" | "expiresAt">): { link: Link; token: string } {
     const token = randomBytes(32).toString("base64url");
-    const link = { ...details, id: randomUUID(), tokenHash: hashToken(token), expiresAt: this.#now() + this.#lifetimeMs } as Link;
+    const link = {
+      ...details,
+      id: randomUUID(),
+      tokenHash: hashToken(token),
+      expiresAt: this.#now() + this.#lifetimeMs,
+    } as Link;
     this.#save([...this.list(), link]);
     return { link, token };
   }

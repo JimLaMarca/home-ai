@@ -20,7 +20,11 @@ export function formatDisk(bytes: number): string {
  */
 export function formatUptime(seconds: number): string {
   const [amount, unit] =
-    seconds >= 86_400 ? [seconds / 86_400, "day"] : seconds >= 3600 ? [seconds / 3600, "hour"] : [seconds / 60, "minute"];
+    seconds >= 86_400
+      ? [seconds / 86_400, "day"]
+      : seconds >= 3600
+        ? [seconds / 3600, "hour"]
+        : [seconds / 60, "minute"];
   const whole = Math.floor(amount as number);
   return `${whole} ${unit}${whole === 1 ? "" : "s"}`;
 }

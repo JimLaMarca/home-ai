@@ -12,12 +12,20 @@ import { MarkdownMessage } from "./MarkdownMessage";
  * tool calls show as "↳ tool_name {args}" with their status; changes waiting for your OK show as
  * an approval card.
  */
-export function TranscriptLine({ entry, onAnswerApproval }: { entry: TranscriptEntry; onAnswerApproval: (approvalId: string, decision: ApprovalDecision, message?: string) => void }) {
+export function TranscriptLine({
+  entry,
+  onAnswerApproval,
+}: {
+  entry: TranscriptEntry;
+  onAnswerApproval: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
+}) {
   switch (entry.kind) {
     case "user":
       return (
         <Box sx={{ marginTop: 1.75 }}>
-          <Box component="span" sx={{ color: "primary.main" }}>you › </Box>
+          <Box component="span" sx={{ color: "primary.main" }}>
+            you ›{" "}
+          </Box>
           {entry.text}
         </Box>
       );
@@ -32,7 +40,11 @@ export function TranscriptLine({ entry, onAnswerApproval }: { entry: TranscriptE
       return (
         <Box sx={{ color: "text.secondary", paddingLeft: "2ch", display: "flex", alignItems: "center", gap: 1 }}>
           <span>
-            ↳ <Box component="span" sx={{ color: "warning.main" }}>{entry.name}</Box> {JSON.stringify(entry.args)}
+            ↳{" "}
+            <Box component="span" sx={{ color: "warning.main" }}>
+              {entry.name}
+            </Box>{" "}
+            {JSON.stringify(entry.args)}
           </span>
           {entry.status === "running" && <CircularProgress size={10} color="inherit" />}
           {entry.status === "ok" && <CheckCircleIcon sx={{ fontSize: 14, color: "success.main" }} />}

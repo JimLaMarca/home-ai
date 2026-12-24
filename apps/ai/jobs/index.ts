@@ -15,7 +15,17 @@ import { writeMessage, type WrittenMessage } from "./write-message.ts";
  */
 export function writeRealMessage(job: Job, tools: ToolRegistry, config: Config): Promise<WrittenMessage> {
   const earlierPages = new PageStore(config.jobsFolder).get(job.name);
-  return writeMessage(job, tools, config, { familyHubUrl: config.familyHubUrl, people: choosePeoplesCalendars(job), weather: new WeatherReader({ location: config.weatherLocation }) }, earlierPages);
+  return writeMessage(
+    job,
+    tools,
+    config,
+    {
+      familyHubUrl: config.familyHubUrl,
+      people: choosePeoplesCalendars(job),
+      weather: new WeatherReader({ location: config.weatherLocation }),
+    },
+    earlierPages,
+  );
 }
 
 /**

@@ -18,7 +18,8 @@ import { PersonRow, type PersonAction } from "./PersonRow";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { usePeople } from "./usePeople";
 
-type OpenDialog = { kind: "invite" } | { kind: "cancel-invite"; invite: Invite } | { kind: PersonAction; person: Person };
+type OpenDialog =
+  { kind: "invite" } | { kind: "cancel-invite"; invite: Invite } | { kind: PersonAction; person: Person };
 
 /**
  * Where admins invite people, choose what they can open, and remove them. The server refuses
@@ -68,11 +69,17 @@ export function AdminPage({ account }: { account: Account }) {
           <Typography component="h2" variant="subtitle2" color="text.secondary">
             Waiting for a reply
           </Typography>
-          <InviteList invites={list.invites} apps={list.apps} onCancel={(invite) => setDialog({ kind: "cancel-invite", invite })} />
+          <InviteList
+            invites={list.invites}
+            apps={list.apps}
+            onCancel={(invite) => setDialog({ kind: "cancel-invite", invite })}
+          />
         </Box>
       )}
 
-      {list && dialog?.kind === "invite" && <InviteDialog apps={list.apps} onCreate={actions.createInvite} onClose={closeDialog} />}
+      {list && dialog?.kind === "invite" && (
+        <InviteDialog apps={list.apps} onCreate={actions.createInvite} onClose={closeDialog} />
+      )}
       {list && dialog?.kind === "edit" && (
         <EditPersonDialog
           person={dialog.person}
@@ -108,8 +115,8 @@ export function AdminPage({ account }: { account: Account }) {
           onClose={closeDialog}
         >
           <Typography>
-            They're signed out right away and can't sign in again. You can't undo this. Their recipes stay in Kitchen, and their AI logs stay
-            until they're 30 days old.
+            They're signed out right away and can't sign in again. You can't undo this. Their recipes stay in Kitchen,
+            and their AI logs stay until they're 30 days old.
           </Typography>
         </ActionDialog>
       )}

@@ -1,6 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { connectToFamilyHub, FAMILY_HUB_TOOL, FamilyHubError, MAX_TODO_LENGTH, type FamilyHub } from "./shared/family-hub.ts";
+import {
+  connectToFamilyHub,
+  FAMILY_HUB_TOOL,
+  FamilyHubError,
+  MAX_TODO_LENGTH,
+  type FamilyHub,
+} from "./shared/family-hub.ts";
 
 const PREVIEW_TOOL = "preview_family_todos";
 
@@ -18,8 +24,10 @@ const todosSchema = {
   todos: z
     .array(
       z.object({
-        person: z.string().describe(`First name of whose to-do it is, like "Dani". Use "${EVERYONE}" if it's for the whole family`),
-        task: z.string().describe("What to do, without the person's name, like \"Pay the electric bill\""),
+        person: z
+          .string()
+          .describe(`First name of whose to-do it is, like "Dani". Use "${EVERYONE}" if it's for the whole family`),
+        task: z.string().describe('What to do, without the person\'s name, like "Pay the electric bill"'),
       }),
     )
     .min(1)
@@ -38,7 +46,8 @@ export function registerFamilyTodos(server: McpServer, familyHub: FamilyHub = co
   server.registerTool(
     "read_family_todos",
     {
-      description: "Read the family's to-do list in Family Hub: what still has to be done, with whose it is in front. No name means it's for everyone.",
+      description:
+        "Read the family's to-do list in Family Hub: what still has to be done, with whose it is in front. No name means it's for everyone.",
       annotations: { readOnlyHint: true }, // runs without asking the user
       _meta: FAMILY_HUB_TOOL,
       inputSchema: {},
@@ -46,13 +55,20 @@ export function registerFamilyTodos(server: McpServer, familyHub: FamilyHub = co
     async () =>
       respond(async () => {
         const titles = await familyHub.listTodos();
-        return titles.length > 0 ? titles.map((title) => `- ${title}`).join("\n") : "There's nothing on the to-do list.";
+        return titles.length > 0
+          ? titles.map((title) => `- ${title}`).join("\n")
+          : "There's nothing on the to-do list.";
       }),
   );
 
   server.registerTool(
     PREVIEW_TOOL,
-    { description: "Shows what add_family_todos would add.", annotations: { readOnlyHint: true }, _meta: FAMILY_HUB_TOOL, inputSchema: todosSchema },
+    {
+      description: "Shows what add_family_todos would add.",
+      annotations: { readOnlyHint: true },
+      _meta: FAMILY_HUB_TOOL,
+      inputSchema: todosSchema,
+    },
     async ({ todos }) =>
       respond(async () => {
         const { newTitles } = await compareWithList(familyHub, todos);
@@ -86,7 +102,10 @@ export function registerFamilyTodos(server: McpServer, familyHub: FamilyHub = co
  *
  * @throws FamilyHubError if there's nothing new to add
  */
-async function compareWithList(familyHub: FamilyHub, todos: RequestedTodo[]): Promise<{ newTitles: string[]; alreadyThere: string[] }> {
+async function compareWithList(
+  familyHub: FamilyHub,
+  todos: RequestedTodo[],
+): Promise<{ newTitles: string[]; alreadyThere: string[] }> {
   const seen = new Set((await familyHub.listTodos()).map((title) => title.toLowerCase()));
   const newTitles: string[] = [];
   const alreadyThere: string[] = [];
@@ -95,7 +114,8 @@ async function compareWithList(familyHub: FamilyHub, todos: RequestedTodo[]): Pr
     else newTitles.push(title);
     seen.add(title.toLowerCase());
   }
-  if (newTitles.length === 0) throw new FamilyHubError(`Already on the list, so there's nothing to add: ${alreadyThere.join("; ")}`);
+  if (newTitles.length === 0)
+    throw new FamilyHubError(`Already on the list, so there's nothing to add: ${alreadyThere.join("; ")}`);
   return { newTitles, alreadyThere };
 }
 
@@ -126,7 +146,10 @@ async function respond(work: () => Promise<string>) {
   try {
     return { content: [{ type: "text" as const, text: await work() }] };
   } catch (error) {
-    const message = error instanceof FamilyHubError ? error.message : `Something went wrong with Family Hub: ${(error as Error).message}`;
+    const message =
+      error instanceof FamilyHubError
+        ? error.message
+        : `Something went wrong with Family Hub: ${(error as Error).message}`;
     return { content: [{ type: "text" as const, text: message }], isError: true };
   }
 }

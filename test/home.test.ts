@@ -29,7 +29,8 @@ function makeApp(id: string): AppEntry {
       start: async () => {},
       stop: async () => {},
       describe: () => id,
-      handleRequest: async ({ response, path: appPath, requester }) => sendJson(response, 200, { app: id, path: appPath, user: requester.user }),
+      handleRequest: async ({ response, path: appPath, requester }) =>
+        sendJson(response, 200, { app: id, path: appPath, user: requester.user }),
     },
   };
 }
@@ -85,7 +86,11 @@ after(() => {
 });
 
 function get(urlPath: string, username?: string, method = "GET"): Promise<Response> {
-  return fetch(origin + urlPath, { method, redirect: "manual", headers: username ? { cookie: cookies[username]! } : {} });
+  return fetch(origin + urlPath, {
+    method,
+    redirect: "manual",
+    headers: username ? { cookie: cookies[username]! } : {},
+  });
 }
 
 test("signed out: app API calls get a 401, and pages go to the login page and back", async () => {
@@ -111,14 +116,21 @@ test("signed in with access: the app gets the path inside it, and who's asking",
 });
 
 test("odd spellings of an app's path never skip the access check", async () => {
-  for (const urlPath of ["/x/../ai/api/status", "/ai/./api/status", "/%61i/api/status", "/ai%2Fapi/status", "//ai/api/status"]) {
+  for (const urlPath of [
+    "/x/../ai/api/status",
+    "/ai/./api/status",
+    "/%61i/api/status",
+    "/ai%2Fapi/status",
+    "//ai/api/status",
+  ]) {
     const reply = await get(urlPath, "nothing");
     assert.doesNotMatch(await reply.text(), /"app":"ai"/, urlPath);
   }
 });
 
 test("/api/me lists only the apps you can open; an account with no list gets every app", async () => {
-  const listApps = async (username: string) => ((await (await get("/api/me", username)).json()) as Me).apps.map((app) => app.id);
+  const listApps = async (username: string) =>
+    ((await (await get("/api/me", username)).json()) as Me).apps.map((app) => app.id);
   assert.deepEqual(await listApps("everything"), ["ai", "broken", "kitchen"]);
   assert.deepEqual(await listApps("onlyai"), ["ai"]);
   assert.deepEqual(await listApps("nothing"), []);
@@ -145,7 +157,8 @@ test("changing someone's apps takes effect on their next request", async () => {
 });
 
 test("the login page only sends people to our own addresses", async () => {
-  const getTarget = async (next: string) => ((await (await get(`/api/login-target?next=${encodeURIComponent(next)}`)).json()) as { url: string }).url;
+  const getTarget = async (next: string) =>
+    ((await (await get(`/api/login-target?next=${encodeURIComponent(next)}`)).json()) as { url: string }).url;
   assert.equal(await getTarget("/ai/"), "/ai/");
   assert.equal(await getTarget("https://mac.local:9925/g/home"), "https://mac.local:9925/g/home");
   assert.equal(await getTarget("https://evil.com/"), "/");

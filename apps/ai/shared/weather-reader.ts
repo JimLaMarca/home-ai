@@ -1,5 +1,11 @@
 import { describeWeatherCode } from "../../../src/weather/weather-codes.ts";
-import { describeAlert, describeDay, describeForecast, type ForecastDay, type WeatherAlert } from "./describe-weather.ts";
+import {
+  describeAlert,
+  describeDay,
+  describeForecast,
+  type ForecastDay,
+  type WeatherAlert,
+} from "./describe-weather.ts";
 
 const REPLY_TIMEOUT_MS = 15_000;
 export const MAX_FORECAST_DAYS = 14;
@@ -40,7 +46,11 @@ export class WeatherReader {
   #forecastUrl: string;
   #alertsUrl: string;
 
-  constructor({ location, forecastUrl = "https://api.open-meteo.com/v1/forecast", alertsUrl = "https://api.weather.gov/alerts/active" }: WeatherReaderOptions) {
+  constructor({
+    location,
+    forecastUrl = "https://api.open-meteo.com/v1/forecast",
+    alertsUrl = "https://api.weather.gov/alerts/active",
+  }: WeatherReaderOptions) {
     this.#location = location;
     this.#forecastUrl = forecastUrl;
     this.#alertsUrl = alertsUrl;
@@ -58,7 +68,8 @@ export class WeatherReader {
       latitude,
       longitude,
       timezone: "auto",
-      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,rain_sum,showers_sum,snowfall_sum,wind_gusts_10m_max",
+      daily:
+        "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,rain_sum,showers_sum,snowfall_sum,wind_gusts_10m_max",
       hourly: "precipitation",
       temperature_unit: "fahrenheit",
       precipitation_unit: "inch",
@@ -77,7 +88,10 @@ export class WeatherReader {
    * @throws if there's no location, or the alerts can't be read
    */
   async readAlerts(now: Date, signal: AbortSignal): Promise<{ name: string; text: string }[]> {
-    const { features } = await requestJson<{ features: { properties: WeatherAlert }[] }>(`${this.#alertsUrl}?status=actual&point=${this.#getLocation()}`, signal);
+    const { features } = await requestJson<{ features: { properties: WeatherAlert }[] }>(
+      `${this.#alertsUrl}?status=actual&point=${this.#getLocation()}`,
+      signal,
+    );
     const alerts = new Map(features.map(({ properties }) => [describeAlert(properties, now), properties.event])); // the same one can come twice
     return [...alerts].map(([text, name]) => ({ name, text }));
   }
@@ -100,10 +114,16 @@ async function requestJson<Reply>(url: string, signal: AbortSignal): Promise<Rep
 
 function readDays({ daily, hourly }: ForecastReply): ForecastDay[] {
   return daily.time.flatMap((date, index) => {
-    const [code, high, low] = [daily.weather_code[index], daily.temperature_2m_max[index], daily.temperature_2m_min[index]];
+    const [code, high, low] = [
+      daily.weather_code[index],
+      daily.temperature_2m_max[index],
+      daily.temperature_2m_min[index],
+    ];
     if (code == null || high == null || low == null) return [];
     // Each number is for the hour before it, so a day's hours are 1 to 24.
-    const wetHours = Array.from({ length: 24 }, (_, hour) => hour + 1).filter((hour) => (hourly.precipitation[index * 24 + hour] ?? 0) >= WET_INCHES);
+    const wetHours = Array.from({ length: 24 }, (_, hour) => hour + 1).filter(
+      (hour) => (hourly.precipitation[index * 24 + hour] ?? 0) >= WET_INCHES,
+    );
     return [
       {
         date,

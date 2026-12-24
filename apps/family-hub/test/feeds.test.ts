@@ -1,15 +1,36 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildHumidityFeed, buildRoomsFeed, findRoomSensors, getDewPoint, parseReading, type GoveeDevice } from "../feeds/govee.ts";
+import {
+  buildHumidityFeed,
+  buildRoomsFeed,
+  findRoomSensors,
+  getDewPoint,
+  parseReading,
+  type GoveeDevice,
+} from "../feeds/govee.ts";
 import { Refresher } from "../feeds/refresher.ts";
 import { buildWeatherFeed, type Forecast } from "../feeds/weather.ts";
 import { getMoon } from "../feeds/weather-words.ts";
 
 const days = ["2026-12-23", "2026-12-24", "2026-12-25"];
 const forecast: Forecast = {
-  current: { time: "2026-12-24T14:45", temperature_2m: 40.5, apparent_temperature: 35, relative_humidity_2m: 60, dew_point_2m: 28, weather_code: 71, wind_speed_10m: 9, uv_index: 1.4 },
+  current: {
+    time: "2026-12-24T14:45",
+    temperature_2m: 40.5,
+    apparent_temperature: 35,
+    relative_humidity_2m: 60,
+    dew_point_2m: 28,
+    weather_code: 71,
+    wind_speed_10m: 9,
+    uv_index: 1.4,
+  },
   // Each hour's "temperature" is its place in the list, so the chart is easy to check.
-  hourly: { time: days.flatMap((day) => Array.from({ length: 24 }, (_none, hour) => `${day}T${String(hour).padStart(2, "0")}:00`)), temperature_2m: Array.from({ length: 72 }, (_none, index) => index) },
+  hourly: {
+    time: days.flatMap((day) =>
+      Array.from({ length: 24 }, (_none, hour) => `${day}T${String(hour).padStart(2, "0")}:00`),
+    ),
+    temperature_2m: Array.from({ length: 72 }, (_none, index) => index),
+  },
   daily: {
     time: days,
     weather_code: [0, 71, 3],
@@ -25,7 +46,10 @@ test("weather: today comes first, and the chart is centered on now", () => {
   const feed = buildWeatherFeed({ forecast, airQuality: { current: { us_aqi: 57 } } }, readAt);
   assert.equal(feed.conditions, "Light snow");
   assert.deepEqual([feed.fcHigh, feed.fcLow, feed.sunrise, feed.sunset], [41, 29, "07:17", "16:33"]);
-  assert.deepEqual(feed.dailyForecast.map((day) => `${day.day} ${day.cond}`), ["Thu Light snow", "Fri Cloudy"]);
+  assert.deepEqual(
+    feed.dailyForecast.map((day) => `${day.day} ${day.cond}`),
+    ["Thu Light snow", "Fri Cloudy"],
+  );
   assert.equal(feed.tempSeries.temps[feed.tempSeries.nowIndex], 24 + 14, "2 pm today");
   assert.equal(feed.tempSeries.temps.length, 25);
   assert.equal(feed.aqiCategory, "Moderate");
@@ -54,16 +78,27 @@ const goveeAnswer = [
 
 test("Govee: only sensors are read, not lights and plugs", () => {
   const sensor: GoveeDevice = { sku: "H5140", device: "1", deviceName: "Bedroom", capabilities: goveeAnswer };
-  const light: GoveeDevice = { sku: "H6000", device: "2", deviceName: "Lamp", capabilities: [{ instance: "powerSwitch" }] };
+  const light: GoveeDevice = {
+    sku: "H6000",
+    device: "2",
+    deviceName: "Lamp",
+    capabilities: [{ instance: "powerSwitch" }],
+  };
   assert.deepEqual(findRoomSensors([light, sensor]), [sensor]);
 });
 
 test("Govee: missing readings, and sensors that are offline or old, are marked", () => {
   const bedroom = parseReading("Bedroom", goveeAnswer);
   assert.deepEqual(bedroom, { name: "Bedroom", temperatureF: 79.52, humidity: 48.5, isOnline: true });
-  const offline = parseReading("Attic", [{ instance: "online", state: { value: false } }, { instance: "sensorTemperature", state: { value: "" } }]);
+  const offline = parseReading("Attic", [
+    { instance: "online", state: { value: false } },
+    { instance: "sensorTemperature", state: { value: "" } },
+  ]);
   assert.equal(offline.temperatureF, null);
-  assert.deepEqual(buildRoomsFeed([bedroom, offline], 60).rooms.map((room) => room.stale), [false, true]);
+  assert.deepEqual(
+    buildRoomsFeed([bedroom, offline], 60).rooms.map((room) => room.stale),
+    [false, true],
+  );
   assert.equal(buildRoomsFeed([bedroom], 60 * 60).rooms[0]!.stale, true);
 });
 

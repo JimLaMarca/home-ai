@@ -40,7 +40,8 @@ function loadTlsFiles(): TlsFiles | null {
   if (!config.tlsEnabled) return null;
   const filesExist = existsSync(config.tlsCertFile) && existsSync(config.tlsKeyFile);
   const filesWereChosen = process.env.HOME_AI_TLS_CERT || process.env.HOME_AI_TLS_KEY;
-  if (filesWereChosen && !filesExist) exitWithError("HOME_AI_TLS_CERT / HOME_AI_TLS_KEY point at files that don't exist.");
+  if (filesWereChosen && !filesExist)
+    exitWithError("HOME_AI_TLS_CERT / HOME_AI_TLS_KEY point at files that don't exist.");
   return filesExist ? { cert: readFileSync(config.tlsCertFile), key: readFileSync(config.tlsKeyFile) } : null;
 }
 
@@ -84,7 +85,13 @@ const allowedHosts = getAllowedHostnames([...config.webAllowedHosts, config.publ
 const homeOrigin = `https://${config.publicHost}:${port}`;
 const usesLoginService = tls !== null && apps.some((app) => app.kind === "external" && app.app.login);
 const loginService = usesLoginService
-  ? createLoginService({ homeOrigin, apps, auth, users, keys: loadOidcKeys(path.join(config.dataDir, "oidc", "keys.json")) })
+  ? createLoginService({
+      homeOrigin,
+      apps,
+      auth,
+      users,
+      keys: loadOidcKeys(path.join(config.dataDir, "oidc", "keys.json")),
+    })
   : null;
 const server = createListener({
   port,
@@ -100,7 +107,13 @@ const server = createListener({
     apps,
     unavailableApps,
     loginService,
-    readServerStatus: shareReadings(() => readServerStatus({ ollamaUrl: config.ollamaUrl, kitchenUrl: config.mealieUrl, familyHubUrl: config.familyHubUrl })),
+    readServerStatus: shareReadings(() =>
+      readServerStatus({
+        ollamaUrl: config.ollamaUrl,
+        kitchenUrl: config.mealieUrl,
+        familyHubUrl: config.familyHubUrl,
+      }),
+    ),
     port,
     allowedHosts,
     secure: tls !== null,
@@ -126,7 +139,9 @@ console.log(`home-ai · ${scheme}://localhost:${port}`);
 if (!isLoopback(host)) console.log(`  on your network: ${getNetworkUrls(port, scheme).join("  ")}`);
 const loginRequired = await auth.required();
 const gateways = await startGateways(loginRequired);
-console.log(`  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`);
+console.log(
+  `  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`,
+);
 if (tls) console.log(`  HTTPS on · new devices: install ${scheme}://<this address>:${port}/ca.crt once`);
 for (const { id, name, app } of mountedApps) {
   console.log(`  ${name}: ${unavailableApps.has(id) ? "not running, see the error above" : app.describe()}`);
@@ -148,7 +163,9 @@ async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
       const gateway = createListener({ port: app.app.port, allowedHosts, tls, onRequest });
       await listen(gateway, app.app.port, host);
       started.push(gateway);
-      console.log(`  ${app.name}: ${app.href}${app.app.loginCookies && !app.app.login ? " (with its own login; `npm run kitchen:up` connects it to yours)" : ""}`);
+      console.log(
+        `  ${app.name}: ${app.href}${app.app.loginCookies && !app.app.login ? " (with its own login; `npm run kitchen:up` connects it to yours)" : ""}`,
+      );
     } catch (error) {
       unavailableApps.add(app.id);
       console.log(`  ${app.name}: off, ${(error as Error).message}`);

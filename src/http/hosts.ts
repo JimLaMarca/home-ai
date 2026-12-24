@@ -15,7 +15,10 @@ export function isLoopback(bindHost: string): boolean {
  * This machine's name on the local network, like "macbook.local".
  */
 export function getLocalHostname(): string {
-  return `${os.hostname().toLowerCase().replace(/\.local$/, "")}.local`;
+  return `${os
+    .hostname()
+    .toLowerCase()
+    .replace(/\.local$/, "")}.local`;
 }
 
 /**
@@ -66,7 +69,8 @@ export function isAllowedHost(hostHeader: string | undefined, allowedHostnames: 
 export function getNetworkUrls(port: number, scheme: "http" | "https"): string[] {
   const urls = [`${scheme}://${getLocalHostname()}:${port}`];
   for (const networkAddress of listNetworkAddresses()) {
-    if (networkAddress.family === "IPv4" && !networkAddress.internal) urls.push(`${scheme}://${networkAddress.address}:${port}`);
+    if (networkAddress.family === "IPv4" && !networkAddress.internal)
+      urls.push(`${scheme}://${networkAddress.address}:${port}`);
   }
   return urls;
 }

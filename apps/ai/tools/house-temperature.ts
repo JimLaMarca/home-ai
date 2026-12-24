@@ -11,16 +11,22 @@ export function registerHouseTemperature(server: McpServer, familyHub: FamilyHub
   server.registerTool(
     "read_house_temperature",
     {
-      description: "Read the temperature and humidity inside the house, for each room with a Govee sensor. For the weather outside, use read_weather.",
+      description:
+        "Read the temperature and humidity inside the house, for each room with a Govee sensor. For the weather outside, use read_weather.",
       annotations: { readOnlyHint: true },
       _meta: FAMILY_HUB_TOOL,
       inputSchema: {},
     },
     async () => {
       try {
-        return { content: [{ type: "text" as const, text: (await familyHub.listRooms()).map(describeRoom).join("\n") }] };
+        return {
+          content: [{ type: "text" as const, text: (await familyHub.listRooms()).map(describeRoom).join("\n") }],
+        };
       } catch (error) {
-        const message = error instanceof FamilyHubError ? error.message : `Something went wrong with Family Hub: ${(error as Error).message}`;
+        const message =
+          error instanceof FamilyHubError
+            ? error.message
+            : `Something went wrong with Family Hub: ${(error as Error).message}`;
         return { content: [{ type: "text" as const, text: message }], isError: true };
       }
     },
@@ -31,7 +37,10 @@ export function registerHouseTemperature(server: McpServer, familyHub: FamilyHub
  * Writes out one room, like "- Kitchen: 68°F, 41% humidity".
  */
 export function describeRoom({ name, temp_f: temperature, humidity, stale }: Room): string {
-  const readings = [...(temperature === null ? [] : [`${Math.round(temperature)}°F`]), ...(humidity === null ? [] : [`${Math.round(humidity)}% humidity`])];
+  const readings = [
+    ...(temperature === null ? [] : [`${Math.round(temperature)}°F`]),
+    ...(humidity === null ? [] : [`${Math.round(humidity)}% humidity`]),
+  ];
   if (readings.length === 0) return `- ${name}: no reading, the sensor isn't reporting`;
   return `- ${name}: ${readings.join(", ")}${stale ? " (an old reading, the sensor has stopped reporting)" : ""}`;
 }

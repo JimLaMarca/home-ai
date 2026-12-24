@@ -23,7 +23,9 @@ const notice = NOTICES[query.get("notice") as LoginNotice] as string | undefined
  * a link to this page can't send you to some other site.
  */
 async function continueToNextPage(): Promise<void> {
-  const target = await requestJson<LoginTarget>(`/api/login-target?next=${encodeURIComponent(query.get("next") ?? "/")}`);
+  const target = await requestJson<LoginTarget>(
+    `/api/login-target?next=${encodeURIComponent(query.get("next") ?? "/")}`,
+  );
   window.location.replace(target.url);
 }
 

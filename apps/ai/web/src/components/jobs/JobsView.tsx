@@ -31,17 +31,26 @@ export function JobsView({ tabIsShowing }: { tabIsShowing: boolean }) {
           <Typography color="text.secondary" sx={{ flex: 1 }}>
             Texts that home-ai writes and sends for you. You can also ask the AI to change them.
           </Typography>
-          <Button variant="outlined" startIcon={<AddIcon />} disabled={!canText} onClick={() => setDialog({ kind: "edit", job: null })} sx={{ flex: "none" }}>
+          <Button
+            variant="outlined"
+            startIcon={<AddIcon />}
+            disabled={!canText}
+            onClick={() => setDialog({ kind: "edit", job: null })}
+            sx={{ flex: "none" }}
+          >
             Add job
           </Button>
         </Box>
         {error && <Alert severity="error">{error}</Alert>}
         {data && !canText && (
           <Alert severity="info">
-            Nobody is set up to get texts yet. Add <code>HOME_AI_TEXT_PEOPLE=Jim=207-555-0123</code> to the .env file, with your own name and number, then restart home-ai.
+            Nobody is set up to get texts yet. Add <code>HOME_AI_TEXT_PEOPLE=Jim=207-555-0123</code> to the .env file,
+            with your own name and number, then restart home-ai.
           </Alert>
         )}
-        {data && canText && data.jobs.length === 0 && <Typography color="text.secondary">No jobs yet. Add one here, or ask the AI for one.</Typography>}
+        {data && canText && data.jobs.length === 0 && (
+          <Typography color="text.secondary">No jobs yet. Add one here, or ask the AI for one.</Typography>
+        )}
         {data?.jobs.map((job) => (
           <JobCard
             key={job.name}
@@ -54,7 +63,9 @@ export function JobsView({ tabIsShowing }: { tabIsShowing: boolean }) {
         ))}
       </Box>
 
-      {dialog?.kind === "edit" && data && <JobDialog job={dialog.job} people={data.people} onSave={saveJob} onClose={closeDialog} />}
+      {dialog?.kind === "edit" && data && (
+        <JobDialog job={dialog.job} people={data.people} onSave={saveJob} onClose={closeDialog} />
+      )}
       {dialog?.kind === "send" && (
         <ActionDialog
           title="Text this now?"
@@ -66,7 +77,8 @@ export function JobsView({ tabIsShowing }: { tabIsShowing: boolean }) {
           }}
         >
           <Typography>
-            "{dialog.job.name}" goes to {dialog.job.sendTo.join(" and ")} in the next minute or two. The schedule stays the same.
+            "{dialog.job.name}" goes to {dialog.job.sendTo.join(" and ")} in the next minute or two. The schedule stays
+            the same.
           </Typography>
         </ActionDialog>
       )}

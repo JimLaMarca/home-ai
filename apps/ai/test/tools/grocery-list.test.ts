@@ -62,9 +62,14 @@ test("reads the list, leaving out checked-off items unless asked", async () => {
 
 test("adds new items and skips ones already on the list", async () => {
   const fake = makeFakeReminders(["Kale", "Milk"]);
-  const result = await callTool(fake.runReminders, "add_grocery_items", { items: ["- 1 lb Italian sausage", "kale ", "Cannellini beans", "Cannellini Beans"] });
+  const result = await callTool(fake.runReminders, "add_grocery_items", {
+    items: ["- 1 lb Italian sausage", "kale ", "Cannellini beans", "Cannellini Beans"],
+  });
   assert.equal(result.text, "Added: 1 lb Italian sausage, Cannellini beans\nAlready on the list, so skipped: kale");
-  assert.deepEqual(fake.items.map((item) => item.title), ["Kale", "Milk", "1 lb Italian sausage", "Cannellini beans"]);
+  assert.deepEqual(
+    fake.items.map((item) => item.title),
+    ["Kale", "Milk", "1 lb Italian sausage", "Cannellini beans"],
+  );
 });
 
 test("accepts items sent as {name} objects, which some models do", async () => {
@@ -77,7 +82,10 @@ test("checks items off by ID and reports ones that aren't there", async () => {
   const fake = makeFakeReminders(["Milk", "Eggs"]);
   const result = await callTool(fake.runReminders, "check_off_grocery_items", { items: ["eggs", "Bread"] });
   assert.equal(result.text, "Checked off: Eggs\nNot on the list: Bread");
-  assert.deepEqual(fake.commands.find((args) => args[0] === "complete"), ["complete", "Groceries", "id-1"]);
+  assert.deepEqual(
+    fake.commands.find((args) => args[0] === "complete"),
+    ["complete", "Groceries", "id-1"],
+  );
   assert.equal(fake.items[1]!.isCompleted, true);
 });
 
@@ -113,5 +121,8 @@ test("Apple Reminders refuses lists that aren't allowed, and odd titles and IDs"
   await assert.rejects(reminders.addReminder("Groceries", "milk\nbread"), /can't be added/);
   await assert.rejects(reminders.completeReminder("Groceries", "0"), /isn't a reminder ID/); // a position, not an ID
   assert.equal(fake.commands.length, 0, "nothing reached reminders-cli");
-  assert.deepEqual(await new AppleReminders([], fake.runReminders).readList("Groceries", false).catch((error) => error.message), 'home-ai isn\'t allowed to use the "Groceries" list.');
+  assert.deepEqual(
+    await new AppleReminders([], fake.runReminders).readList("Groceries", false).catch((error) => error.message),
+    'home-ai isn\'t allowed to use the "Groceries" list.',
+  );
 });

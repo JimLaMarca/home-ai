@@ -11,7 +11,12 @@ export const OWNER_COOKIE = "home_ai_gateway_owner";
  * never see them or set them. Browsers share cookies between ports, so they do arrive here.
  */
 function isHomeCookie(name: string): boolean {
-  return name === SESSION_COOKIE || name.startsWith("home_ai_") || name.startsWith("_session") || name.startsWith("_interaction");
+  return (
+    name === SESSION_COOKIE ||
+    name.startsWith("home_ai_") ||
+    name.startsWith("_session") ||
+    name.startsWith("_interaction")
+  );
 }
 
 function getCookieName(cookie: string): string {

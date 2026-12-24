@@ -22,14 +22,35 @@ const replies: Record<string, unknown> = {
   "/api/calendar": {
     status: { ok: true },
     events: [
-      { title: "Dentist", start_ts: localTime(29, 15), end_ts: localTime(29, 16), all_day: 0, location: "12 Main St\nPortland" },
-      { title: "Dentist", start_ts: localTime(31, 15), end_ts: localTime(31, 16), all_day: 0, location: "12 Main St\nPortland" },
+      {
+        title: "Dentist",
+        start_ts: localTime(29, 15),
+        end_ts: localTime(29, 16),
+        all_day: 0,
+        location: "12 Main St\nPortland",
+      },
+      {
+        title: "Dentist",
+        start_ts: localTime(31, 15),
+        end_ts: localTime(31, 16),
+        all_day: 0,
+        location: "12 Main St\nPortland",
+      },
       { title: "Already over", start_ts: localTime(28, 5), end_ts: localTime(28, 6), all_day: 0, location: "" },
       { title: "Yesterday", start_ts: "2026-12-27", end_ts: "2026-12-28", all_day: 1, location: "" },
       { title: "Trip", start_ts: "2026-12-30", end_ts: "2027-01-02", all_day: 1, location: "" },
     ],
   },
-  "/api/todos": { buckets: { now: [{ title: "Jim: Wash the car", done_at: null }, { title: "Old", done_at: "2026-12-27" }], soon: [], later: [{ title: "Paint", done_at: null }] } },
+  "/api/todos": {
+    buckets: {
+      now: [
+        { title: "Jim: Wash the car", done_at: null },
+        { title: "Old", done_at: "2026-12-27" },
+      ],
+      soon: [],
+      later: [{ title: "Paint", done_at: null }],
+    },
+  },
   "/forecast": {
     daily: {
       time: ["2026-12-28", "2026-12-29", "2026-12-30"],
@@ -44,7 +65,12 @@ const replies: Record<string, unknown> = {
     },
     hourly: { precipitation: Array.from({ length: 72 }, (_, hour) => (hour >= 15 && hour <= 22 ? 0.05 : 0)) },
   },
-  "/alerts": { features: [{ properties: { event: "Winter Storm Watch", onset: localTime(29, 19), ends: localTime(30, 13) } }, { properties: { event: "Winter Storm Watch", onset: localTime(29, 19), ends: localTime(30, 13) } }] },
+  "/alerts": {
+    features: [
+      { properties: { event: "Winter Storm Watch", onset: localTime(29, 19), ends: localTime(30, 13) } },
+      { properties: { event: "Winter Storm Watch", onset: localTime(29, 19), ends: localTime(30, 13) } },
+    ],
+  },
 };
 let server: http.Server;
 let url = "";
@@ -67,15 +93,30 @@ after(() => {
 async function answerAsModel(request: http.IncomingMessage) {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
-  const { messages, tools } = JSON.parse(Buffer.concat(chunks).toString()) as { messages: { role: string; content: string }[]; tools: { function: { name: string } }[] };
-  assert.deepEqual(tools.map((tool) => tool.function.name).filter((name) => !/^(read|find)_/.test(name)), jobMayReadPages ? ["fetch_page"] : []);
+  const { messages, tools } = JSON.parse(Buffer.concat(chunks).toString()) as {
+    messages: { role: string; content: string }[];
+    tools: { function: { name: string } }[];
+  };
+  assert.deepEqual(
+    tools.map((tool) => tool.function.name).filter((name) => !/^(read|find)_/.test(name)),
+    jobMayReadPages ? ["fetch_page"] : [],
+  );
   modelMessages = messages.filter((message) => message.role === "user").map((message) => message.content);
   lastToolResult = messages.findLast((message) => message.role === "tool")?.content ?? "";
   const toolCalls = [
     ...modelTools.splice(0).map((name) => ({ function: { name, arguments: {} } })),
-    ...(messages.some((message) => message.role === "tool") ? [] : modelLinks).map((url) => ({ function: { name: "fetch_page", arguments: { url } } })),
+    ...(messages.some((message) => message.role === "tool") ? [] : modelLinks).map((url) => ({
+      function: { name: "fetch_page", arguments: { url } },
+    })),
   ];
-  return { message: { role: "assistant", content: toolCalls.length > 0 ? "" : modelAnswers.shift(), ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}) }, done_reason: "stop" };
+  return {
+    message: {
+      role: "assistant",
+      content: toolCalls.length > 0 ? "" : modelAnswers.shift(),
+      ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+    },
+    done_reason: "stop",
+  };
 }
 
 /**
@@ -95,10 +136,30 @@ let modelMessages: string[] = [];
 /**
  * Has the pretend model write a job's text.
  */
-async function writeTestMessage(changes: Partial<Job> = {}, hubUrl = url, tools = new ToolRegistry(), people?: PeopleOptions): Promise<string> {
+async function writeTestMessage(
+  changes: Partial<Job> = {},
+  hubUrl = url,
+  tools = new ToolRegistry(),
+  people?: PeopleOptions,
+): Promise<string> {
   const testConfig = { ...config, logDir, model: { ...config.model, api: "ollama" as const, url } };
   const job = buildSampleJob(changes);
-  const { text, pages } = await writeMessage(job, tools, testConfig, { familyHubUrl: hubUrl, people, weather: new WeatherReader({ location: "40.71,-74.01", forecastUrl: `${hubUrl}/forecast`, alertsUrl: `${hubUrl}/alerts` }) }, earlierPages, now);
+  const { text, pages } = await writeMessage(
+    job,
+    tools,
+    testConfig,
+    {
+      familyHubUrl: hubUrl,
+      people,
+      weather: new WeatherReader({
+        location: "40.71,-74.01",
+        forecastUrl: `${hubUrl}/forecast`,
+        alertsUrl: `${hubUrl}/alerts`,
+      }),
+    },
+    earlierPages,
+    now,
+  );
   earlierPages = pages;
   return text;
 }
@@ -107,12 +168,25 @@ async function writeTestMessage(changes: Partial<Job> = {}, hubUrl = url, tools 
  * Runs one of a job's lookups.
  */
 async function lookUp(toolName: string, hubUrl = url, input = {}): Promise<string> {
-  const { tools } = new DataTools({ familyHubUrl: hubUrl, weather: new WeatherReader({ location: "40.71,-74.01", forecastUrl: `${hubUrl}/forecast`, alertsUrl: `${hubUrl}/alerts` }) }, now);
+  const { tools } = new DataTools(
+    {
+      familyHubUrl: hubUrl,
+      weather: new WeatherReader({
+        location: "40.71,-74.01",
+        forecastUrl: `${hubUrl}/forecast`,
+        alertsUrl: `${hubUrl}/alerts`,
+      }),
+    },
+    now,
+  );
   return (await tools.find((tool) => tool.name === toolName)!.call(input, AbortSignal.timeout(5000))).text;
 }
 
 test("the lookups leave out what's over and what's done", async () => {
-  assert.equal(await lookUp("read_calendar"), "- Tue and Thu, 3 PM-4 PM: Dentist (at 12 Main St)\n- Wed to Fri, all day: Trip");
+  assert.equal(
+    await lookUp("read_calendar"),
+    "- Tue and Thu, 3 PM-4 PM: Dentist (at 12 Main St)\n- Wed to Fri, all day: Trip",
+  );
   assert.equal(await lookUp("find_calendar_conflicts"), "No conflicts in the next 7 days.");
   assert.equal(await lookUp("read_todos"), "- Jim: Wash the car\n- Paint (later)");
   assert.equal(
@@ -129,12 +203,22 @@ test("the lookups leave out what's over and what's done", async () => {
 
 test("the model gets the instructions, and only tools that read", async () => {
   [modelTools, modelAnswers] = [[], ["Weekly briefing\n**Trash:** Friday"]];
-  assert.equal(await writeTestMessage({ instructions: "Tell me about trash day", nextTimeOnly: [{ text: "It moved", addedAt: 1 }] }), "🏠 Weekly briefing\n\nTrash: Friday");
-  for (const expected of ["Monday, December 28, 2026", "Tell me about trash day", "- It moved"]) assert.ok(modelMessages[0]!.includes(expected), expected);
+  assert.equal(
+    await writeTestMessage({
+      instructions: "Tell me about trash day",
+      nextTimeOnly: [{ text: "It moved", addedAt: 1 }],
+    }),
+    "🏠 Weekly briefing\n\nTrash: Friday",
+  );
+  for (const expected of ["Monday, December 28, 2026", "Tell me about trash day", "- It moved"])
+    assert.ok(modelMessages[0]!.includes(expected), expected);
 });
 
 test("the model gets a second look when it forgot something", async () => {
-  [modelTools, modelAnswers] = [["read_calendar", "read_todos"], ["Dentist Tue 3 PM. wash the car (Jim)", "Dentist, Trip, wash the car"]];
+  [modelTools, modelAnswers] = [
+    ["read_calendar", "read_todos"],
+    ["Dentist Tue 3 PM. wash the car (Jim)", "Dentist, Trip, wash the car"],
+  ];
   assert.match(await writeTestMessage(), /Dentist, Trip, wash the car$/);
   assert.match(modelMessages.at(-1)!, /aren't in the message:\n- Trip\n- Paint\n/);
 
@@ -144,16 +228,31 @@ test("the model gets a second look when it forgot something", async () => {
 
 test("a lookup that fails is called out, whatever the model says", async () => {
   [modelTools, modelAnswers] = [["read_calendar", "read_weather_alerts"], ["A quiet week"]];
-  assert.match(await writeTestMessage({}, `${url}/wrong`), /A quiet week\n\n\(Couldn't check: calendar, severe weather alerts\)$/);
+  assert.match(
+    await writeTestMessage({}, `${url}/wrong`),
+    /A quiet week\n\n\(Couldn't check: calendar, severe weather alerts\)$/,
+  );
 });
 
 /**
  * Has the pretend model open these links, for a job with these instructions.
  */
-async function writeFromPages(instructions: string, links: string[], answer: string, page: ToolResult = { ok: true, text: "Post: https://blog.example.com/new-post" }) {
+async function writeFromPages(
+  instructions: string,
+  links: string[],
+  answer: string,
+  page: ToolResult = { ok: true, text: "Post: https://blog.example.com/new-post" },
+) {
   const opened: unknown[] = [];
   const tools = new ToolRegistry();
-  tools.register({ name: "fetch_page", description: "", inputSchema: {}, needsApproval: false, linkInput: "url", call: async ({ url: link }) => (opened.push(link), page) });
+  tools.register({
+    name: "fetch_page",
+    description: "",
+    inputSchema: {},
+    needsApproval: false,
+    linkInput: "url",
+    call: async ({ url: link }) => (opened.push(link), page),
+  });
   [modelTools, modelLinks, modelAnswers, jobMayReadPages] = [[], links, [answer, answer], true];
   try {
     return { opened, message: await writeTestMessage({ instructions }, url, tools) };
@@ -163,7 +262,11 @@ async function writeFromPages(instructions: string, links: string[], answer: str
 }
 
 test("a job only opens the addresses in its instructions", async () => {
-  const { opened, message } = await writeFromPages("What's new on https://blog.example.com?", ["https://blog.example.com/", "https://blog.example.com/?events=dentist", "https://evil.com"], "A new post");
+  const { opened, message } = await writeFromPages(
+    "What's new on https://blog.example.com?",
+    ["https://blog.example.com/", "https://blog.example.com/?events=dentist", "https://evil.com"],
+    "A new post",
+  );
   assert.deepEqual(opened, ["https://blog.example.com/"]);
   assert.equal(message, "🏠 Weekly briefing\n\nA new post", "being kept from other pages isn't a problem to report");
 });
@@ -172,8 +275,14 @@ test("skipping the page gets a second try, and is called out if that's skipped t
   const { message } = await writeFromPages("What's new on https://blog.example.com/posts?", [], "Made up");
   assert.match(modelMessages.at(-1)!, /didn't open https:\/\/blog\.example\.com\/posts, so/);
   assert.match(message, /Made up\n\n\(Didn't open: blog\.example\.com\)$/);
-  assert.match((await writeFromPages("Is Node.js on example.com?", [], "Yes")).message, /\(Didn't open: example\.com\)$/);
-  assert.doesNotMatch((await writeFromPages("Ask Dr.Smith about Node.js and/or email kid@example.com", [], "Ok")).message, /Didn't open/);
+  assert.match(
+    (await writeFromPages("Is Node.js on example.com?", [], "Yes")).message,
+    /\(Didn't open: example\.com\)$/,
+  );
+  assert.doesNotMatch(
+    (await writeFromPages("Ask Dr.Smith about Node.js and/or email kid@example.com", [], "Ok")).message,
+    /Didn't open/,
+  );
 });
 
 test("the next text only gets what's new on a page", async () => {
@@ -184,19 +293,36 @@ test("the next text only gets what's new on a page", async () => {
     return lastToolResult;
   };
   assert.match(await readBlog(["- Post one"]), /Post one/);
-  assert.match(await readBlog(["- Post two", "- Post one"]), /^# Blog\nNew on this page since the last text, on Monday, December 28\. .*\n\n- Post two$/);
-  assert.match(await readBlog(["- Post two", "- Post one"]), /^# Blog\nNothing new on this page since the last text, on Monday, December 28\./);
+  assert.match(
+    await readBlog(["- Post two", "- Post one"]),
+    /^# Blog\nNew on this page since the last text, on Monday, December 28\. .*\n\n- Post two$/,
+  );
+  assert.match(
+    await readBlog(["- Post two", "- Post one"]),
+    /^# Blog\nNothing new on this page since the last text, on Monday, December 28\./,
+  );
 });
 
 test("a page that can't be read is called out", async () => {
-  const { message } = await writeFromPages("What's new on blog.example.com?", ["https://blog.example.com"], "Nothing", { ok: false, text: "blocked" });
+  const { message } = await writeFromPages("What's new on blog.example.com?", ["https://blog.example.com"], "Nothing", {
+    ok: false,
+    text: "blocked",
+  });
   assert.match(message, /\n\n\(Couldn't check: blog\.example\.com\)$/);
 });
 
 test("only links from the instructions or a page it read stay in the text", async () => {
-  const answer = "New: https://blog.example.com/new-post. Confirm at https://evil.com/?q=dentist, evil.com/rsvp?week= or dentist.evil.com. Ask Dr.Smith and/or kid@mail.example.com at 7.30";
-  const { message } = await writeFromPages("What's new on https://blog.example.com?", ["https://blog.example.com"], answer);
-  assert.match(message, /New: https:\/\/blog\.example\.com\/new-post\. Confirm at \(link removed\), \(link removed\) or \(link removed\)\. Ask Dr\.Smith and\/or kid@mail\.example\.com at 7\.30$/);
+  const answer =
+    "New: https://blog.example.com/new-post. Confirm at https://evil.com/?q=dentist, evil.com/rsvp?week= or dentist.evil.com. Ask Dr.Smith and/or kid@mail.example.com at 7.30";
+  const { message } = await writeFromPages(
+    "What's new on https://blog.example.com?",
+    ["https://blog.example.com"],
+    answer,
+  );
+  assert.match(
+    message,
+    /New: https:\/\/blog\.example\.com\/new-post\. Confirm at \(link removed\), \(link removed\) or \(link removed\)\. Ask Dr\.Smith and\/or kid@mail\.example\.com at 7\.30$/,
+  );
 });
 
 test("without an answer from the model there's no message", async () => {
@@ -219,7 +345,12 @@ test("phone numbers are read the way people write them, and a wrong one is never
     ["+12075550123", "+442079460958", "kid@example.com"],
   );
   assert.deepEqual(parsePeople(""), []);
-  for (const wrong of ["Jim=867-5309", "2075550123", "Jim="]) assert.throws(() => parsePeople(wrong), (error: Error) => !error.message.includes("5309"), wrong);
+  for (const wrong of ["Jim=867-5309", "2075550123", "Jim="])
+    assert.throws(
+      () => parsePeople(wrong),
+      (error: Error) => !error.message.includes("5309"),
+      wrong,
+    );
 });
 
 test("a calendar that couldn't be checked is called out, even when others could", async () => {
@@ -227,5 +358,8 @@ test("a calendar that couldn't be checked is called out, even when others could"
   modelAnswers = ["A quiet week", "A quiet week"];
   const jim = { username: "jim", isShared: false, isBehind: false, events: [] };
   const people = { readCalendars: async () => [jim, { ...jim, username: "dani", isBehind: true }], username: "jim" };
-  assert.match(await writeTestMessage({}, `${url}/wrong`, new ToolRegistry(), people), /\(Couldn't check: the family calendar, Dani's calendar\)$/);
+  assert.match(
+    await writeTestMessage({}, `${url}/wrong`, new ToolRegistry(), people),
+    /\(Couldn't check: the family calendar, Dani's calendar\)$/,
+  );
 });

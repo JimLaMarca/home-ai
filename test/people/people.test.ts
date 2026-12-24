@@ -62,7 +62,9 @@ beforeEach(async () => {
   handler = createHomeHandler({
     auth: testAccounts.auth,
     users,
-    calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), { download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR" }),
+    calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
+      download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
+    }),
     invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS, () => clock),
     passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS, () => clock),
     linkOrigin: LINK_ORIGIN,
@@ -123,7 +125,10 @@ test("invite, join, and get removed: the whole story", async () => {
   assert.deepEqual((await getPeople()).invites, []);
 
   const removed = await send("DELETE", "/api/people/sam", cookies.jim);
-  assert.deepEqual(((await removed.json()) as PeopleList).people.map((person) => person.username), ["jim", "dani"]);
+  assert.deepEqual(
+    ((await removed.json()) as PeopleList).people.map((person) => person.username),
+    ["jim", "dani"],
+  );
   assert.equal((await send("GET", "/ai/api/status", samCookie)).status, 401);
   assert.equal((await send("POST", "/api/login", undefined, { username: "sam", password: PASSWORD })).status, 401);
 });
@@ -146,10 +151,13 @@ test("only admins can use any of it, and nobody else gets the page", async () =>
     assert.equal((await send(method, urlPath, undefined, body)).status, 401, `signed out: ${method} ${urlPath}`);
   }
   const { people, invites } = await getPeople();
-  assert.deepEqual(people.map(({ username, admin, apps }) => ({ username, admin, apps })), [
-    { username: "jim", admin: true, apps: null },
-    { username: "dani", admin: false, apps: ["ai"] },
-  ]);
+  assert.deepEqual(
+    people.map(({ username, admin, apps }) => ({ username, admin, apps })),
+    [
+      { username: "jim", admin: true, apps: null },
+      { username: "dani", admin: false, apps: ["ai"] },
+    ],
+  );
   assert.equal(invites.length, 1);
   assert.equal((await send("POST", "/api/invites/check", undefined, { token })).status, 200);
 
@@ -199,9 +207,17 @@ test("an invite works once, even when two people use it at the same moment", asy
 });
 
 test("two people joining at the same moment both get an account, unless they pick the same name", async () => {
-  const [first, second, third, fourth] = [await makeInvite(), await makeInvite(), await makeInvite(), await makeInvite()];
+  const [first, second, third, fourth] = [
+    await makeInvite(),
+    await makeInvite(),
+    await makeInvite(),
+    await makeInvite(),
+  ];
   const differentNames = await Promise.all([accept(first, "sam"), accept(second, "alex")]);
-  assert.deepEqual(differentNames.map((reply) => reply.status), [200, 200]);
+  assert.deepEqual(
+    differentNames.map((reply) => reply.status),
+    [200, 200],
+  );
   const sameName = await Promise.all([accept(third, "robin"), accept(fourth, "robin")]);
   assert.deepEqual(sameName.map((reply) => reply.status).sort(), [200, 400]);
   assert.deepEqual((await users.list()).map((user) => user.username).sort(), ["alex", "dani", "jim", "robin", "sam"]);
@@ -214,7 +230,10 @@ test("expired, canceled and made-up invites don't work, or say who has an accoun
   clock += INVITE_TTL_MS + 1;
   for (const token of [canceled, expired, "made-up", ""]) {
     assert.equal((await send("POST", "/api/invites/check", undefined, { token })).status, 410);
-    assert.equal((await send("POST", "/api/invites/check-username", undefined, { token, username: "jim" })).status, 410);
+    assert.equal(
+      (await send("POST", "/api/invites/check-username", undefined, { token, username: "jim" })).status,
+      410,
+    );
     assert.equal((await accept(token, "sam")).status, 410);
   }
 });
@@ -258,12 +277,15 @@ async function makePasswordReset(username: string, admin = cookies.jim): Promise
   return url.split("#")[1]!;
 }
 
-const resetPassword = (token: string, password: string) => send("POST", "/api/password-resets/accept", undefined, { token, password });
+const resetPassword = (token: string, password: string) =>
+  send("POST", "/api/password-resets/accept", undefined, { token, password });
 const logIn = (username: string, password: string) => send("POST", "/api/login", undefined, { username, password });
 
 test("a password reset link: new password, signed in here, signed out everywhere else", async () => {
   const token = await makePasswordReset("dani");
-  assert.deepEqual(await (await send("POST", "/api/password-resets/check", undefined, { token })).json(), { username: "dani" });
+  assert.deepEqual(await (await send("POST", "/api/password-resets/check", undefined, { token })).json(), {
+    username: "dani",
+  });
   assert.equal((await send("GET", "/api/me", cookies.dani)).status, 200, "nothing changes until it's used");
 
   assert.match(await getError(await resetPassword(token, "ninechars")), /at least 10/);
@@ -305,30 +327,53 @@ test("a password reset link stops working when its sender stops being an admin",
 
 test("two people using one password reset link at the same moment: only one gets in", async () => {
   const token = await makePasswordReset("dani");
-  const replies = await Promise.all([resetPassword(token, "the first passphrase"), resetPassword(token, "the second passphrase")]);
+  const replies = await Promise.all([
+    resetPassword(token, "the first passphrase"),
+    resetPassword(token, "the second passphrase"),
+  ]);
   assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 410]);
 });
 
 test("Better Auth's own addresses aren't open to anyone", async () => {
-  for (const route of ["/api/auth/update-user", "/api/auth/sign-in/username", "/api/auth/sign-up/email", "/api/auth/list-sessions", "/api/auth/get-session"]) {
+  for (const route of [
+    "/api/auth/update-user",
+    "/api/auth/sign-in/username",
+    "/api/auth/sign-up/email",
+    "/api/auth/list-sessions",
+    "/api/auth/get-session",
+  ]) {
     assert.equal((await send("POST", route, cookies.jim, { username: "dani", password: PASSWORD })).status, 404, route);
   }
 });
 
 test("everyone manages only their own calendar, and its link never comes back", async () => {
   const ask = async (method: string, name: string, body?: object) => {
-    const response = await fetch(`${origin}/api/my-calendar`, { method, headers: { cookie: cookies[name] ?? "", "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const response = await fetch(`${origin}/api/my-calendar`, {
+      method,
+      headers: { cookie: cookies[name] ?? "", "content-type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
     return { status: response.status, body: await response.json() };
   };
   const link = "https://calendar.example/secret.ics";
-  assert.deepEqual(await ask("POST", "dani", { link, isShared: "yes", username: "jim" }), { status: 200, body: { isAdded: true, isShared: false, name: "" } });
+  assert.deepEqual(await ask("POST", "dani", { link, isShared: "yes", username: "jim" }), {
+    status: 200,
+    body: { isAdded: true, isShared: false, name: "" },
+  });
   assert.deepEqual((await ask("GET", "jim")).body, { isAdded: false, isShared: false, name: "" });
-  assert.deepEqual((await ask("POST", "dani", { link: "", isShared: true })).body, { isAdded: true, isShared: true, name: "" });
+  assert.deepEqual((await ask("POST", "dani", { link: "", isShared: true })).body, {
+    isAdded: true,
+    isShared: true,
+    name: "",
+  });
   assert.equal((await ask("POST", "jim", { link: "http://calendar.example" })).status, 400);
   assert.equal((await ask("GET", "nobody")).status, 401);
   assert.deepEqual((await ask("DELETE", "jim")).body, { isAdded: false, isShared: false, name: "" });
   assert.equal((await ask("GET", "dani")).body.isAdded, true, "jim's delete didn't touch it");
 
   await send("DELETE", "/api/people/dani", cookies.jim);
-  assert.ok(!readFileSync(path.join(folder, "personal-calendars.json"), "utf8").includes("secret"), "gone with the account");
+  assert.ok(
+    !readFileSync(path.join(folder, "personal-calendars.json"), "utf8").includes("secret"),
+    "gone with the account",
+  );
 });

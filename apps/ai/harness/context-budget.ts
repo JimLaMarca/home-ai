@@ -56,7 +56,10 @@ export class ContextBudget {
    * Uses a smaller context from now on, after the runner ran out of memory or crashed.
    */
   shrink(): void {
-    this.contextTokens = Math.max(Math.min(this.contextTokens, SMALLEST_CONTEXT_TOKENS), Math.floor(this.contextTokens * 0.75));
+    this.contextTokens = Math.max(
+      Math.min(this.contextTokens, SMALLEST_CONTEXT_TOKENS),
+      Math.floor(this.contextTokens * 0.75),
+    );
   }
 
   /**

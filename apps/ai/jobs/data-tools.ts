@@ -1,5 +1,12 @@
 import type { Tool, ToolResult } from "../harness/registry.ts";
-import { CALENDAR_DESCRIPTION, CalendarReader, CONFLICTS_DESCRIPTION, MAX_CALENDAR_DAYS, SEARCH_DESCRIPTION, type PeopleOptions } from "../shared/calendar-reader.ts";
+import {
+  CALENDAR_DESCRIPTION,
+  CalendarReader,
+  CONFLICTS_DESCRIPTION,
+  MAX_CALENDAR_DAYS,
+  SEARCH_DESCRIPTION,
+  type PeopleOptions,
+} from "../shared/calendar-reader.ts";
 import { MAX_FORECAST_DAYS, type WeatherReader } from "../shared/weather-reader.ts";
 import { ALERTS_DESCRIPTION, FORECAST_DESCRIPTION } from "../tools/weather.ts";
 
@@ -30,21 +37,43 @@ export class DataTools {
     this.#sources = sources;
     this.#calendar = new CalendarReader(sources.familyHubUrl, sources.people);
     this.#now = now;
-    const describeDays = (maximum: number) => ({ type: "integer", minimum: 1, maximum, description: `How many days, starting with today. ${DEFAULT_DAYS} if you leave it out` });
+    const describeDays = (maximum: number) => ({
+      type: "integer",
+      minimum: 1,
+      maximum,
+      description: `How many days, starting with today. ${DEFAULT_DAYS} if you leave it out`,
+    });
     const calendarDays = describeDays(MAX_CALENDAR_DAYS);
     const search = { type: "string", description: SEARCH_DESCRIPTION };
     const noInput = { type: "object", properties: {} };
     this.tools = [
-      createTool("read_calendar", CALENDAR_DESCRIPTION, { type: "object", properties: { days: calendarDays, search } }, (args, signal) => this.#readCalendar(readDays(args, MAX_CALENDAR_DAYS), readSearch(args), signal)),
+      createTool(
+        "read_calendar",
+        CALENDAR_DESCRIPTION,
+        { type: "object", properties: { days: calendarDays, search } },
+        (args, signal) => this.#readCalendar(readDays(args, MAX_CALENDAR_DAYS), readSearch(args), signal),
+      ),
       createTool(
         "find_calendar_conflicts",
         CONFLICTS_DESCRIPTION,
         { type: "object", properties: { days: calendarDays } },
         (args, signal) => this.#calendar.readConflicts(readDays(args, MAX_CALENDAR_DAYS), now, signal),
       ),
-      createTool("read_todos", "Read the family's open to-dos, with whose each one is in front. No name means it's for everyone.", { type: "object", properties: { search } }, (args, signal) => this.#readTodos(readSearch(args), signal)),
-      createTool("read_weather", FORECAST_DESCRIPTION, { type: "object", properties: { days: describeDays(MAX_FORECAST_DAYS) } }, (args, signal) => sources.weather.readForecast(readDays(args, MAX_FORECAST_DAYS), signal)),
-      createTool("read_weather_alerts", ALERTS_DESCRIPTION, noInput, (_args, signal) => this.#readWeatherAlerts(signal)),
+      createTool(
+        "read_todos",
+        "Read the family's open to-dos, with whose each one is in front. No name means it's for everyone.",
+        { type: "object", properties: { search } },
+        (args, signal) => this.#readTodos(readSearch(args), signal),
+      ),
+      createTool(
+        "read_weather",
+        FORECAST_DESCRIPTION,
+        { type: "object", properties: { days: describeDays(MAX_FORECAST_DAYS) } },
+        (args, signal) => sources.weather.readForecast(readDays(args, MAX_FORECAST_DAYS), signal),
+      ),
+      createTool("read_weather_alerts", ALERTS_DESCRIPTION, noInput, (_args, signal) =>
+        this.#readWeatherAlerts(signal),
+      ),
     ];
   }
 
@@ -73,7 +102,10 @@ export class DataTools {
 
   async #readTodos(search: string, signal: AbortSignal): Promise<string> {
     type Todo = { title: string; done_at: string | null };
-    const { buckets } = await requestJson<{ buckets: Record<"now" | "soon" | "later", Todo[]> }>(`${this.#sources.familyHubUrl}/api/todos`, signal);
+    const { buckets } = await requestJson<{ buckets: Record<"now" | "soon" | "later", Todo[]> }>(
+      `${this.#sources.familyHubUrl}/api/todos`,
+      signal,
+    );
     const listOpen = (todos: Todo[], when: string) =>
       todos
         .filter((todo) => todo.done_at === null && todo.title.toLowerCase().includes(search))
@@ -81,13 +113,19 @@ export class DataTools {
           this.#foundNames.add(removePersonName(title));
           return `${title}${when}`;
         });
-    return listLines([...listOpen(buckets.now, ""), ...listOpen(buckets.soon, " (soon)"), ...listOpen(buckets.later, " (later)")], `There are no open to-dos${search && ` with "${search}"`}.`);
+    return listLines(
+      [...listOpen(buckets.now, ""), ...listOpen(buckets.soon, " (soon)"), ...listOpen(buckets.later, " (later)")],
+      `There are no open to-dos${search && ` with "${search}"`}.`,
+    );
   }
 
   async #readWeatherAlerts(signal: AbortSignal): Promise<string> {
     const alerts = await this.#sources.weather.readAlerts(this.#now, signal);
     for (const { name } of alerts) this.#foundNames.add(name);
-    return listLines(alerts.map(({ text }) => text), "There are no severe weather alerts.");
+    return listLines(
+      alerts.map(({ text }) => text),
+      "There are no severe weather alerts.",
+    );
   }
 }
 

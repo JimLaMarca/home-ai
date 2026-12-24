@@ -86,7 +86,12 @@ test("accounts and sign-ins survive a restart", async () => {
 
   const accounts = await openAccountDatabase(folder);
   const restarted = new Auth({ accounts, users: new UserStore(accounts), alwaysRequired: false });
-  assert.deepEqual(await restarted.identify(cookie(signedIn.token)), { required: true, user: "jim", admin: true, apps: ["ai"] });
+  assert.deepEqual(await restarted.identify(cookie(signedIn.token)), {
+    required: true,
+    user: "jim",
+    admin: true,
+    apps: ["ai"],
+  });
 });
 
 test("a changed, unsigned or nonsense cookie doesn't sign anyone in", async () => {
@@ -195,7 +200,10 @@ test("the list has everyone, even past 100 accounts", async () => {
   await users.add("jim", PW);
   const { internalAdapter } = await accounts.$context;
   for (let index = 0; index < 120; index++) {
-    await internalAdapter.createUser({ username: `p${index}`, name: "p", email: `p${index}@home.local`, admin: false }, { method: "admin" });
+    await internalAdapter.createUser(
+      { username: `p${index}`, name: "p", email: `p${index}@home.local`, admin: false },
+      { method: "admin" },
+    );
   }
   assert.equal((await users.list()).length, 121);
 });

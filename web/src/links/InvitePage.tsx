@@ -5,12 +5,22 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useState, type FormEvent } from "react";
 import { getUsernameProblem } from "../../../src/auth/account-rules.ts";
-import type { AcceptInviteRequest, AuthStatus, CheckInviteRequest, CheckUsernameRequest, InviteDetails, UsernameCheck } from "../../../src/http/protocol.ts";
+import type {
+  AcceptInviteRequest,
+  AuthStatus,
+  CheckInviteRequest,
+  CheckUsernameRequest,
+  InviteDetails,
+  UsernameCheck,
+} from "../../../src/http/protocol.ts";
 import { requestJson } from "../../shared/request";
 import { LinkPage, linkToken } from "./LinkPage";
 import { NewPasswordFields } from "./NewPasswordFields";
 
-function sendToServer<Reply>(path: string, body: CheckInviteRequest | CheckUsernameRequest | AcceptInviteRequest): Promise<Reply> {
+function sendToServer<Reply>(
+  path: string,
+  body: CheckInviteRequest | CheckUsernameRequest | AcceptInviteRequest,
+): Promise<Reply> {
   return requestJson<Reply>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -36,7 +46,10 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
     const spellingProblem = getUsernameProblem(name);
     if (spellingProblem) return setUsernameProblem(spellingProblem);
     try {
-      const { problem } = await sendToServer<UsernameCheck>("/api/invites/check-username", { token: linkToken, username: name });
+      const { problem } = await sendToServer<UsernameCheck>("/api/invites/check-username", {
+        token: linkToken,
+        username: name,
+      });
       setUsernameProblem(problem);
     } catch (checkError) {
       setError((checkError as Error).message);
@@ -60,7 +73,8 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
   return (
     <Box component="form" onSubmit={submit} sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
       <Typography variant="body2" color="text.secondary">
-        {invite.invitedBy} invited you{invite.appNames.length > 0 && ` to use ${invite.appNames.join(" and ")}`}. Pick a username and password.
+        {invite.invitedBy} invited you{invite.appNames.length > 0 && ` to use ${invite.appNames.join(" and ")}`}. Pick a
+        username and password.
       </Typography>
       {error && <Alert severity="error">{error}</Alert>}
       <TextField
@@ -81,7 +95,12 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
         disabled={submitting}
       />
       <NewPasswordFields onChange={setPassword} disabled={submitting} />
-      <Button type="submit" variant="contained" size="large" disabled={!username || !password || usernameProblem !== null || submitting}>
+      <Button
+        type="submit"
+        variant="contained"
+        size="large"
+        disabled={!username || !password || usernameProblem !== null || submitting}
+      >
         Create account
       </Button>
     </Box>

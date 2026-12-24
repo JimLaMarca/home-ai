@@ -26,12 +26,21 @@ mkdirSync(certDir, { recursive: true, mode: 0o700 });
 // 1. The CA, made only once.
 if (!existsSync(certPath("ca.crt")) || !existsSync(certPath("ca.key"))) {
   openssl([
-    "req", "-x509", ...EC_KEY,
-    "-keyout", certPath("ca.key"), "-out", certPath("ca.crt"),
-    "-days", "3650",
-    "-subj", `/CN=home-ai local CA (${os.hostname()})`,
-    "-addext", "basicConstraints=critical,CA:TRUE",
-    "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+    "req",
+    "-x509",
+    ...EC_KEY,
+    "-keyout",
+    certPath("ca.key"),
+    "-out",
+    certPath("ca.crt"),
+    "-days",
+    "3650",
+    "-subj",
+    `/CN=home-ai local CA (${os.hostname()})`,
+    "-addext",
+    "basicConstraints=critical,CA:TRUE",
+    "-addext",
+    "keyUsage=critical,keyCertSign,cRLSign",
   ]);
   chmodSync(certPath("ca.key"), 0o600);
   console.log("Made a new local certificate authority: certs/ca.crt");
@@ -40,8 +49,17 @@ if (!existsSync(certPath("ca.crt")) || !existsSync(certPath("ca.key"))) {
 }
 
 // 2. The server certificate, for every name and address devices might use to reach this machine.
-const host = os.hostname().toLowerCase().replace(/\.local$/, "");
-const dnsNames = new Set(["localhost", host, `${host}.local`, config.publicHost, ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase())]);
+const host = os
+  .hostname()
+  .toLowerCase()
+  .replace(/\.local$/, "");
+const dnsNames = new Set([
+  "localhost",
+  host,
+  `${host}.local`,
+  config.publicHost,
+  ...config.webAllowedHosts.map((hostname) => hostname.trim().toLowerCase()),
+]);
 const ips = new Set(["127.0.0.1"]);
 for (const addresses of Object.values(os.networkInterfaces())) {
   for (const networkAddress of addresses ?? []) {
@@ -68,13 +86,33 @@ writeFileSync(
     `subjectAltName=${altNames.join(",")}`,
   ].join("\n"),
 );
-openssl(["req", "-new", ...EC_KEY, "-keyout", certPath("server.key"), "-out", certPath("server.csr"), "-subj", `/CN=${host}.local`]);
 openssl([
-  "x509", "-req", "-in", certPath("server.csr"),
-  "-CA", certPath("ca.crt"), "-CAkey", certPath("ca.key"), "-CAcreateserial",
-  "-out", certPath("server.crt"),
-  "-days", "825", // Apple devices reject server certificates valid for longer
-  "-extfile", extFile,
+  "req",
+  "-new",
+  ...EC_KEY,
+  "-keyout",
+  certPath("server.key"),
+  "-out",
+  certPath("server.csr"),
+  "-subj",
+  `/CN=${host}.local`,
+]);
+openssl([
+  "x509",
+  "-req",
+  "-in",
+  certPath("server.csr"),
+  "-CA",
+  certPath("ca.crt"),
+  "-CAkey",
+  certPath("ca.key"),
+  "-CAcreateserial",
+  "-out",
+  certPath("server.crt"),
+  "-days",
+  "825", // Apple devices reject server certificates valid for longer
+  "-extfile",
+  extFile,
 ]);
 chmodSync(certPath("server.key"), 0o600);
 rmSync(certPath("server.csr"));

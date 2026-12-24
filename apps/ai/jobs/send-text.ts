@@ -26,14 +26,27 @@ end run`;
  */
 export const sendWithMessages: SendText = (address, message) =>
   new Promise((resolve, reject) => {
-    execFile("osascript", ["-e", SEND_SCRIPT, address, message], { timeout: SEND_TIMEOUT_MS }, (error, _stdout, stderr) => {
-      if (!error) return resolve();
-      if (stderr.includes("-1743")) {
-        reject(new Error("home-ai isn't allowed to use Messages. Turn it on in System Settings → Privacy & Security → Automation."));
-      } else if (error.killed) {
-        reject(new Error("Messages didn't answer. If the Mac is asking to allow it, click Allow."));
-      } else {
-        reject(new Error(`Messages couldn't send it (${/\((-?\d+)\)\s*$/.exec(stderr)?.[1] ?? "unknown error"}). Check that you're signed in to iMessage.`));
-      }
-    });
+    execFile(
+      "osascript",
+      ["-e", SEND_SCRIPT, address, message],
+      { timeout: SEND_TIMEOUT_MS },
+      (error, _stdout, stderr) => {
+        if (!error) return resolve();
+        if (stderr.includes("-1743")) {
+          reject(
+            new Error(
+              "home-ai isn't allowed to use Messages. Turn it on in System Settings → Privacy & Security → Automation.",
+            ),
+          );
+        } else if (error.killed) {
+          reject(new Error("Messages didn't answer. If the Mac is asking to allow it, click Allow."));
+        } else {
+          reject(
+            new Error(
+              `Messages couldn't send it (${/\((-?\d+)\)\s*$/.exec(stderr)?.[1] ?? "unknown error"}). Check that you're signed in to iMessage.`,
+            ),
+          );
+        }
+      },
+    );
   });

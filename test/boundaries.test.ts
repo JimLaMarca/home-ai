@@ -7,7 +7,15 @@ import { test } from "node:test";
 //   - Home (src/, web/) imports an app only through that app's index.ts.
 //   - Apps import only these parts of home.
 //   - Apps never import each other.
-const SHARED_WITH_APPS = ["src/config.ts", "src/auth/", "src/calendars/", "src/http/", "src/server-status/", "src/weather/", "web/shared/"];
+const SHARED_WITH_APPS = [
+  "src/config.ts",
+  "src/auth/",
+  "src/calendars/",
+  "src/http/",
+  "src/server-status/",
+  "src/weather/",
+  "web/shared/",
+];
 const root = path.resolve(import.meta.dirname, "..");
 
 /**
@@ -40,7 +48,9 @@ function getProblem(file: string, imported: string): string | null {
     return importedApp && imported !== `apps/${importedApp}/index.ts` ? "home may only import an app's index.ts" : null;
   }
   if (importedApp) return importedApp === ownApp ? null : "apps can't import each other";
-  return SHARED_WITH_APPS.some((shared) => imported.startsWith(shared)) ? null : "that part of home isn't shared with apps";
+  return SHARED_WITH_APPS.some((shared) => imported.startsWith(shared))
+    ? null
+    : "that part of home isn't shared with apps";
 }
 
 test("home and the apps only import what the boundary rules allow", () => {
@@ -60,7 +70,10 @@ test("Family Hub's feeds only import what their container can see", () => {
   const composeFile = readFileSync(path.join(root, "apps/family-hub/docker-compose.yml"), "utf8");
   const folders = ["apps/family-hub/feeds/", "src/weather/"];
   for (const folder of folders) assert.ok(composeFile.includes(`:/home-ai/${folder.slice(0, -1)}:ro`), folder);
-  const outside = folders.flatMap(listSourceFiles).flatMap(findImports).filter((imported) => !folders.some((folder) => imported.startsWith(folder)));
+  const outside = folders
+    .flatMap(listSourceFiles)
+    .flatMap(findImports)
+    .filter((imported) => !folders.some((folder) => imported.startsWith(folder)));
   assert.deepEqual(outside, []);
 });
 

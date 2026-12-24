@@ -49,7 +49,11 @@ export const runRemindersCli: RunReminders = (args) =>
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         reject(new RemindersError("reminders-cli isn't installed on the computer running home-ai."));
       } else if (/grant reminders access/i.test(output)) {
-        reject(new RemindersError("home-ai isn't allowed to use Reminders yet. The user needs to allow it in System Settings → Privacy & Security → Reminders."));
+        reject(
+          new RemindersError(
+            "home-ai isn't allowed to use Reminders yet. The user needs to allow it in System Settings → Privacy & Security → Reminders.",
+          ),
+        );
       } else if (/no reminders list matching/i.test(output)) {
         reject(new RemindersError(`There's no Reminders list called "${args[1]}".`));
       } else {
@@ -82,7 +86,13 @@ export class AppleReminders {
    */
   async readList(listName: string, includeDone: boolean): Promise<Reminder[]> {
     this.#checkAllowed(listName);
-    const output = await this.#runReminders(["show", listName, "--format", "json", ...(includeDone ? ["--include-completed"] : [])]);
+    const output = await this.#runReminders([
+      "show",
+      listName,
+      "--format",
+      "json",
+      ...(includeDone ? ["--include-completed"] : []),
+    ]);
     try {
       return (JSON.parse(output) as Reminder[]).filter((reminder) => typeof reminder.title === "string");
     } catch {
@@ -113,7 +123,8 @@ export class AppleReminders {
     this.#checkAllowed(listName);
     // Reminders IDs are letters, digits and dashes. Anything else (like a bare number, which
     // reminders-cli would treat as a position on the list) is refused.
-    if (!/^[A-Za-z0-9-]*[A-Za-z-][A-Za-z0-9-]*$/.test(externalId)) throw new RemindersError("That isn't a reminder ID.");
+    if (!/^[A-Za-z0-9-]*[A-Za-z-][A-Za-z0-9-]*$/.test(externalId))
+      throw new RemindersError("That isn't a reminder ID.");
     await this.#runReminders(["complete", listName, externalId]);
   }
 
@@ -121,6 +132,7 @@ export class AppleReminders {
    * @throws RemindersError unless the list is on the allowlist
    */
   #checkAllowed(listName: string): void {
-    if (!this.#allowedLists.has(listName)) throw new RemindersError(`home-ai isn't allowed to use the "${listName}" list.`);
+    if (!this.#allowedLists.has(listName))
+      throw new RemindersError(`home-ai isn't allowed to use the "${listName}" list.`);
   }
 }

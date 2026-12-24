@@ -9,7 +9,10 @@ test("allows localhost, this machine's names and IPs, and extras, on our port", 
   assert.ok(isAllowedHost("localhost:4321", allowed, 4321));
   assert.ok(isAllowedHost("127.0.0.1:4321", allowed, 4321));
   assert.ok(isAllowedHost("HOME-AI.lan:4321", allowed, 4321));
-  const name = os.hostname().toLowerCase().replace(/\.local$/, "");
+  const name = os
+    .hostname()
+    .toLowerCase()
+    .replace(/\.local$/, "");
   assert.ok(isAllowedHost(`${name}.local:4321`, allowed, 4321));
   assert.ok(isAllowedHost(`${name}:4321`, allowed, 4321));
 });

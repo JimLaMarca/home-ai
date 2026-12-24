@@ -10,7 +10,8 @@ import { findPageChanges, type RememberedPage } from "../../jobs/page-changes.ts
 function findNewLines(...versions: string[][]): string[] {
   let page: RememberedPage | undefined;
   let newText = "";
-  for (const lines of versions) ({ newText, page } = findPageChanges(`# Title\n\n## Page text\n\n${lines.join("\n\n")}`, page, new Date()));
+  for (const lines of versions)
+    ({ newText, page } = findPageChanges(`# Title\n\n## Page text\n\n${lines.join("\n\n")}`, page, new Date()));
   return newText === "" ? [] : newText.split("\n");
 }
 
@@ -21,11 +22,20 @@ test("only new lines come back, wherever they are on the page", () => {
 });
 
 test("a new donor keeps the amount, even if someone gave the same before", () => {
-  assert.deepEqual(findNewLines(["Raised $50", "Pat", "$25", "Sam", "$25"], ["Raised $75", "Lee", "$25", "Pat", "$25", "Sam", "$25"]), ["Raised $75", "Lee", "$25"]);
+  assert.deepEqual(
+    findNewLines(["Raised $50", "Pat", "$25", "Sam", "$25"], ["Raised $75", "Lee", "$25", "Pat", "$25", "Sam", "$25"]),
+    ["Raised $75", "Lee", "$25"],
+  );
 });
 
 test("an old post that moved, a new age or another bullet isn't new", () => {
   assert.deepEqual(findNewLines(["- Post · 2 days ago"], ["## Post · 9 days ago"]), []);
   assert.deepEqual(findNewLines(["one", "two", "three"], ["three", "one", "two"]), []);
-  assert.deepEqual(findNewLines(["about", "[Old](https://a.com/old)"], ["[New](https://a.com/new)", "[Old](https://a.com/old)", "about"]), ["[New](https://a.com/new)"]);
+  assert.deepEqual(
+    findNewLines(
+      ["about", "[Old](https://a.com/old)"],
+      ["[New](https://a.com/new)", "[Old](https://a.com/old)", "about"],
+    ),
+    ["[New](https://a.com/new)"],
+  );
 });

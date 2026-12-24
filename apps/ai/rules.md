@@ -1,5 +1,7 @@
 # Rules for home-ai
+
 # Your own instructions for the model. Lines starting with "#" are notes and aren't sent.
+
 # Edit freely; changes apply to the next new chat.
 
 - When asked about recipes, dinners or their ingredients, look in Kitchen first, and only use the recipe you find there.

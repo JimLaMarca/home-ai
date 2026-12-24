@@ -58,7 +58,9 @@ export type JobDetails = Omit<Job, "date" | "nextTimeOnly" | "scheduledAt" | "se
 
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time like 07:00 or 18:30");
 
-export const dateSchema = z.string().refine((text) => parseCalendarDate(text) !== null, "Use a real date like 2027-01-01");
+export const dateSchema = z
+  .string()
+  .refine((text) => parseCalendarDate(text) !== null, "Use a real date like 2027-01-01");
 
 /**
  * Checks a job read from the file, in case it was edited by hand.
@@ -86,8 +88,15 @@ export function isSameName(first: string, second: string): boolean {
  * Writes out everything a job does, one thing per line. The approval card compares these lines.
  */
 export function describeJob(job: Job): string[] {
-  const time = new Date(`2000-01-01T${job.time}:00`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const days = job.date ? `Once, on ${describeCalendarDate(job.date)}` : job.days.length === 7 ? "Every day" : `Every ${job.days.join(", ")}`;
+  const time = new Date(`2000-01-01T${job.time}:00`).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const days = job.date
+    ? `Once, on ${describeCalendarDate(job.date)}`
+    : job.days.length === 7
+      ? "Every day"
+      : `Every ${job.days.join(", ")}`;
   return [
     `Name: ${job.name}`,
     `When: ${days} at ${time}`,

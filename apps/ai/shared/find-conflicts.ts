@@ -23,7 +23,10 @@ export function findConflicts(events: TimedEvent[], withDates = false): string[]
       .slice(index + 1)
       .filter((later) => later.start < event.end && !isSameEvent(event, later))
       .map((later) => {
-        const day = later.start.toLocaleDateString("en-US", withDates ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "short" });
+        const day = later.start.toLocaleDateString(
+          "en-US",
+          withDates ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "short" },
+        );
         return `${day}: ${describeEvent(event)} and ${describeEvent(later)}`;
       }),
   );
@@ -33,7 +36,10 @@ export function findConflicts(events: TimedEvent[], withDates = false): string[]
  * The same event can be on the calendar twice, like when you both added it.
  */
 function isSameEvent(first: TimedEvent, second: TimedEvent): boolean {
-  return first.title.trim().toLowerCase() === second.title.trim().toLowerCase() && first.start.getTime() === second.start.getTime();
+  return (
+    first.title.trim().toLowerCase() === second.title.trim().toLowerCase() &&
+    first.start.getTime() === second.start.getTime()
+  );
 }
 
 function describeEvent({ title, start, end }: TimedEvent): string {

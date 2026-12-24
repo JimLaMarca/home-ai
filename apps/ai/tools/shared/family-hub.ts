@@ -38,7 +38,9 @@ export class FamilyHub {
    */
   async listTodos(): Promise<string[]> {
     const { buckets } = await this.#send<{ buckets: Record<"now" | "soon" | "later", Todo[]> }>("GET", "/api/todos");
-    return [...buckets.now, ...buckets.soon, ...buckets.later].filter((todo) => todo.done_at === null).map((todo) => todo.title);
+    return [...buckets.now, ...buckets.soon, ...buckets.later]
+      .filter((todo) => todo.done_at === null)
+      .map((todo) => todo.title);
   }
 
   async addTodo(title: string): Promise<void> {
@@ -49,7 +51,10 @@ export class FamilyHub {
    * @throws FamilyHubError if there are no readings, like without a Govee key
    */
   async listRooms(): Promise<Room[]> {
-    const { available, rooms = [] } = await this.#send<{ available: boolean; rooms?: Room[] }>("GET", "/api/tiles/climate");
+    const { available, rooms = [] } = await this.#send<{ available: boolean; rooms?: Room[] }>(
+      "GET",
+      "/api/tiles/climate",
+    );
     if (!available || rooms.length === 0) throw new FamilyHubError("Family Hub has no room temperatures right now.");
     return rooms;
   }

@@ -41,7 +41,12 @@ before(async () => {
     let bodyLength = 0;
     for await (const chunk of request) bodyLength += (chunk as Buffer).length;
     seen = { url: request.url!, headers: request.headers, bodyLength };
-    response.setHeader("set-cookie", ["mealie.access_token=fresh; Path=/", `${SESSION_COOKIE}=evil; Path=/`, "_session=evil", "home_ai_x=evil"]);
+    response.setHeader("set-cookie", [
+      "mealie.access_token=fresh; Path=/",
+      `${SESSION_COOKIE}=evil; Path=/`,
+      "_session=evil",
+      "home_ai_x=evil",
+    ]);
     if (request.url === "/a-page") {
       response.setHeader("content-type", "text/html; charset=utf-8");
       response.setHeader("etag", "old");
@@ -78,7 +83,12 @@ before(async () => {
       topBarSelector: ".top-bar",
     },
   };
-  const handler = createGatewayHandler({ app: kitchen, auth, allowedHosts: new Set(["mac.local", "127.0.0.1"]), homeOrigin: HOME });
+  const handler = createGatewayHandler({
+    app: kitchen,
+    auth,
+    allowedHosts: new Set(["mac.local", "127.0.0.1"]),
+    homeOrigin: HOME,
+  });
 
   boardGateway = http.createServer((request, response) => boardHandler(request, response));
   boardPort = await listenAnywhere(boardGateway);
@@ -91,10 +101,18 @@ before(async () => {
     app: {
       port: boardPort,
       upstreamUrl: `http://127.0.0.1:${appPort}`,
-      changedReplies: { paths: ["/api/calendar"], change: async (body, url) => ({ ...(body as object), added: url.searchParams.get("days") }) },
+      changedReplies: {
+        paths: ["/api/calendar"],
+        change: async (body, url) => ({ ...(body as object), added: url.searchParams.get("days") }),
+      },
     },
   };
-  const boardHandler = createGatewayHandler({ app: board, auth, allowedHosts: new Set(["mac.local"]), homeOrigin: HOME });
+  const boardHandler = createGatewayHandler({
+    app: board,
+    auth,
+    allowedHosts: new Set(["mac.local"]),
+    homeOrigin: HOME,
+  });
 });
 after(() => {
   gateway.close();
@@ -106,12 +124,21 @@ after(() => {
 /**
  * Sends a request to the gateway. Uses node:http because fetch won't let us set Host.
  */
-function send(urlPath: string, options: { method?: string; headers?: http.OutgoingHttpHeaders; body?: Buffer; port?: number } = {}): Promise<Reply> {
+function send(
+  urlPath: string,
+  options: { method?: string; headers?: http.OutgoingHttpHeaders; body?: Buffer; port?: number } = {},
+): Promise<Reply> {
   const port = options.port ?? gatewayPort;
   seen = null;
   return new Promise((resolve, reject) => {
     const request = http.request(
-      { host: "127.0.0.1", port, path: urlPath, method: options.method ?? "GET", headers: { host: `mac.local:${port}`, ...options.headers } },
+      {
+        host: "127.0.0.1",
+        port,
+        path: urlPath,
+        method: options.method ?? "GET",
+        headers: { host: `mac.local:${port}`, ...options.headers },
+      },
       async (response) => {
         let body = "";
         for await (const chunk of response) body += String(chunk);
@@ -136,7 +163,10 @@ function getOwnerCookie(reply: Reply): string {
 test("signed out: pages go to the home login and back, background requests get a 401", async () => {
   const reply = await send("/g/home?page=2", { headers: page });
   assert.equal(reply.status, 302);
-  assert.equal(reply.headers.location, `${HOME}/login?next=${encodeURIComponent(`https://mac.local:${gatewayPort}/g/home?page=2`)}`);
+  assert.equal(
+    reply.headers.location,
+    `${HOME}/login?next=${encodeURIComponent(`https://mac.local:${gatewayPort}/g/home?page=2`)}`,
+  );
   assert.equal((await send("/api/recipes", { headers: { accept: "application/json" } })).status, 401);
   assert.equal((await send("/api/recipes", { method: "POST" })).status, 401);
   assert.equal((await send("/api/recipes", { headers: { cookie: homeLogin("made-up") } })).status, 401);
@@ -171,7 +201,15 @@ test("home's cookies never reach the app, and the app can't set them", async () 
 });
 
 test("false headers about where a request came from are replaced", async () => {
-  await send("/", { headers: { cookie: homeLogin(jim), "x-forwarded-for": "6.6.6.6", "x-forwarded-user": "admin", "x-real-ip": "6.6.6.6", forwarded: "for=6.6.6.6" } });
+  await send("/", {
+    headers: {
+      cookie: homeLogin(jim),
+      "x-forwarded-for": "6.6.6.6",
+      "x-forwarded-user": "admin",
+      "x-real-ip": "6.6.6.6",
+      forwarded: "for=6.6.6.6",
+    },
+  });
   assert.equal(seen!.headers["x-forwarded-for"], "127.0.0.1");
   assert.equal(seen!.headers["x-forwarded-proto"], "https");
   assert.equal(seen!.headers["x-forwarded-host"], `mac.local:${gatewayPort}`);
@@ -184,19 +222,25 @@ test("the app's login works only with the home login it was made under", async (
   const appLogin = "mealie.access_token=jims; session=half-done";
   const owner = getOwnerCookie(await send("/", { headers: { cookie: homeLogin(jim) } }));
 
-  await send("/api/recipes", { headers: { cookie: `${homeLogin(jim)}; ${owner}; ${appLogin}`, authorization: "Bearer jims" } });
+  await send("/api/recipes", {
+    headers: { cookie: `${homeLogin(jim)}; ${owner}; ${appLogin}`, authorization: "Bearer jims" },
+  });
   assert.equal(seen!.headers.cookie, appLogin);
   assert.equal(seen!.headers.authorization, "Bearer jims");
 
   // dani signs in on the same browser: jim's app login is held back, and cleared.
-  const reply = await send("/", { headers: { cookie: `${homeLogin(dani)}; ${owner}; ${appLogin}`, authorization: "Bearer jims" } });
+  const reply = await send("/", {
+    headers: { cookie: `${homeLogin(dani)}; ${owner}; ${appLogin}`, authorization: "Bearer jims" },
+  });
   assert.equal(seen!.headers.cookie, undefined);
   assert.equal(seen!.headers.authorization, undefined);
   assert.ok(reply.headers["set-cookie"]!.some((cookie) => cookie.startsWith("session=; Path=/; Max-Age=0")));
 
   // A tab jim left open still sends jim's token next to dani's cookie.
   const danisOwner = getOwnerCookie(reply);
-  await send("/api/recipes", { headers: { cookie: `${homeLogin(dani)}; ${danisOwner}; mealie.access_token=danis`, authorization: "Bearer jims" } });
+  await send("/api/recipes", {
+    headers: { cookie: `${homeLogin(dani)}; ${danisOwner}; mealie.access_token=danis`, authorization: "Bearer jims" },
+  });
   assert.equal(seen!.headers.authorization, undefined);
 });
 
@@ -225,7 +269,15 @@ test("the app's offline script is replaced with one that keeps no pages, even wh
 
 test("the app's own password login is blocked, however it's spelled", async () => {
   const headers = { cookie: homeLogin(jim) };
-  for (const urlPath of ["/api/auth/token", "/api/auth/%74oken", "/api/auth/token/", "/api/auth/token?x=1", "/api/x/../auth/token", "/api/auth%2Ftoken", "/api/auth/%zz"]) {
+  for (const urlPath of [
+    "/api/auth/token",
+    "/api/auth/%74oken",
+    "/api/auth/token/",
+    "/api/auth/token?x=1",
+    "/api/x/../auth/token",
+    "/api/auth%2Ftoken",
+    "/api/auth/%zz",
+  ]) {
     assert.equal((await send(urlPath, { method: "POST", headers })).status, 403, urlPath);
   }
   assert.equal(seen, null);
@@ -257,12 +309,19 @@ test("pages get a link back home, and never from an old copy", async () => {
   assert.equal(seen!.headers["accept-encoding"], undefined);
   assert.equal(reply.headers.etag, undefined);
   assert.equal(Number(reply.headers["content-length"]), Buffer.byteLength(reply.body));
-  assert.match(reply.body, /^<body><p>Crème<\/p><script>.*"href":"https:\/\/mac\.local:4321\/"}\], "\.top-bar"\);<\/script><\/body>$/s);
-  assert.ok(!reply.headers["set-cookie"]!.some((value) => value.startsWith(SESSION_COOKIE)), "cookies are still filtered");
+  assert.match(
+    reply.body,
+    /^<body><p>Crème<\/p><script>.*"href":"https:\/\/mac\.local:4321\/"}\], "\.top-bar"\);<\/script><\/body>$/s,
+  );
+  assert.ok(
+    !reply.headers["set-cookie"]!.some((value) => value.startsWith(SESSION_COOKIE)),
+    "cookies are still filtered",
+  );
 });
 
 test("home can add to an app's replies, for people who may open it", async () => {
-  const askBoard = (path: string, cookie = homeLogin(jim)) => send(path, { port: boardPort, headers: cookie ? { cookie } : {} });
+  const askBoard = (path: string, cookie = homeLogin(jim)) =>
+    send(path, { port: boardPort, headers: cookie ? { cookie } : {} });
   const reply = await askBoard("/api/calendar?days=3");
   assert.deepEqual(JSON.parse(reply.body), { events: ["family"], added: "3" });
   assert.equal(reply.headers["cache-control"], "no-store");

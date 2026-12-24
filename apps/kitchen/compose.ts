@@ -56,8 +56,10 @@ const result = spawnSync("docker", ["compose", "--env-file", "/dev/null", "--fil
     KITCHEN_CA: caFile,
     KITCHEN_HOME_HOST: config.publicHost,
     KITCHEN_OIDC_URL: `https://${config.publicHost}:${config.webPort}/oidc/.well-known/openid-configuration`,
-    KITCHEN_LOGIN_SECRET: kitchenConfig.loginSecret ?? (process.argv[2] === "up" ? createLoginSecret() : "not needed to stop"),
+    KITCHEN_LOGIN_SECRET:
+      kitchenConfig.loginSecret ?? (process.argv[2] === "up" ? createLoginSecret() : "not needed to stop"),
   },
 });
-if (result.error) console.error(`Couldn't run docker (${result.error.message}). Is OrbStack or Docker Desktop installed?`);
+if (result.error)
+  console.error(`Couldn't run docker (${result.error.message}). Is OrbStack or Docker Desktop installed?`);
 process.exit(result.status ?? 1);

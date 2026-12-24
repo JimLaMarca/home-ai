@@ -24,7 +24,8 @@ if (goveeKey) rooms.start(ROOMS_EVERY_MS);
  */
 function buildReply(path: string | undefined): unknown {
   if (path === "/wx.json") return weather.latest && buildWeatherFeed(weather.latest.data, weather.latest.readAt);
-  if (path === "/api/rooms") return rooms.latest && buildRoomsFeed(rooms.latest.data, (Date.now() - rooms.latest.readAt) / 1000);
+  if (path === "/api/rooms")
+    return rooms.latest && buildRoomsFeed(rooms.latest.data, (Date.now() - rooms.latest.readAt) / 1000);
   if (path === "/api/humidity") return rooms.latest && buildHumidityFeed(rooms.latest.data);
   return null;
 }

@@ -40,7 +40,8 @@ export async function promptHidden(question: string): Promise<string> {
           process.stdout.write("\n");
           process.exit(130); // Ctrl+C
         }
-        if (character === "\u007f" || character === "\b") value = value.slice(0, -1); // backspace
+        if (character === "\u007f" || character === "\b")
+          value = value.slice(0, -1); // backspace
         else value += character;
       }
     };

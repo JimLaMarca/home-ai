@@ -41,8 +41,15 @@ before(async () => {
     const lastResult = messages.findLast((message) => message.role === "tool");
     const message =
       callsSoFar >= repeatCalls
-        ? { role: "assistant", content: `tool said: ${lastResult!.content}${last.role === "user" ? ` user said: ${last.content}` : ""}` }
-        : { role: "assistant", content: "", tool_calls: [{ function: { name: messages[lastQuestion]!.content, arguments: toolArguments } }] };
+        ? {
+            role: "assistant",
+            content: `tool said: ${lastResult!.content}${last.role === "user" ? ` user said: ${last.content}` : ""}`,
+          }
+        : {
+            role: "assistant",
+            content: "",
+            tool_calls: [{ function: { name: messages[lastQuestion]!.content, arguments: toolArguments } }],
+          };
     response.end(JSON.stringify({ message, done_reason: "stop" }));
   });
   await new Promise<void>((resolve) => fakeOllama.listen(0, "127.0.0.1", resolve));
@@ -63,7 +70,10 @@ after(() => {
 function makeSession(preview?: ToolResult) {
   const calls = { change_list: 0, read_list: 0 };
   const registry = new ToolRegistry();
-  for (const [name, needsApproval] of [["change_list", true], ["read_list", false]] as const) {
+  for (const [name, needsApproval] of [
+    ["change_list", true],
+    ["read_list", false],
+  ] as const) {
     registry.register({
       name,
       description: `pretend ${name}`,
@@ -77,7 +87,11 @@ function makeSession(preview?: ToolResult) {
       },
     });
   }
-  const session = new ChatSession(registry, { ...config, model: { ...config.model, url: ollamaHost }, logDir }, "tester");
+  const session = new ChatSession(
+    registry,
+    { ...config, model: { ...config.model, url: ollamaHost }, logDir },
+    "tester",
+  );
   return { session, calls };
 }
 
@@ -122,7 +136,9 @@ test("declining means the tool doesn't run, and the model is told", async () => 
 
 test("asking for a change doesn't run the tool, and tells the model what to change", async () => {
   const { session, calls } = makeSession();
-  const answer = await session.ask("change_list", { onApprovalNeeded: async () => ({ changeRequest: "I have garlic, add the rest" }) });
+  const answer = await session.ask("change_list", {
+    onApprovalNeeded: async () => ({ changeRequest: "I have garlic, add the rest" }),
+  });
   assert.equal(calls.change_list, 0);
   assert.match(answer, /nothing was changed.*user said: I didn't approve.*"I have garlic, add the rest"/s);
   assert.deepEqual(loggedApprovals(session), ["change_requested"]);
@@ -149,13 +165,17 @@ test("sending the same thing again after a change request doesn't ask the user t
 test("shows the preview, and doesn't ask about a call that can't work", async () => {
   const { session, calls } = makeSession({ ok: true, text: "- old\n+ new" });
   const shown: (string | undefined)[] = [];
-  await session.ask("change_list", { onApprovalNeeded: async (request) => (shown.push(request.title, request.preview), "approve") });
+  await session.ask("change_list", {
+    onApprovalNeeded: async (request) => (shown.push(request.title, request.preview), "approve"),
+  });
   assert.deepEqual(shown, ["Change the list?", "- old\n+ new"]);
   assert.equal(calls.change_list, 1);
   session.close();
 
   const broken = makeSession({ ok: false, text: "no such recipe" });
-  const answer = await broken.session.ask("change_list", { onApprovalNeeded: async () => assert.fail("shouldn't ask") });
+  const answer = await broken.session.ask("change_list", {
+    onApprovalNeeded: async () => assert.fail("shouldn't ask"),
+  });
   assert.equal(answer, "tool said: no such recipe");
   assert.equal(broken.calls.change_list, 0);
   broken.session.close();
@@ -209,7 +229,11 @@ function makeLinkSession(link: string, needsApproval = false) {
     call: async (args) => (opened.push(String(args.url)), { ok: true, text: "page text" }),
   });
   toolArguments = { url: link };
-  const session = new ChatSession(registry, { ...config, model: { ...config.model, url: ollamaHost }, logDir }, "tester");
+  const session = new ChatSession(
+    registry,
+    { ...config, model: { ...config.model, url: ollamaHost }, logDir },
+    "tester",
+  );
   return { session, opened };
 }
 
@@ -217,7 +241,9 @@ test("a link the user didn't type needs their OK, once for each link", async () 
   const link = "https://example.com/?events=dentist";
   const { session, opened } = makeLinkSession(link);
   const asked: ApprovalRequest[] = [];
-  const answerWith = (reply: ApprovalReply) => ({ onApprovalNeeded: async (request: ApprovalRequest) => (asked.push(request), reply) });
+  const answerWith = (reply: ApprovalReply) => ({
+    onApprovalNeeded: async (request: ApprovalRequest) => (asked.push(request), reply),
+  });
 
   assert.match(await session.ask("open_page", answerWith("decline")), /link wasn't opened.*chose not to/);
   await session.ask("open_page", answerWith("allow_for_chat")); // not offered for links, so it doesn't count as a yes
@@ -227,7 +253,11 @@ test("a link the user didn't type needs their OK, once for each link", async () 
   await session.ask("open_page", answerWith("approve"));
   await session.ask("open_page", { onApprovalNeeded: async () => assert.fail("already approved this link") });
   assert.deepEqual(opened, [link, link]);
-  assert.deepEqual(loggedApprovals(session), ["declined", "declined", undefined, undefined], "opening a page isn't a change");
+  assert.deepEqual(
+    loggedApprovals(session),
+    ["declined", "declined", undefined, undefined],
+    "opening a page isn't a change",
+  );
   session.reset();
   assert.match(await session.ask("open_page", answerWith("decline")), /link wasn't opened/);
   session.close();

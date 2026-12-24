@@ -3,7 +3,8 @@ import { config } from "../config.ts";
 import { PersonalCalendars } from "./personal-calendars.ts";
 
 // Google's public calendar of US holidays, unless the setting has another one.
-const US_HOLIDAYS_LINK = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics";
+const US_HOLIDAYS_LINK =
+  "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics";
 const holidaysSetting = (process.env.HOME_AI_HOLIDAYS_LINK ?? "").trim();
 
 /**

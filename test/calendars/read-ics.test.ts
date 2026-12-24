@@ -21,20 +21,37 @@ END:STANDARD
 END:VTIMEZONE`;
 
 function read(...events: string[]) {
-  const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:Sam@Example.com", TIMEZONES, ...events.map((event) => `BEGIN:VEVENT\n${event}\nEND:VEVENT`), "END:VCALENDAR"].join("\n");
+  const text = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "X-WR-CALNAME:Sam@Example.com",
+    TIMEZONES,
+    ...events.map((event) => `BEGIN:VEVENT\n${event}\nEND:VEVENT`),
+    "END:VCALENDAR",
+  ].join("\n");
   return readIcs(text.replaceAll("\n", "\r\n"), new Date(2027, 1, 1), new Date(2027, 3, 1));
 }
-const listTimes = (...events: string[]) => read(...events).map(({ title, start_ts, end_ts }) => `${title}: ${start_ts} to ${end_ts}`);
+const listTimes = (...events: string[]) =>
+  read(...events).map(({ title, start_ts, end_ts }) => `${title}: ${start_ts} to ${end_ts}`);
 
 test("times from other time zones and UTC come out in local time", () => {
-  assert.deepEqual(listTimes("UID:a\nSUMMARY:Call\nDTSTART;TZID=America/Los_Angeles:20270210T090000\nDTEND;TZID=America/Los_Angeles:20270210T100000", "UID:b\nSUMMARY:Gym\nDTSTART:20270320T010000Z\nDTEND:20270320T020000Z"), [
-    "Call: 2027-02-10T12:00:00-05:00 to 2027-02-10T13:00:00-05:00",
-    "Gym: 2027-03-19T21:00:00-04:00 to 2027-03-19T22:00:00-04:00",
-  ]);
+  assert.deepEqual(
+    listTimes(
+      "UID:a\nSUMMARY:Call\nDTSTART;TZID=America/Los_Angeles:20270210T090000\nDTEND;TZID=America/Los_Angeles:20270210T100000",
+      "UID:b\nSUMMARY:Gym\nDTSTART:20270320T010000Z\nDTEND:20270320T020000Z",
+    ),
+    [
+      "Call: 2027-02-10T12:00:00-05:00 to 2027-02-10T13:00:00-05:00",
+      "Gym: 2027-03-19T21:00:00-04:00 to 2027-03-19T22:00:00-04:00",
+    ],
+  );
 });
 
 test("all-day events stay plain dates", () => {
-  const [trip, birthday] = read("UID:a\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20270210\nDTEND;VALUE=DATE:20270213", "UID:b\nSUMMARY:Birthday\nDTSTART;VALUE=DATE:19900305\nRRULE:FREQ=YEARLY");
+  const [trip, birthday] = read(
+    "UID:a\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20270210\nDTEND;VALUE=DATE:20270213",
+    "UID:b\nSUMMARY:Birthday\nDTSTART;VALUE=DATE:19900305\nRRULE:FREQ=YEARLY",
+  );
   assert.deepEqual([trip!.start_ts, trip!.end_ts, trip!.all_day], ["2027-02-10", "2027-02-13", 1]);
   assert.deepEqual([birthday!.start_ts, birthday!.end_ts], ["2027-03-05", "2027-03-06"]);
 });
@@ -77,5 +94,7 @@ test("events are picked by day, and copies of family events are dropped", () => 
   assert.deepEqual(pickDays([allDay, lateShow], "2027-02-11", "2027-02-11").length, 2);
   assert.deepEqual(pickDays([allDay, lateShow], "2027-02-12", "2027-02-14"), [], "both ended the day before");
   assert.deepEqual(pickDays([allDay], "2027-02-01", "2027-02-09"), []);
-  assert.deepEqual(dropCopies([lateShow, allDay], [timed("show ", "2027-02-12T01:00:00Z", "2027-02-12T05:00:00Z")]), [allDay]);
+  assert.deepEqual(dropCopies([lateShow, allDay], [timed("show ", "2027-02-12T01:00:00Z", "2027-02-12T05:00:00Z")]), [
+    allDay,
+  ]);
 });

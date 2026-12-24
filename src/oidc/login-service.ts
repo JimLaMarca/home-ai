@@ -61,7 +61,9 @@ export function isTokenRequest(route: string): boolean {
  */
 export function createLoginService({ homeOrigin, apps, auth, users, keys }: LoginServiceOptions): LoginService {
   // An app's ID here is also its client ID in the protocol.
-  const clientApps = apps.flatMap((app) => (app.kind === "external" && app.app.login ? [{ ...app, login: app.app.login }] : []));
+  const clientApps = apps.flatMap((app) =>
+    app.kind === "external" && app.app.login ? [{ ...app, login: app.app.login }] : [],
+  );
 
   const configuration: Configuration = {
     adapter: MemoryStorage,
@@ -91,7 +93,14 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
       resourceIndicators: { enabled: false },
       rpInitiatedLogout: { enabled: false },
     },
-    ttl: { AuthorizationCode: 60, AccessToken: 5 * 60, IdToken: 5 * 60, Interaction: 30 * 60, Session: 60 * 60, Grant: 60 * 60 },
+    ttl: {
+      AuthorizationCode: 60,
+      AccessToken: 5 * 60,
+      IdToken: 5 * 60,
+      Interaction: 30 * 60,
+      Session: 60 * 60,
+      Grant: 60 * 60,
+    },
     interactions: { url: (_context, interaction) => `${MOUNT_PATH}/interaction/${interaction.uid}` },
     findAccount: async (context, username) => {
       const user = await users.get(username);
@@ -111,7 +120,10 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
     renderError: (context, _details, error) => {
       console.error(`[oidc] ${error.name}: ${error.message}`);
       context.type = "html";
-      context.body = buildMessagePage("Couldn't sign you in", "That sign-in expired or wasn't valid. Go back to the home page and try again.");
+      context.body = buildMessagePage(
+        "Couldn't sign you in",
+        "That sign-in expired or wasn't valid. Go back to the home page and try again.",
+      );
     },
   };
 
@@ -122,7 +134,11 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
   /**
    * Step 2: decides whether the person at this browser gets into the app.
    */
-  async function handleInteraction(request: http.IncomingMessage, response: http.ServerResponse, url: URL): Promise<void> {
+  async function handleInteraction(
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+    url: URL,
+  ): Promise<void> {
     const requester = await auth.identify(request.headers.cookie);
     if (!requester.user) return redirectTo(response, `/login?next=${encodeURIComponent(url.pathname)}`);
 
@@ -145,7 +161,8 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
         return redirectTo(response, "/");
       }
     }
-    if (!PUBLIC_ROUTES.some((route) => route.test(`${request.method} ${url.pathname}`))) return sendError(response, 404, "Not found");
+    if (!PUBLIC_ROUTES.some((route) => route.test(`${request.method} ${url.pathname}`)))
+      return sendError(response, 404, "Not found");
 
     // The library remembers who signed in last, in its own cookie. Leave that out, so the home
     // login always decides, even when two people share a browser.

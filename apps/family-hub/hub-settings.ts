@@ -20,7 +20,9 @@ export function buildHubSettings({ calendarLink, hasWeather, hasRooms }: HubOpti
   if (calendarLink) checkCalendarLink(calendarLink);
   const settings = {
     port: 8138,
-    calendars: calendarLink ? [{ id: "family", label: "Family", color: "#5BC9F0", kind: "ics", url: calendarLink }] : [],
+    calendars: calendarLink
+      ? [{ id: "family", label: "Family", color: "#5BC9F0", kind: "ics", url: calendarLink }]
+      : [],
     ...(hasWeather ? { weather_base: FEEDS_URL } : {}),
     ...(hasRooms ? { climate_base: FEEDS_URL } : {}),
     // Without a panel, a card has no place on the screen. The page opens when you tap its title.
@@ -38,6 +40,8 @@ function checkCalendarLink(calendarLink: string): void {
   }
   const { hostname, pathname } = new URL(calendarLink);
   if (hostname === "calendar.google.com" && !pathname.endsWith(".ics")) {
-    throw new Error('HOME_AI_FAMILY_CALENDAR_LINK is the wrong Google link. Copy the one called "Secret address in iCal format".');
+    throw new Error(
+      'HOME_AI_FAMILY_CALENDAR_LINK is the wrong Google link. Copy the one called "Secret address in iCal format".',
+    );
   }
 }

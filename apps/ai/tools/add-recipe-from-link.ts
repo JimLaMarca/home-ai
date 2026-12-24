@@ -1,6 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { connectToMealie, getIngredientLines, KITCHEN_TOOL, KitchenError, replyFromKitchen, type Category, type Mealie } from "./shared/mealie.ts";
+import {
+  connectToMealie,
+  getIngredientLines,
+  KITCHEN_TOOL,
+  KitchenError,
+  replyFromKitchen,
+  type Category,
+  type Mealie,
+} from "./shared/mealie.ts";
 
 /**
  * Reading the page twice (a check, then the real thing) and fetching its photo can be slow.
@@ -16,7 +24,7 @@ const PREVIEW_TOOL = "preview_recipe_from_link";
 
 const linkSchema = {
   link: z.string().describe("The recipe page's full address"),
-  category: z.string().optional().describe("One of Kitchen's categories, like \"Dinner\". Only if the user names one"),
+  category: z.string().optional().describe('One of Kitchen\'s categories, like "Dinner". Only if the user names one'),
 };
 
 type LinkRequest = { link: string; category?: string | undefined };
@@ -43,7 +51,9 @@ export function registerAddRecipeFromLink(server: McpServer, mealie: Mealie = co
   async function checkLink({ link, category }: LinkRequest) {
     const { href } = parseLink(link);
     const chosenCategory = category?.trim() ? await findCategory(mealie, category) : null;
-    const saved = (await mealie.listRecipes()).find((recipe) => recipe.orgURL && simplifyLink(recipe.orgURL) === simplifyLink(href));
+    const saved = (await mealie.listRecipes()).find(
+      (recipe) => recipe.orgURL && simplifyLink(recipe.orgURL) === simplifyLink(href),
+    );
     if (saved) throw new KitchenError(`That recipe is already in Kitchen, as "${saved.name}". Nothing changed.`);
     const wasJustChecked = Date.now() - (checkedAt.get(href) ?? 0) < CHECK_STAYS_GOOD_MS;
     if (wasJustChecked) return { href, chosenCategory };
@@ -51,7 +61,9 @@ export function registerAddRecipeFromLink(server: McpServer, mealie: Mealie = co
     // Mealie saves an empty recipe when it can't find one on the page, so check first.
     const page = await mealie.testReadPage(href);
     if (!hasRecipe(page)) {
-      throw new KitchenError("Couldn't find a full recipe on that page, so nothing was saved. The site may block readers, or not list its recipe in a way Kitchen understands.");
+      throw new KitchenError(
+        "Couldn't find a full recipe on that page, so nothing was saved. The site may block readers, or not list its recipe in a way Kitchen understands.",
+      );
     }
     checkedAt.set(href, Date.now());
     return { href, chosenCategory, page };
@@ -82,7 +94,12 @@ export function registerAddRecipeFromLink(server: McpServer, mealie: Mealie = co
         "sees the recipe and approves it before anything is saved, so call this directly instead of asking first. " +
         "Only use a link the user gave you, exactly as they wrote it. You don't need to read the page yourself. If " +
         "they also want something changed, save it first and then use edit_recipe.",
-      _meta: { ...KITCHEN_TOOL, "home-ai/timeout-ms": TIMEOUT_MS, "home-ai/preview-tool": PREVIEW_TOOL, "home-ai/link-input": "link" },
+      _meta: {
+        ...KITCHEN_TOOL,
+        "home-ai/timeout-ms": TIMEOUT_MS,
+        "home-ai/preview-tool": PREVIEW_TOOL,
+        "home-ai/link-input": "link",
+      },
       inputSchema: linkSchema,
     },
     async (request) =>
@@ -117,7 +134,8 @@ function describePage(page: RecipePage, link: string, category: Category | null)
  */
 function parseLink(link: string): URL {
   const url = URL.parse(link.trim());
-  if (!url || !["http:", "https:"].includes(url.protocol)) throw new KitchenError(`"${link}" isn't a web address. Ask the user for the full link.`);
+  if (!url || !["http:", "https:"].includes(url.protocol))
+    throw new KitchenError(`"${link}" isn't a web address. Ask the user for the full link.`);
   return url;
 }
 
@@ -157,6 +175,9 @@ function hasRecipe(page: unknown): page is RecipePage {
 async function findCategory(mealie: Mealie, name: string): Promise<Category> {
   const categories = await mealie.listCategories();
   const category = categories.find((candidate) => candidate.name.toLowerCase() === name.trim().toLowerCase());
-  if (!category) throw new KitchenError(`Kitchen has no category "${name}". It has: ${categories.map((candidate) => candidate.name).join(", ") || "none"}.`);
+  if (!category)
+    throw new KitchenError(
+      `Kitchen has no category "${name}". It has: ${categories.map((candidate) => candidate.name).join(", ") || "none"}.`,
+    );
   return category;
 }

@@ -33,7 +33,8 @@ export const readableFolders = ["web", "apps/ai/web", "node_modules"].map((folde
  * @returns like "49 (7b287c7)", or "unknown" outside a git checkout
  */
 function getBuildNumber(): string {
-  const runGit = (...args: string[]) => execFileSync("git", args, { cwd: projectRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const runGit = (...args: string[]) =>
+    execFileSync("git", args, { cwd: projectRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try {
     return `${runGit("rev-list", "--count", "HEAD")} (${runGit("rev-parse", "--short", "HEAD")})`;
   } catch {

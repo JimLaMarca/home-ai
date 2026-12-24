@@ -70,9 +70,18 @@ export function ChatView({ chat, serverBusy, onStopped, onNewChat, onShowLogs }:
         onBackgroundClick={() => inputRef.current?.focus()}
       />
       {serverBusy && !chat.busy && (
-        <Box sx={{ paddingX: 2, color: "text.secondary", fontSize: 14 }}>Still working on an earlier message. Stop it to carry on.</Box>
+        <Box sx={{ paddingX: 2, color: "text.secondary", fontSize: 14 }}>
+          Still working on an earlier message. Stop it to carry on.
+        </Box>
       )}
-      <PromptBar inputRef={inputRef} disabled={running} running={running} onStop={stop} onClearScreen={chat.clearScreen} onSubmit={handleSubmit} />
+      <PromptBar
+        inputRef={inputRef}
+        disabled={running}
+        running={running}
+        onStop={stop}
+        onClearScreen={chat.clearScreen}
+        onSubmit={handleSubmit}
+      />
     </Box>
   );
 }

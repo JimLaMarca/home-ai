@@ -54,7 +54,10 @@ export class Scheduler {
     this.#isChecking = true;
     try {
       const jobs = this.#options.jobs.list();
-      this.#options.pages.cleanUp(jobs.map((job) => job.name), this.#getNow());
+      this.#options.pages.cleanUp(
+        jobs.map((job) => job.name),
+        this.#getNow(),
+      );
       for (const job of jobs) {
         const dueTime = findDueTime(job, this.#options.progress.get(job.name), this.#getNow());
         if (dueTime !== null) await this.#run(job, dueTime);
@@ -89,12 +92,15 @@ export class Scheduler {
     try {
       ({ text: message, pages: readPages } = await write(dropUsedNotes(job, earlier)));
     } catch (error) {
-      console.error(`[jobs] ${job.name}: couldn't write it (try ${current.tries} of ${MAX_TRIES}). ${describeError(error)}`);
+      console.error(
+        `[jobs] ${job.name}: couldn't write it (try ${current.tries} of ${MAX_TRIES}). ${describeError(error)}`,
+      );
       if (current.tries < MAX_TRIES) return;
     }
     const isWritten = message !== "";
     // A missing text could look like a quiet week, so after the last try it says that something's wrong.
-    if (!isWritten) message = `🏠 ${job.name}\n\nThe AI couldn't write this one. The reason is in the terminal where home-ai runs.`;
+    if (!isWritten)
+      message = `🏠 ${job.name}\n\nThe AI couldn't write this one. The reason is in the terminal where home-ai runs.`;
     for (const name of job.sendTo.filter((person) => !current.sentTo.includes(person))) {
       const person = findPerson(people, name);
       if (!person) {
@@ -115,7 +121,9 @@ export class Scheduler {
     if (isWritten && current.sentTo.length > 0) progress.save(job.name, { ...current, notesUsedUntil: startedAt });
 
     // If someone still has to get it on the next try, that text needs the same news.
-    const isDone = job.sendTo.every((name) => current.sentTo.includes(name)) || (current.sentTo.length > 0 && current.tries >= MAX_TRIES);
+    const isDone =
+      job.sendTo.every((name) => current.sentTo.includes(name)) ||
+      (current.sentTo.length > 0 && current.tries >= MAX_TRIES);
     if (isWritten && isDone && Object.keys(readPages).length > 0) pages.save(job.name, readPages);
   }
 }

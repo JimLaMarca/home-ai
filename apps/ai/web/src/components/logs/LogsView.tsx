@@ -25,9 +25,10 @@ export function LogsView({ tabIsShowing, showRunOwners }: LogsViewProps) {
   const selectedRun = logs.runs.find((run) => run.runId === logs.selectedRunId);
 
   const searchText = userSearch.trim().toLowerCase();
-  const shownRuns = showRunOwners && searchText
-    ? logs.runs.filter((run) => getRunOwnerLabel(run).toLowerCase().includes(searchText))
-    : logs.runs;
+  const shownRuns =
+    showRunOwners && searchText
+      ? logs.runs.filter((run) => getRunOwnerLabel(run).toLowerCase().includes(searchText))
+      : logs.runs;
 
   return (
     <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, height: "100%" }}>
@@ -43,7 +44,17 @@ export function LogsView({ tabIsShowing, showRunOwners }: LogsViewProps) {
         }}
       >
         {showRunOwners && (
-          <Box sx={{ padding: 1, borderBottom: 1, borderColor: "divider", position: "sticky", top: 0, zIndex: 1, backgroundColor: "background.default" }}>
+          <Box
+            sx={{
+              padding: 1,
+              borderBottom: 1,
+              borderColor: "divider",
+              position: "sticky",
+              top: 0,
+              zIndex: 1,
+              backgroundColor: "background.default",
+            }}
+          >
             <RunSearch value={userSearch} onChange={setUserSearch} />
           </Box>
         )}

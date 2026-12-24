@@ -6,10 +6,13 @@ test("reads the allowed sheets from the setting, by link or ID, with optional de
   const sheets = parseSheetList(
     "Food Planner (dinners, and recipes for them)=https://docs.google.com/spreadsheets/d/abc_123-x/edit?gid=1; budget = xyz789; broken; =nothing; bad=has spaces",
   );
-  assert.deepEqual([...sheets], [
-    ["food planner", { spreadsheetId: "abc_123-x", about: "dinners, and recipes for them" }],
-    ["budget", { spreadsheetId: "xyz789", about: undefined }],
-  ]);
+  assert.deepEqual(
+    [...sheets],
+    [
+      ["food planner", { spreadsheetId: "abc_123-x", about: "dinners, and recipes for them" }],
+      ["budget", { spreadsheetId: "xyz789", about: undefined }],
+    ],
+  );
   assert.equal(parseSheetList(undefined).size, 0);
 });
 
@@ -22,8 +25,15 @@ test("lays out rows with row numbers, keeps the header, and skips empty rows", (
 });
 
 test("search keeps only matching rows, plus the header", () => {
-  const rows = [["Dinner", "Recipes"], ["Kale Soup", "link"], ["Salad", "book"]];
-  assert.equal(formatRows("Recipes", rows, "SOUP"), "# Recipes\nRow 1 (header): Dinner | Recipes\nRow 2: Kale Soup | link");
+  const rows = [
+    ["Dinner", "Recipes"],
+    ["Kale Soup", "link"],
+    ["Salad", "book"],
+  ];
+  assert.equal(
+    formatRows("Recipes", rows, "SOUP"),
+    "# Recipes\nRow 1 (header): Dinner | Recipes\nRow 2: Kale Soup | link",
+  );
   assert.match(formatRows("Recipes", rows, "pizza"), /No rows contain "pizza"/);
   assert.equal(formatRows("Empty", []), 'The "Empty" tab is empty.');
 });

@@ -47,7 +47,8 @@ export const api = {
       body: JSON.stringify({ id, decision, message } satisfies ApprovalRequestBody),
     }),
   stopChat: () => postAction<{ ok: true }>("/ai/api/stop"),
-  deleteLog: (runId: string) => requestJson<{ deleted: string }>(`/ai/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
+  deleteLog: (runId: string) =>
+    requestJson<{ deleted: string }>(`/ai/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
   listJobs: () => requestJson<JobsResponse>("/ai/api/jobs"),
   deleteJob: (name: string) => requestJson<JobsResponse>(getJobUrl(name), { method: "DELETE" }),
   sendJobNow: (name: string) => postAction<JobsResponse>(`${getJobUrl(name)}/send`),
@@ -71,7 +72,11 @@ export const api = {
    * @param signal gives up on the stream, for when it has gone quiet
    * @returns once the stream ends
    */
-  async sendChatMessage(request: ChatRequest, onEvent: (event: ChatEvent) => void, signal?: AbortSignal): Promise<void> {
+  async sendChatMessage(
+    request: ChatRequest,
+    onEvent: (event: ChatEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const response = await fetch("/ai/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json" },

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AuthStatus, ChangePersonRequest, CreatedLink, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
+import type {
+  AuthStatus,
+  ChangePersonRequest,
+  CreatedLink,
+  CreateInviteRequest,
+  PeopleList,
+} from "../../../src/http/protocol.ts";
 import { requestJson } from "../../shared/request";
 
 /**

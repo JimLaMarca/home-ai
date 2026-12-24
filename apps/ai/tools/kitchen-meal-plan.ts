@@ -2,7 +2,15 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { describeCalendarDate, parseCalendarDate, toCalendarDate } from "../shared/calendar-date.ts";
 import { findRecipeByName } from "./shared/find-recipe.ts";
-import { connectToMealie, getShoppingLines, KITCHEN_TOOL, KitchenError, replyFromKitchen, type Mealie, type PlannedMeal } from "./shared/mealie.ts";
+import {
+  connectToMealie,
+  getShoppingLines,
+  KITCHEN_TOOL,
+  KitchenError,
+  replyFromKitchen,
+  type Mealie,
+  type PlannedMeal,
+} from "./shared/mealie.ts";
 
 /**
  * How far ahead a meal can be planned. Further than this is most likely a wrong year.
@@ -19,12 +27,16 @@ const dateSchema = z.string().describe("Like 2026-12-25. Check today's date with
  * @param mealie the recipe app behind Kitchen (tests pass a pretend one)
  * @param getNow the current time (tests pass a fixed one)
  */
-export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = connectToMealie(), getNow: () => Date = () => new Date()): void {
+export function registerKitchenMealPlan(
+  server: McpServer,
+  mealie: Mealie = connectToMealie(),
+  getNow: () => Date = () => new Date(),
+): void {
   server.registerTool(
     "read_meal_plan",
     {
       description:
-        "See which meals are planned in Kitchen, such as \"what's for dinner this week?\". Set includeIngredients to " +
+        'See which meals are planned in Kitchen, such as "what\'s for dinner this week?". Set includeIngredients to ' +
         "also get what to buy for each meal, for adding a week's food to the grocery list.",
       annotations: { readOnlyHint: true }, // runs without asking the user
       _meta: KITCHEN_TOOL,
@@ -40,7 +52,8 @@ export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = conn
         needDate(to);
         if (from > to) throw new KitchenError("The first day has to come before the last one.");
         const meals = await mealie.listMeals(from, to);
-        const range = from === to ? describeCalendarDate(from) : `${describeCalendarDate(from)} to ${describeCalendarDate(to)}`;
+        const range =
+          from === to ? describeCalendarDate(from) : `${describeCalendarDate(from)} to ${describeCalendarDate(to)}`;
         if (meals.length === 0) return `Nothing is planned for ${range}.`;
         const ingredients = includeIngredients ? await readIngredients(mealie, meals) : null;
         return meals
@@ -58,7 +71,7 @@ export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = conn
       title: "Add this to your meal plan in Kitchen?",
       description:
         "Put one of the user's recipes on a day in Kitchen's meal plan. When the user says what they want to eat on " +
-        "a day, that's a request to add it. Never ask \"shall I add it?\" in your reply: call this, and the app " +
+        'a day, that\'s a request to add it. Never ask "shall I add it?" in your reply: call this, and the app ' +
         "itself shows the user the recipe and the day to approve before anything changes. " +
         "Find the recipe with search_recipes and work out the day with get_time first.",
       _meta: KITCHEN_TOOL,
@@ -74,9 +87,11 @@ export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = conn
         const recipe = await findRecipeByName(mealie, name);
         const sameMeal = (await mealie.listMeals(date, date)).filter((planned) => planned.entryType === meal);
         const when = `${meal} on ${describeCalendarDate(date)}`;
-        if (sameMeal.some((planned) => planned.recipe?.id === recipe.id)) return `${recipe.name} is already planned for ${when}. Nothing changed.`;
+        if (sameMeal.some((planned) => planned.recipe?.id === recipe.id))
+          return `${recipe.name} is already planned for ${when}. Nothing changed.`;
         await mealie.addMeal(date, meal, recipe.id);
-        const alsoPlanned = sameMeal.length > 0 ? ` Also planned for that meal: ${sameMeal.map(getMealName).join(", ")}.` : "";
+        const alsoPlanned =
+          sameMeal.length > 0 ? ` Also planned for that meal: ${sameMeal.map(getMealName).join(", ")}.` : "";
         return `Added ${recipe.name} for ${when}.${alsoPlanned}\n${await describeShoppingList(mealie, recipe.slug)}`;
       }),
   );
@@ -128,7 +143,9 @@ function needDate(date: string): Date {
 function needUpcomingDate(date: string, now: Date): void {
   const parsed = needDate(date);
   const today = toCalendarDate(now);
-  if (date < today) throw new KitchenError(`${describeCalendarDate(date)} has passed. Today is ${describeCalendarDate(today)}.`);
+  if (date < today)
+    throw new KitchenError(`${describeCalendarDate(date)} has passed. Today is ${describeCalendarDate(today)}.`);
   const daysAhead = (parsed.getTime() - now.getTime()) / (24 * 60 * 60 * 1000);
-  if (daysAhead > MAX_DAYS_AHEAD) throw new KitchenError(`${describeCalendarDate(date)} is too far ahead. Today is ${describeCalendarDate(today)}.`);
+  if (daysAhead > MAX_DAYS_AHEAD)
+    throw new KitchenError(`${describeCalendarDate(date)} is too far ahead. Today is ${describeCalendarDate(today)}.`);
 }

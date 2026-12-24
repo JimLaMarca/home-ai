@@ -23,7 +23,16 @@ import { buildSessionCookie } from "../auth/session-cookie.ts";
 import { UserError, type UserRecord, type UserStore } from "../auth/users.ts";
 import type { PersonalCalendars } from "../calendars/personal-calendars.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../http/json.ts";
-import type { AuthStatus, CreatedLink, Invite, InviteDetails, PasswordResetDetails, PeopleList, Person, UsernameCheck } from "../http/protocol.ts";
+import type {
+  AuthStatus,
+  CreatedLink,
+  Invite,
+  InviteDetails,
+  PasswordResetDetails,
+  PeopleList,
+  Person,
+  UsernameCheck,
+} from "../http/protocol.ts";
 import type { InviteLink, LinkRecord, LinkStore, PasswordResetLink } from "./one-time-links.ts";
 
 const MAX_NOTE_LENGTH = 60;
@@ -49,7 +58,16 @@ function describeInvite({ id, note, apps, createdBy, expiresAt }: InviteLink): I
   return { id, note, apps, createdBy, expiresAt: new Date(expiresAt).toISOString() };
 }
 
-export function createPeopleRoutes({ auth, users, calendars, invites, passwordResets, linkOrigin, apps, secure }: PeopleRoutesOptions) {
+export function createPeopleRoutes({
+  auth,
+  users,
+  calendars,
+  invites,
+  passwordResets,
+  linkOrigin,
+  apps,
+  secure,
+}: PeopleRoutesOptions) {
   /**
    * Checks a list of app IDs from a request.
    *
@@ -66,7 +84,10 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
    * Finds the invite or password reset with this secret. It stops working if whoever sent it
    * isn't an admin anymore.
    */
-  async function findWorkingLink<Link extends LinkRecord<object>>(links: LinkStore<Link>, token: string): Promise<Link | undefined> {
+  async function findWorkingLink<Link extends LinkRecord<object>>(
+    links: LinkStore<Link>,
+    token: string,
+  ): Promise<Link | undefined> {
     const link = links.find(token);
     const sender = link && (await users.get(link.createdBy));
     return sender?.admin ? link : undefined;
@@ -85,7 +106,12 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
    */
   async function sendSignedIn(response: http.ServerResponse, user: UserRecord, password: string): Promise<void> {
     response.setHeader("set-cookie", buildSessionCookie(await auth.startSession(user.username, password), secure));
-    sendJson(response, 200, { required: true, authenticated: true, user: user.username, admin: user.admin } satisfies AuthStatus);
+    sendJson(response, 200, {
+      required: true,
+      authenticated: true,
+      user: user.username,
+      admin: user.admin,
+    } satisfies AuthStatus);
   }
 
   async function checkInvite(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
@@ -102,7 +128,9 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
   async function checkUsername(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     const body = await readJsonBody(request);
     if (!(await findWorkingLink(invites, asString(body.token)))) return sendError(response, 410, DEAD_INVITE);
-    sendJson(response, 200, { problem: await users.getInvitedNameProblem(asString(body.username)) } satisfies UsernameCheck);
+    sendJson(response, 200, {
+      problem: await users.getInvitedNameProblem(asString(body.username)),
+    } satisfies UsernameCheck);
   }
 
   async function acceptInvite(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
@@ -147,7 +175,12 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
     await sendSignedIn(response, user, password);
   }
 
-  async function createInvite(request: http.IncomingMessage, response: http.ServerResponse, origin: string, admin: string): Promise<void> {
+  async function createInvite(
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+    origin: string,
+    admin: string,
+  ): Promise<void> {
     const body = await readJsonBody(request);
     const note = asString(body.note).trim().slice(0, MAX_NOTE_LENGTH);
     const { link, token } = invites.create({ note, apps: readAppIds(body.apps), createdBy: admin });
@@ -159,10 +192,16 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
    * Makes a link for picking a new password. The old password works until they use it. A newer
    * link replaces an older one.
    */
-  async function createPasswordReset(response: http.ServerResponse, username: string, origin: string, admin: string): Promise<void> {
+  async function createPasswordReset(
+    response: http.ServerResponse,
+    username: string,
+    origin: string,
+    admin: string,
+  ): Promise<void> {
     const user = await users.get(username);
     if (!user) throw new UserError(`No user "${username}".`);
-    for (const oldLink of passwordResets.list().filter((link) => link.userId === user.id)) passwordResets.cancel(oldLink.id);
+    for (const oldLink of passwordResets.list().filter((link) => link.userId === user.id))
+      passwordResets.cancel(oldLink.id);
     const { link, token } = passwordResets.create({ userId: user.id, username: user.username, createdBy: admin });
     console.log(`[people] ${admin} made a password reset link for ${user.username}`);
     sendJson(response, 200, buildCreatedLink("reset-password", token, link.expiresAt, origin));
@@ -172,7 +211,8 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
     const body = await readJsonBody(request);
     const newApps = body.apps === undefined || body.apps === null ? body.apps : readAppIds(body.apps);
     if (typeof body.admin === "boolean") {
-      if (username === admin && !body.admin) throw new UserError("You can't stop being an admin yourself. Another admin can do it.");
+      if (username === admin && !body.admin)
+        throw new UserError("You can't stop being an admin yourself. Another admin can do it.");
       await users.setAdmin(username, body.admin);
     }
     if (newApps !== undefined) await users.setApps(username, newApps);
@@ -196,7 +236,10 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
     const isAdmin = (username: string) => people.some((user) => user.username === username && user.admin);
     sendJson(response, 200, {
       people: people.map(describePerson),
-      invites: invites.list().filter((invite) => isAdmin(invite.createdBy)).map(describeInvite), // the rest don't work
+      invites: invites
+        .list()
+        .filter((invite) => isAdmin(invite.createdBy))
+        .map(describeInvite), // the rest don't work
       apps: apps.map(({ id, name }) => ({ id, name })),
     } satisfies PeopleList);
   }
@@ -206,7 +249,12 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
    *
    * @returns false if it isn't one of these routes
    */
-  async function routeAdminRequest(request: http.IncomingMessage, response: http.ServerResponse, url: URL, admin: string): Promise<boolean> {
+  async function routeAdminRequest(
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+    url: URL,
+    admin: string,
+  ): Promise<boolean> {
     const [, , section, rawName, action, ...rest] = url.pathname.split("/"); // "/api/people/dani/sign-out"
     const name = normalizeUsername(rawName ?? "");
     const route = [request.method, section, ...(rawName ? ["<name>"] : []), ...(action ? [action] : [])].join(" ");
@@ -265,12 +313,22 @@ export function createPeopleRoutes({ auth, users, calendars, invites, passwordRe
      *
      * @returns false if it isn't one of these routes
      */
-    handleAdminRequest(request: http.IncomingMessage, response: http.ServerResponse, url: URL, requester: Identity): Promise<boolean> {
+    handleAdminRequest(
+      request: http.IncomingMessage,
+      response: http.ServerResponse,
+      url: URL,
+      requester: Identity,
+    ): Promise<boolean> {
       return sendUserErrors(response, async () => {
         if (!/^\/api\/(people|invites)(\/|$)/.test(url.pathname)) return false;
         const { user, admin } = requester;
         if (!admin) sendError(response, 403, "Only admins can manage people.");
-        else if (!user) sendError(response, 403, "There are no accounts yet. Make the first one in the terminal: npm run user -- add <name>");
+        else if (!user)
+          sendError(
+            response,
+            403,
+            "There are no accounts yet. Make the first one in the terminal: npm run user -- add <name>",
+          );
         else return routeAdminRequest(request, response, url, user);
         return true;
       });

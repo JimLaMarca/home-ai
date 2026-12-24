@@ -2,10 +2,10 @@
 
 A server for your home: one login, a home page, and apps behind it. It all runs on this computer.
 
-| App | What it is | Where |
-|---|---|---|
-| [AI](apps/ai/README.md) | A chat assistant that runs on a local model | `/ai/` |
-| [Kitchen](apps/kitchen/README.md) | Recipes, meal plans and shopping lists, using [Mealie](https://mealie.io) | port 9925 |
+| App                                     | What it is                                                                                 | Where     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ | --------- |
+| [AI](apps/ai/README.md)                 | A chat assistant that runs on a local model                                                | `/ai/`    |
+| [Kitchen](apps/kitchen/README.md)       | Recipes, meal plans and shopping lists, using [Mealie](https://mealie.io)                  | port 9925 |
 | [Family Hub](apps/family-hub/README.md) | The family calendar and to-dos, using [Family Hub](https://github.com/drench44/family-hub) | port 8138 |
 
 ## Running it
@@ -44,16 +44,16 @@ Settings go in `.env`. Copy `.env.example` to start; it explains each one.
 To use the server from other devices, set `HOME_AI_HOST=0.0.0.0`, then install the certificate from
 `https://<this computer>.local:4321/ca.crt` once on each device.
 
-| Command | What it does |
-|---|---|
-| `npm start` | Builds the pages, then starts Kitchen, Family Hub and the server |
-| `npm run start-low` | The same, with a lighter AI model |
-| `npm run dev` | The same for development, with instant reloads, at http://localhost:5173 |
-| `npm run chat` | The AI in the terminal |
-| `npm run user` | Accounts: add, remove, passwords, who can open which app |
-| `npm run kitchen:up` / `kitchen:down` | Starts and stops only Kitchen, by hand |
-| `npm run family-hub:up` / `family-hub:down` | The same for Family Hub |
-| `npm run typecheck` / `npm test` | Checks |
+| Command                                     | What it does                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| `npm start`                                 | Builds the pages, then starts Kitchen, Family Hub and the server         |
+| `npm run start-low`                         | The same, with a lighter AI model                                        |
+| `npm run dev`                               | The same for development, with instant reloads, at http://localhost:5173 |
+| `npm run chat`                              | The AI in the terminal                                                   |
+| `npm run user`                              | Accounts: add, remove, passwords, who can open which app                 |
+| `npm run kitchen:up` / `kitchen:down`       | Starts and stops only Kitchen, by hand                                   |
+| `npm run family-hub:up` / `family-hub:down` | The same for Family Hub                                                  |
+| `npm run typecheck` / `npm test`            | Checks                                                                   |
 
 ## How login works
 

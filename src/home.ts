@@ -89,10 +89,35 @@ function buildAuthStatus(requester: Identity): AuthStatus {
  * Makes the main port's request handler.
  */
 export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, calendars, invites, passwordResets, linkOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
+  const {
+    auth,
+    users,
+    calendars,
+    invites,
+    passwordResets,
+    linkOrigin,
+    apps,
+    unavailableApps,
+    loginService,
+    readServerStatus,
+    port,
+    allowedHosts,
+    secure,
+    caFile,
+    webFolder,
+  } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
 
-  const peopleRoutes = createPeopleRoutes({ auth, users, calendars, invites, passwordResets, linkOrigin, apps, secure });
+  const peopleRoutes = createPeopleRoutes({
+    auth,
+    users,
+    calendars,
+    invites,
+    passwordResets,
+    linkOrigin,
+    apps,
+    secure,
+  });
 
   function buildMe(requester: Identity): Me {
     const tiles = apps
@@ -116,13 +141,26 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
     const isApiCall = appPath.startsWith("/api/");
     if (!canOpenApp(requester, app.access)) {
       const isSignedOut = requester.user === null;
-      if (isApiCall) return isSignedOut ? sendError(response, 401, "Not signed in") : sendError(response, 403, "You don't have access to this app.");
+      if (isApiCall)
+        return isSignedOut
+          ? sendError(response, 401, "Not signed in")
+          : sendError(response, 403, "You don't have access to this app.");
       if (isSignedOut) return redirectTo(response, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
-      return sendMessagePage(response, 403, "No access", `Your account can't open ${app.name}. Ask whoever runs this server.`);
+      return sendMessagePage(
+        response,
+        403,
+        "No access",
+        `Your account can't open ${app.name}. Ask whoever runs this server.`,
+      );
     }
     if (unavailableApps.has(app.id)) {
       if (isApiCall) return sendError(response, 503, `${app.name} isn't running.`);
-      return sendMessagePage(response, 503, `${app.name} isn't running`, "It failed to start. The server's terminal says why.");
+      return sendMessagePage(
+        response,
+        503,
+        `${app.name} isn't running`,
+        "It failed to start. The server's terminal says why.",
+      );
     }
     return app.app.handleRequest({ request, response, path: appPath, requester });
   }
@@ -140,7 +178,12 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
     console.log(`[auth] ${result.user} signed in from ${ip}`);
     response.setHeader("set-cookie", buildSessionCookie(result.token, secure));
     const user = await users.get(result.user);
-    sendJson(response, 200, { required: true, authenticated: true, user: result.user, admin: user?.admin ?? false } satisfies AuthStatus);
+    sendJson(response, 200, {
+      required: true,
+      authenticated: true,
+      user: result.user,
+      admin: user?.admin ?? false,
+    } satisfies AuthStatus);
   }
 
   /**
@@ -152,13 +195,20 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
     const url = new URL(request.url ?? "/", `${secure ? "https" : "http"}://${request.headers.host}`);
     const route = `${request.method} ${url.pathname}`;
 
-    if (request.method === "POST" && !isTokenRequest(route) && !request.headers["content-type"]?.startsWith("application/json")) {
+    if (
+      request.method === "POST" &&
+      !isTokenRequest(route) &&
+      !request.headers["content-type"]?.startsWith("application/json")
+    ) {
       return sendError(response, 415, "POST bodies must be application/json");
     }
 
     // The CA certificate is public on purpose: devices download it here to trust this server.
     if (route === "GET /ca.crt" && existsSync(caFile)) {
-      response.writeHead(200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="home-ai-ca.crt"' });
+      response.writeHead(200, {
+        "content-type": "application/x-x509-ca-cert",
+        "content-disposition": 'attachment; filename="home-ai-ca.crt"',
+      });
       return void response.end(await readFile(caFile));
     }
 
@@ -169,20 +219,28 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
     const cookies = request.headers.cookie;
     if (route === "GET /api/auth") return sendJson(response, 200, buildAuthStatus(await auth.identify(cookies)));
     if (route === "GET /api/login-target") {
-      return sendJson(response, 200, { url: getSafeNextUrl(url.searchParams.get("next"), url.origin, appOrigins) } satisfies LoginTarget);
+      return sendJson(response, 200, {
+        url: getSafeNextUrl(url.searchParams.get("next"), url.origin, appOrigins),
+      } satisfies LoginTarget);
     }
     if (route === "POST /api/login") return handleLogin(request, response);
     if (route === "POST /api/logout") {
       await auth.logout(cookies);
       response.setHeader("set-cookie", buildClearedSessionCookie(secure));
-      return sendJson(response, 200, { required: await auth.required(), authenticated: false, user: null, admin: false } satisfies AuthStatus);
+      return sendJson(response, 200, {
+        required: await auth.required(),
+        authenticated: false,
+        user: null,
+        admin: false,
+      } satisfies AuthStatus);
     }
 
     if (await peopleRoutes.handlePublicRequest(request, response, route)) return;
 
     // Everything else under /api needs a signed-in user (when login is required).
     const requester = await auth.identify(cookies);
-    if (url.pathname.startsWith("/api/") && requester.required && !requester.user) return sendError(response, 401, "Not signed in");
+    if (url.pathname.startsWith("/api/") && requester.required && !requester.user)
+      return sendError(response, 401, "Not signed in");
 
     if (route === "POST /api/logout-everywhere") {
       if (requester.user) {
@@ -190,7 +248,12 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
         console.log(`[auth] ${requester.user} signed out everywhere`);
       }
       response.setHeader("set-cookie", buildClearedSessionCookie(secure));
-      return sendJson(response, 200, { required: requester.required, authenticated: false, user: null, admin: false } satisfies AuthStatus);
+      return sendJson(response, 200, {
+        required: requester.required,
+        authenticated: false,
+        user: null,
+        admin: false,
+      } satisfies AuthStatus);
     }
     if (route === "GET /api/me") return sendJson(response, 200, buildMe(requester));
     if (route === "GET /api/server-status") {

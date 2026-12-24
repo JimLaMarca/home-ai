@@ -14,7 +14,13 @@ export type RecipeSummary = {
 /**
  * One ingredient line. Mealie can split it into parts, but display is always the whole line.
  */
-export type Ingredient = { display?: string | null; note?: string | null; quantity?: number | null; unit?: unknown; food?: unknown };
+export type Ingredient = {
+  display?: string | null;
+  note?: string | null;
+  quantity?: number | null;
+  unit?: unknown;
+  food?: unknown;
+};
 export type Recipe = RecipeSummary & {
   recipeServings?: number | null;
   recipeIngredient: Ingredient[];
@@ -25,7 +31,13 @@ export type Recipe = RecipeSummary & {
   notes: { title: string; text: string }[] | null;
 };
 export type Meal = "breakfast" | "lunch" | "dinner" | "side";
-export type PlannedMeal = { date: string; entryType: string; title: string; text: string; recipe: { id: string; slug: string; name: string } | null };
+export type PlannedMeal = {
+  date: string;
+  entryType: string;
+  title: string;
+  text: string;
+  recipe: { id: string; slug: string; name: string } | null;
+};
 
 /**
  * A Kitchen problem the model can pass on to the user, in plain words.
@@ -55,7 +67,9 @@ export class Mealie {
   }
 
   async listRecipes(): Promise<RecipeSummary[]> {
-    return (await this.#send<{ items: RecipeSummary[] }>("GET", "/api/recipes?perPage=-1&orderBy=name&orderDirection=asc")).items;
+    return (
+      await this.#send<{ items: RecipeSummary[] }>("GET", "/api/recipes?perPage=-1&orderBy=name&orderDirection=asc")
+    ).items;
   }
 
   /**
@@ -106,7 +120,22 @@ export class Mealie {
   /**
    * Replaces some of a recipe's fields. Changing the name changes its slug too.
    */
-  async updateRecipe(slug: string, changes: Partial<Pick<Recipe, "name" | "recipeIngredient" | "recipeInstructions" | "notes" | "recipeServings" | "prepTime" | "performTime" | "totalTime">>): Promise<void> {
+  async updateRecipe(
+    slug: string,
+    changes: Partial<
+      Pick<
+        Recipe,
+        | "name"
+        | "recipeIngredient"
+        | "recipeInstructions"
+        | "notes"
+        | "recipeServings"
+        | "prepTime"
+        | "performTime"
+        | "totalTime"
+      >
+    >,
+  ): Promise<void> {
     await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, changes);
   }
 
@@ -118,11 +147,16 @@ export class Mealie {
   }
 
   async setCategory(slug: string, { id, name, slug: categorySlug }: Category): Promise<void> {
-    await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, { recipeCategory: [{ id, name, slug: categorySlug }] });
+    await this.#send("PATCH", `/api/recipes/${encodeURIComponent(slug)}`, {
+      recipeCategory: [{ id, name, slug: categorySlug }],
+    });
   }
 
   async #send<T>(method: string, apiPath: string, body?: unknown, timeoutMs = 10_000): Promise<T> {
-    if (!this.#token) throw new KitchenError("The AI isn't connected to Kitchen yet. Run `npm run kitchen:connect-ai`, then restart the server.");
+    if (!this.#token)
+      throw new KitchenError(
+        "The AI isn't connected to Kitchen yet. Run `npm run kitchen:connect-ai`, then restart the server.",
+      );
     let response: Response;
     try {
       response = await fetch(this.#baseUrl + apiPath, {
@@ -135,8 +169,12 @@ export class Mealie {
       if ((error as Error).name === "TimeoutError") throw new KitchenError("Kitchen took too long to answer.");
       throw new KitchenError("Kitchen isn't running. Open OrbStack or Docker Desktop, then restart home-ai.");
     }
-    if (response.status === 403) throw new KitchenError("Kitchen didn't allow that. The recipe may be locked by its owner.");
-    if (response.status === 401) throw new KitchenError("Kitchen no longer accepts the AI's token. Run `npm run kitchen:connect-ai` again, then restart the server.");
+    if (response.status === 403)
+      throw new KitchenError("Kitchen didn't allow that. The recipe may be locked by its owner.");
+    if (response.status === 401)
+      throw new KitchenError(
+        "Kitchen no longer accepts the AI's token. Run `npm run kitchen:connect-ai` again, then restart the server.",
+      );
     if (!response.ok) throw new KitchenError(`Kitchen answered with an error (${response.status}).`);
     return (await response.json()) as T;
   }
@@ -148,7 +186,11 @@ export class Mealie {
  */
 export function getShoppingLines(recipe: Recipe): string[] {
   const ownList = recipe.notes?.find((note) => note.title.toLowerCase().startsWith("shopping list"));
-  if (ownList) return ownList.text.split("\n").map((line) => line.replace(/^[\s\-*•]+/, "").trim()).filter(Boolean);
+  if (ownList)
+    return ownList.text
+      .split("\n")
+      .map((line) => line.replace(/^[\s\-*•]+/, "").trim())
+      .filter(Boolean);
   return getIngredientLines(recipe);
 }
 
@@ -174,7 +216,8 @@ export async function replyFromKitchen(work: () => Promise<string>) {
   try {
     return { content: [{ type: "text" as const, text: await work() }] };
   } catch (error) {
-    const message = error instanceof KitchenError ? error.message : `Something went wrong with Kitchen: ${(error as Error).message}`;
+    const message =
+      error instanceof KitchenError ? error.message : `Something went wrong with Kitchen: ${(error as Error).message}`;
     return { content: [{ type: "text" as const, text: message }], isError: true };
   }
 }

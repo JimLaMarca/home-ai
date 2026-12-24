@@ -28,7 +28,9 @@ class GroceryError extends Error {}
  * One item as the model may send it: plain text, or an object like {"name": "garlic"}, which
  * some models produce. Both become plain text before anything else sees them.
  */
-const itemSchema = z.union([z.string(), z.object({ name: z.string() })]).transform((item) => (typeof item === "string" ? item : item.name));
+const itemSchema = z
+  .union([z.string(), z.object({ name: z.string() })])
+  .transform((item) => (typeof item === "string" ? item : item.name));
 
 /**
  * The grocery tools: read the list, add items, and check items off. They only ever touch the
@@ -51,7 +53,9 @@ export function registerGroceryList(server: McpServer, reminders: AppleReminders
       respond(async () => {
         const items = await reminders.readList(LIST_NAME, includeDone ?? false);
         if (items.length === 0) return `The ${LIST_NAME} list is empty.`;
-        return [`${LIST_NAME}:`, ...items.map((item) => `- ${item.title}${item.isCompleted ? " (done)" : ""}`)].join("\n");
+        return [`${LIST_NAME}:`, ...items.map((item) => `- ${item.title}${item.isCompleted ? " (done)" : ""}`)].join(
+          "\n",
+        );
       }),
   );
 
@@ -62,12 +66,12 @@ export function registerGroceryList(server: McpServer, reminders: AppleReminders
       description:
         `Add items to the user's grocery list (the "${LIST_NAME}" list in Apple Reminders). ` +
         "The user is shown exactly what you're adding and approves it before anything changes, so call this " +
-        "directly instead of asking \"shall I add these?\" first. " +
+        'directly instead of asking "shall I add these?" first. ' +
         "Items already on the list are skipped automatically. Only add things you actually found or the " +
         "user asked for: if a recipe is somewhere you can't read (like a book), tell the user instead of guessing. " +
-        "Write items the way a person writes a shopping list, not recipe lines: \"garlic\", not \"3 tbsp minced " +
-        "garlic\". Combine repeats, keep amounts only when they matter for buying (\"2 lb chicken thighs\", " +
-        "\"14 oz can crushed tomatoes\"), and leave out prep words like chopped or minced.",
+        'Write items the way a person writes a shopping list, not recipe lines: "garlic", not "3 tbsp minced ' +
+        'garlic". Combine repeats, keep amounts only when they matter for buying ("2 lb chicken thighs", ' +
+        '"14 oz can crushed tomatoes"), and leave out prep words like chopped or minced.',
       inputSchema: {
         items: z.array(itemSchema).min(1).max(MAX_ITEMS_PER_CALL).describe("One entry per item, as plain text"),
       },
@@ -138,7 +142,9 @@ export function cleanItems(items: string[]): string[] {
     const item = raw.replace(/^[\s\-*•]+/, "").trim();
     if (!item) continue;
     if (item.length > MAX_ITEM_LENGTH || /[\r\n]/.test(item)) {
-      throw new GroceryError(`"${item.slice(0, 40)}…" doesn't look like one grocery item. Send one short item per entry.`);
+      throw new GroceryError(
+        `"${item.slice(0, 40)}…" doesn't look like one grocery item. Send one short item per entry.`,
+      );
     }
     if (!cleaned.some((existing) => normalize(existing) === normalize(item))) cleaned.push(item);
   }
@@ -157,9 +163,7 @@ function normalize(item: string): string {
  * Builds the tool's reply from labeled groups, leaving out empty groups.
  */
 function summarize(groups: [label: string, items: string[]][]): string {
-  const lines = groups
-    .filter(([, items]) => items.length > 0)
-    .map(([label, items]) => `${label}: ${items.join(", ")}`);
+  const lines = groups.filter(([, items]) => items.length > 0).map(([label, items]) => `${label}: ${items.join(", ")}`);
   return lines.join("\n") || "Nothing changed.";
 }
 
@@ -170,7 +174,10 @@ async function respond(work: () => Promise<string>) {
   try {
     return { content: [{ type: "text" as const, text: await work() }] };
   } catch (error) {
-    const message = error instanceof GroceryError || error instanceof RemindersError ? error.message : `Something went wrong: ${(error as Error).message}`;
+    const message =
+      error instanceof GroceryError || error instanceof RemindersError
+        ? error.message
+        : `Something went wrong: ${(error as Error).message}`;
     return { content: [{ type: "text" as const, text: message }], isError: true };
   }
 }

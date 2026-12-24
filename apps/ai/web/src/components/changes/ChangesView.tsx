@@ -23,7 +23,9 @@ export function ChangesView({ tabIsShowing, showOwners }: ChangesViewProps) {
     <Box sx={{ height: "100%", overflowY: "auto", padding: 2, fontFamily: monoFont, fontSize: 14 }}>
       {error && <Alert severity="error">{error}</Alert>}
       {!loading && !error && changes.length === 0 && (
-        <Box sx={{ color: "text.secondary" }}>No changes yet. Anything home-ai changes after you approve it shows up here.</Box>
+        <Box sx={{ color: "text.secondary" }}>
+          No changes yet. Anything home-ai changes after you approve it shows up here.
+        </Box>
       )}
       {groupByDay(changes).map(([day, dayChanges]) => (
         <Box key={day} sx={{ marginBottom: 2.5 }}>

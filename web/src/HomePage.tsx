@@ -45,7 +45,9 @@ export function HomePage({ account }: { account: Account | null }) {
       </Box>
 
       {error && <Alert severity="error">Can't load your apps: {error}</Alert>}
-      {me?.apps.length === 0 && <Alert severity="info">Your account can't open any apps yet. Ask whoever runs this server.</Alert>}
+      {me?.apps.length === 0 && (
+        <Alert severity="info">Your account can't open any apps yet. Ask whoever runs this server.</Alert>
+      )}
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 2 }}>
         {me?.apps.map((app) => (
           <AppTileCard key={app.id} app={app} />

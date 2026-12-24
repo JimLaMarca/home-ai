@@ -7,14 +7,17 @@ import { findPageChanges, type RememberedPage } from "./page-changes.ts";
  * What a phone turns into a link: anything with http, "www.", a path, or a subdomain. Something like
  * "Dr.Smith" doesn't count.
  */
-const LINK_IN_TEXT = /(?<![@\p{L}\d.-])(?:https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?::\d+)?[/?#][^\s<>"]*|(?:[\p{L}\d-]+\.){2,}\p{L}{2,})/giu;
+const LINK_IN_TEXT =
+  /(?<![@\p{L}\d.-])(?:https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?::\d+)?[/?#][^\s<>"]*|(?:[\p{L}\d-]+\.){2,}\p{L}{2,})/giu;
 
 /**
  * An address without a path, like "example.com". Only common endings, so "Node.js" isn't one.
  */
-const PLAIN_SITE = /(?<![@\p{L}\d./-])[\p{L}\d-]+\.(?:com|org|net|edu|gov|io|dev|app|blog|co|us|uk|ca)(?![\p{L}\d/-])/giu;
+const PLAIN_SITE =
+  /(?<![@\p{L}\d./-])[\p{L}\d-]+\.(?:com|org|net|edu|gov|io|dev|app|blog|co|us|uk|ca)(?![\p{L}\d/-])/giu;
 
-const WHOLE_PAGE_HINT = " If the instructions ask for a full list, a total or old things too, call fetch_page again with whole_page set to true.";
+const WHOLE_PAGE_HINT =
+  " If the instructions ask for a full list, a total or old things too, call fetch_page again with whole_page set to true.";
 
 /**
  * The punctuation after a link that belongs to the sentence
@@ -70,19 +73,28 @@ export class JobLinks {
           type: "object",
           properties: {
             url: { type: "string" },
-            whole_page: { type: "boolean", description: "Also get what hasn't changed. Only when the instructions ask for a total, a full list, or everything on the page" },
+            whole_page: {
+              type: "boolean",
+              description:
+                "Also get what hasn't changed. Only when the instructions ask for a total, a full list, or everything on the page",
+            },
           },
           required: ["url"],
         },
         needsApproval: false,
-        call: async ({ url, whole_page: wholePage }, signal) => this.#openPage(String(url ?? ""), wholePage === true, signal),
+        call: async ({ url, whole_page: wholePage }, signal) =>
+          this.#openPage(String(url ?? ""), wholePage === true, signal),
       },
     ];
   }
 
   async #openPage(url: string, wholePage: boolean, signal: AbortSignal) {
     if (!this.#mayOpen.has(url)) {
-      return { ok: false, declined: true, text: "Not opened: that address isn't in the instructions. Carry on without it, and don't try other addresses." };
+      return {
+        ok: false,
+        declined: true,
+        text: "Not opened: that address isn't in the instructions. Carry on without it, and don't try other addresses.",
+      };
     }
     this.#tried.add(url);
     const site = readSite(url);
@@ -97,10 +109,21 @@ export class JobLinks {
     const { newText, page } = findPageChanges(result.text, earlier, this.#now);
     this.readPages[address] = page;
     if (!earlier || wholePage) return result;
-    const lastTime = new Date(earlier.readAt).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    const lastTime = new Date(earlier.readAt).toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
     const title = result.text.split("\n")[0];
-    if (!newText) return { ok: true, text: `${title}\nNothing new on this page since the last text, on ${lastTime}.${WHOLE_PAGE_HINT}` };
-    return { ok: true, text: `${title}\nNew on this page since the last text, on ${lastTime}. The rest is left out.${WHOLE_PAGE_HINT}\n\n${newText}` };
+    if (!newText)
+      return {
+        ok: true,
+        text: `${title}\nNothing new on this page since the last text, on ${lastTime}.${WHOLE_PAGE_HINT}`,
+      };
+    return {
+      ok: true,
+      text: `${title}\nNew on this page since the last text, on ${lastTime}. The rest is left out.${WHOLE_PAGE_HINT}\n\n${newText}`,
+    };
   }
 
   /**

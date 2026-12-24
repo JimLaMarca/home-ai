@@ -68,10 +68,10 @@ export function DeleteRunButton({ runId, onDelete, look }: DeleteRunButtonProps)
       <Dialog open={confirming} onClose={closeDialog}>
         <DialogTitle>Delete this run?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            The log for run {runId} will be deleted for good. This can't be undone.
-          </DialogContentText>
-          {deleteError && <DialogContentText sx={{ color: "error.main", marginTop: 1 }}>{deleteError}</DialogContentText>}
+          <DialogContentText>The log for run {runId} will be deleted for good. This can't be undone.</DialogContentText>
+          {deleteError && (
+            <DialogContentText sx={{ color: "error.main", marginTop: 1 }}>{deleteError}</DialogContentText>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={closeDialog}>Cancel</Button>

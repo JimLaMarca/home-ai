@@ -18,7 +18,9 @@ const EVENT_COLORS: Record<string, string> = {
 const HIDDEN_FIELDS = new Set(["ts", "runId", "event"]);
 
 function isErrorEvent(event: LogEvent): boolean {
-  return event.event === "model_error" || event.event === "fatal" || (event.event === "tool_call" && event.ok === false);
+  return (
+    event.event === "model_error" || event.event === "fatal" || (event.event === "tool_call" && event.ok === false)
+  );
 }
 
 /**

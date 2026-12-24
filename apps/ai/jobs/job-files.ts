@@ -27,10 +27,19 @@ export type JobProgress = {
 
 const progressSchema = z.record(
   z.string(),
-  z.object({ sendTime: z.number(), sentTo: z.array(z.string()), tries: z.number(), lastTryAt: z.number(), notesUsedUntil: z.number() }),
+  z.object({
+    sendTime: z.number(),
+    sentTo: z.array(z.string()),
+    tries: z.number(),
+    lastTryAt: z.number(),
+    notesUsedUntil: z.number(),
+  }),
 );
 
-const pagesSchema = z.record(z.string(), z.record(z.string(), z.object({ readAt: z.number(), lines: z.array(z.string()) })));
+const pagesSchema = z.record(
+  z.string(),
+  z.record(z.string(), z.object({ readAt: z.number(), lines: z.array(z.string()) })),
+);
 
 /**
  * Saves a file in one step, so a crash halfway can't leave half a file.
@@ -146,7 +155,8 @@ export class PageStore {
     const kept = Object.entries(saved)
       .map(([key, pages]) => [key, currentKeys.has(key) ? keepRecent(pages, now) : {}] as const)
       .filter(([, pages]) => Object.keys(pages).length > 0);
-    const countPages = (jobs: Record<string, RememberedPage>[]) => jobs.reduce((total, pages) => total + Object.keys(pages).length, 0);
+    const countPages = (jobs: Record<string, RememberedPage>[]) =>
+      jobs.reduce((total, pages) => total + Object.keys(pages).length, 0);
     if (countPages(Object.values(saved)) === countPages(kept.map(([, pages]) => pages))) return;
     if (kept.length === 0) rmSync(this.#file, { force: true });
     else saveJson(this.#file, Object.fromEntries(kept));

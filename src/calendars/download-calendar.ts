@@ -16,7 +16,8 @@ export class CalendarError extends Error {}
  */
 export function cleanCalendarLink(link: string): string {
   const address = link.trim().replace(/^webcal:\/\//i, "https://");
-  if (!URL.canParse(address) || new URL(address).protocol !== "https:") throw new CalendarError("That isn't a calendar link. It should start with https:// or webcal://.");
+  if (!URL.canParse(address) || new URL(address).protocol !== "https:")
+    throw new CalendarError("That isn't a calendar link. It should start with https:// or webcal://.");
   const { hostname, pathname } = new URL(address);
   if (hostname === "calendar.google.com" && !pathname.endsWith(".ics")) {
     throw new CalendarError('That\'s the wrong Google link. Copy the one called "Secret address in iCal format".');
@@ -49,7 +50,10 @@ export async function downloadCalendar(link: string): Promise<string> {
   } catch (error) {
     // The original error has the link in it, so it stops here.
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    if (status) throw new CalendarError(`That link doesn't open a calendar (error ${status}). Copy it again from your calendar's settings.`);
+    if (status)
+      throw new CalendarError(
+        `That link doesn't open a calendar (error ${status}). Copy it again from your calendar's settings.`,
+      );
     throw new CalendarError("Couldn't reach that calendar. Check the link, or try again in a minute.");
   }
 }

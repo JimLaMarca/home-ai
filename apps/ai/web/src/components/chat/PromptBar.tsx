@@ -71,7 +71,17 @@ export function PromptBar({ disabled, running, onStop, onSubmit, onClearScreen, 
   };
 
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: "1ch", paddingX: 2, paddingTop: 1.25, paddingBottom: 1.75, fontFamily: monoFont }}>
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: "1ch",
+        paddingX: 2,
+        paddingTop: 1.25,
+        paddingBottom: 1.75,
+        fontFamily: monoFont,
+      }}
+    >
       <Box component="label" htmlFor="prompt-input" sx={{ color: "primary.main", whiteSpace: "nowrap" }}>
         you ›
       </Box>
@@ -98,7 +108,14 @@ export function PromptBar({ disabled, running, onStop, onSubmit, onClearScreen, 
         />
       )}
       {running && (
-        <Button size="small" variant="outlined" color="error" startIcon={<StopIcon />} onClick={onStop} sx={{ flexShrink: 0 }}>
+        <Button
+          size="small"
+          variant="outlined"
+          color="error"
+          startIcon={<StopIcon />}
+          onClick={onStop}
+          sx={{ flexShrink: 0 }}
+        >
           Stop
         </Button>
       )}

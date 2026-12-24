@@ -27,7 +27,12 @@ export function AppChoices({ apps, chosen, onChange, disabled = false }: AppChoi
           <FormControlLabel
             key={app.id}
             label={app.name}
-            control={<Checkbox checked={chosen.includes(app.id)} onChange={(event) => toggleApp(app.id, event.target.checked)} />}
+            control={
+              <Checkbox
+                checked={chosen.includes(app.id)}
+                onChange={(event) => toggleApp(app.id, event.target.checked)}
+              />
+            }
           />
         ))}
       </FormGroup>

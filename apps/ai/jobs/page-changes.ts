@@ -23,7 +23,11 @@ const PAGE_TEXT_TITLE = "## Page text";
  * @param report the page, as fetch_page gives it
  * @returns the new lines ("" when there are none), and what to remember for next time
  */
-export function findPageChanges(report: string, earlier: RememberedPage | undefined, now: Date): { newText: string; page: RememberedPage } {
+export function findPageChanges(
+  report: string,
+  earlier: RememberedPage | undefined,
+  now: Date,
+): { newText: string; page: RememberedPage } {
   const start = report.indexOf(PAGE_TEXT_TITLE);
   const lines = report
     .slice(start === -1 ? 0 : start + PAGE_TEXT_TITLE.length)
@@ -66,14 +70,21 @@ function groupAddedLines(before: string[], after: string[]): number[][] {
   for (let row = before.length - 1; row >= 0; row--) {
     for (let column = after.length - 1; column >= 0; column--) {
       matches[row]![column] =
-        before[row] === after[column] ? matches[row + 1]![column + 1]! + 1 : Math.max(matches[row + 1]![column]!, matches[row]![column + 1]!);
+        before[row] === after[column]
+          ? matches[row + 1]![column + 1]! + 1
+          : Math.max(matches[row + 1]![column]!, matches[row]![column + 1]!);
     }
   }
 
   const groups: number[][] = [];
   let row = 0;
   for (let column = 0; column < after.length; column++) {
-    while (row < before.length && before[row] !== after[column] && matches[row + 1]![column]! >= matches[row]![column + 1]!) row++;
+    while (
+      row < before.length &&
+      before[row] !== after[column] &&
+      matches[row + 1]![column]! >= matches[row]![column + 1]!
+    )
+      row++;
     const isKept = row < before.length && before[row] === after[column];
     if (isKept) {
       row++;

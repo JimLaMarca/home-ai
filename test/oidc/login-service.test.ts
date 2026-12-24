@@ -27,7 +27,13 @@ const kitchen: AppEntry = {
   href: "https://mac.local:9925/",
   access: { kind: "signed-in", app: "kitchen" },
   kind: "external",
-  app: { port: 9925, upstreamUrl: "http://127.0.0.1:1", loginCookies: [], tokenCookie: "", login: { secret: SECRET, returnPath: "/login" } },
+  app: {
+    port: 9925,
+    upstreamUrl: "http://127.0.0.1:1",
+    loginCookies: [],
+    tokenCookie: "",
+    login: { secret: SECRET, returnPath: "/login" },
+  },
 };
 
 let server: http.Server;
@@ -42,7 +48,13 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   origin = `http://127.0.0.1:${port}`;
-  const loginService = createLoginService({ homeOrigin: origin, apps: [kitchen], auth, users, keys: loadOidcKeys(keysFile) });
+  const loginService = createLoginService({
+    homeOrigin: origin,
+    apps: [kitchen],
+    auth,
+    users,
+    keys: loadOidcKeys(keysFile),
+  });
   const handler = createHomeHandler({
     auth,
     users,
@@ -166,7 +178,11 @@ test("two people sharing a browser each get their own account", async () => {
   await browser.signIn("dani");
   assert.equal((await getClaims(browser)).sub, "dani");
   browser.cookies.delete(SESSION_COOKIE);
-  assert.equal((await browser.open((await startLogin()).url)).pathname, "/login", "signed out at home means signed out here");
+  assert.equal(
+    (await browser.open((await startLogin()).url)).pathname,
+    "/login",
+    "signed out at home means signed out here",
+  );
 });
 
 test("a code can't be used twice, or without the app's secret or the PKCE proof", async () => {
@@ -178,7 +194,12 @@ test("a code can't be used twice, or without the app's secret or the PKCE proof"
     fetch(`${origin}/oidc/token`, {
       method: "POST",
       headers: { authorization: `Basic ${Buffer.from(`kitchen:${secret}`).toString("base64")}` },
-      body: new URLSearchParams({ grant_type: "authorization_code", code: result.searchParams.get("code")!, redirect_uri: RETURN_URL, ...extra }),
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: result.searchParams.get("code")!,
+        redirect_uri: RETURN_URL,
+        ...extra,
+      }),
     });
   assert.equal((await send("wrong", { code_verifier: checks.pkceCodeVerifier })).status, 401);
   assert.equal((await send(SECRET, {})).status, 400);
@@ -191,9 +212,15 @@ test("a code can't be used twice, or without the app's secret or the PKCE proof"
 test("requests without PKCE, or that return somewhere else, are refused", async () => {
   const cookie = await signIn("jim");
   const query = { client_id: "kitchen", response_type: "code", scope: "openid", redirect_uri: RETURN_URL };
-  const withoutPkce = await fetch(`${origin}/oidc/auth?${new URLSearchParams(query)}`, { redirect: "manual", headers: { cookie } });
+  const withoutPkce = await fetch(`${origin}/oidc/auth?${new URLSearchParams(query)}`, {
+    redirect: "manual",
+    headers: { cookie },
+  });
   assert.match(withoutPkce.headers.get("location")!, /error=invalid_request/);
-  const elsewhere = await fetch(`${origin}/oidc/auth?${new URLSearchParams({ ...query, redirect_uri: "https://evil.com/login" })}`, { redirect: "manual", headers: { cookie } });
+  const elsewhere = await fetch(
+    `${origin}/oidc/auth?${new URLSearchParams({ ...query, redirect_uri: "https://evil.com/login" })}`,
+    { redirect: "manual", headers: { cookie } },
+  );
   assert.equal(elsewhere.headers.get("location"), null);
   assert.equal(elsewhere.status, 400);
   assert.doesNotMatch(await elsewhere.text(), /evil/);
@@ -206,7 +233,15 @@ test("only the needed addresses exist, and only the token one takes forms", asyn
   for (const route of ["/oidc/reg", "/oidc/session/end", "/oidc/request", "/oidc/token/introspection", "/oidc/"]) {
     assert.equal((await fetch(origin + route)).status, 404, route);
   }
-  assert.equal((await fetch(`${origin}/oidc/interaction/made-up`, { redirect: "manual", headers: { cookie: await signIn("jim") } })).headers.get("location"), "/");
+  assert.equal(
+    (
+      await fetch(`${origin}/oidc/interaction/made-up`, {
+        redirect: "manual",
+        headers: { cookie: await signIn("jim") },
+      })
+    ).headers.get("location"),
+    "/",
+  );
 });
 
 test("the keys are private to this user account, and reused", () => {

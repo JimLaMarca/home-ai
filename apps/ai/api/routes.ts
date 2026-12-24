@@ -32,7 +32,15 @@ import { handleJobRequest } from "./job-routes.ts";
 import { CalendarReader } from "../shared/calendar-reader.ts";
 import { addPeoplesCalendars } from "../tools/calendar.ts";
 import { deleteLog, getRunOwner, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
-import type { ApprovalDecision, ApprovalOutcome, ChangesResponse, ChatEvent, LogResponse, LogsResponse, Status } from "./protocol.ts";
+import type {
+  ApprovalDecision,
+  ApprovalOutcome,
+  ChangesResponse,
+  ChatEvent,
+  LogResponse,
+  LogsResponse,
+  Status,
+} from "./protocol.ts";
 
 /**
  * Longest "change this" answer to an approval.
@@ -44,7 +52,10 @@ const MAX_CHANGE_REQUEST_LENGTH = 1000;
  *
  * @returns the reply for the agent and how the card should show it, or null if it isn't valid
  */
-function parseApprovalReply(decision: string, message: string): { reply: ApprovalReply; outcome: ApprovalOutcome } | null {
+function parseApprovalReply(
+  decision: string,
+  message: string,
+): { reply: ApprovalReply; outcome: ApprovalOutcome } | null {
   switch (decision as ApprovalDecision) {
     case "approve":
       return { reply: "approve", outcome: "approved" };
@@ -67,7 +78,10 @@ function parseApprovalReply(decision: string, message: string): { reply: Approva
  * @returns handleApiRequest for everything under /api/, and closeAll to end every conversation
  */
 export function createAiApi(tools: ToolServer) {
-  const jobEditor = new JobEditor({ folder: config.jobsFolder, peopleNames: readPeople(config.textPeople).map((person) => person.name) });
+  const jobEditor = new JobEditor({
+    folder: config.jobsFolder,
+    peopleNames: readPeople(config.textPeople).map((person) => person.name),
+  });
 
   /**
    * Each user's conversation, keyed by username ("" is the one shared conversation when login is
@@ -119,7 +133,10 @@ export function createAiApi(tools: ToolServer) {
    * Tool calls waiting for an answer, by a random ID that only goes to the person's own chat
    * stream. Only that person can answer it (see POST /api/approve), never the model.
    */
-  const pendingApprovals = new Map<string, { sessionKey: string; answer: (reply: ApprovalReply, outcome: ApprovalOutcome) => void }>();
+  const pendingApprovals = new Map<
+    string,
+    { sessionKey: string; answer: (reply: ApprovalReply, outcome: ApprovalOutcome) => void }
+  >();
 
   /**
    * Sends an approval request down the chat stream and waits for the person to answer it. Closing
@@ -144,7 +161,12 @@ export function createAiApi(tools: ToolServer) {
         signal.removeEventListener("abort", onGiveUp);
         response.off("close", onGiveUp);
         if (!response.writableEnded) {
-          sendEvent({ type: "approval_result", id, outcome, ...(typeof reply === "object" ? { message: reply.changeRequest } : {}) });
+          sendEvent({
+            type: "approval_result",
+            id,
+            outcome,
+            ...(typeof reply === "object" ? { message: reply.changeRequest } : {}),
+          });
         }
         resolve(reply);
       };
@@ -172,7 +194,10 @@ export function createAiApi(tools: ToolServer) {
    * People can delete the runs they can see (their own; admins any), but never one that's still
    * running: its conversation would keep writing and bring the file back half empty.
    */
-  function canDeleteRun(requester: Identity, run: { runId: string; user: string | null; ended: boolean; lastAt: string | null }): boolean {
+  function canDeleteRun(
+    requester: Identity,
+    run: { runId: string; user: string | null; ended: boolean; lastAt: string | null },
+  ): boolean {
     if (!canSeeRun(requester, run.user)) return false;
     const isOpenConversation = [...sessions.values()].some((session) => session.runId === run.runId);
     return !isOpenConversation && !mightStillBeRunning(run, Date.now(), config.runCapMs);
@@ -195,7 +220,11 @@ export function createAiApi(tools: ToolServer) {
    *
    * @param requester who's asking; their own conversation gets the message
    */
-  async function handleChat(requester: Identity, request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+  async function handleChat(
+    requester: Identity,
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+  ): Promise<void> {
     const body = await readJsonBody(request);
     const message = asString(body.message).trim();
     if (!message) return sendError(response, 400, "message is required");
@@ -213,18 +242,23 @@ export function createAiApi(tools: ToolServer) {
     }
 
     try {
-      const answer = await session.ask(message, {
-        onToolCall: (name, args) => sendEvent({ type: "tool_call", name, args }),
-        onToolResult: (name, result) =>
-          sendEvent({
-            type: "tool_result",
-            name,
-            ok: result.ok,
-            ...(result.declined ? { declined: true } : {}),
-            ...(result.ok ? {} : { error: result.text }),
-          }),
-        onApprovalNeeded: (request, signal) => waitForApproval(requester, request, sendEvent, response, signal),
-      }, getToolsFor(requester), { thinkHarder: body.thinkHarder === true });
+      const answer = await session.ask(
+        message,
+        {
+          onToolCall: (name, args) => sendEvent({ type: "tool_call", name, args }),
+          onToolResult: (name, result) =>
+            sendEvent({
+              type: "tool_result",
+              name,
+              ok: result.ok,
+              ...(result.declined ? { declined: true } : {}),
+              ...(result.ok ? {} : { error: result.text }),
+            }),
+          onApprovalNeeded: (request, signal) => waitForApproval(requester, request, sendEvent, response, signal),
+        },
+        getToolsFor(requester),
+        { thinkHarder: body.thinkHarder === true },
+      );
       sendEvent({ type: "answer", text: answer });
     } catch (error) {
       if (error instanceof StoppedError) sendEvent({ type: "info", text: error.message });
@@ -247,8 +281,14 @@ export function createAiApi(tools: ToolServer) {
       const pending = pendingApprovals.get(asString(body.id));
       const answer = parseApprovalReply(asString(body.decision), asString(body.message).trim());
       // Someone else's approval answers exactly like a missing one.
-      if (!pending || pending.sessionKey !== (requester.user ?? "")) return sendError(response, 404, "Nothing is waiting for that approval.");
-      if (!answer) return sendError(response, 400, `decision must be approve, allow_for_chat, decline, or change with a message of up to ${MAX_CHANGE_REQUEST_LENGTH} characters`);
+      if (!pending || pending.sessionKey !== (requester.user ?? ""))
+        return sendError(response, 404, "Nothing is waiting for that approval.");
+      if (!answer)
+        return sendError(
+          response,
+          400,
+          `decision must be approve, allow_for_chat, decline, or change with a message of up to ${MAX_CHANGE_REQUEST_LENGTH} characters`,
+        );
       pending.answer(answer.reply, answer.outcome);
       return sendJson(response, 200, { ok: true });
     }
@@ -275,16 +315,23 @@ export function createAiApi(tools: ToolServer) {
       const events = await readLog(config.logDir, runId);
       // Someone else's log answers exactly like a missing one, so IDs reveal nothing.
       if (!events || !canSeeRun(requester, getRunOwner(events))) return sendError(response, 404, "No such log");
-      return sendJson(response, 200, { runId, current: runId === getSessionFor(requester).runId, events } satisfies LogResponse);
+      return sendJson(response, 200, {
+        runId,
+        current: runId === getSessionFor(requester).runId,
+        events,
+      } satisfies LogResponse);
     }
     if (request.method === "DELETE" && path.startsWith("/api/logs/")) {
       const runId = decodeURIComponent(path.slice("/api/logs/".length));
       const events = await readLog(config.logDir, runId);
       const summary = events && summarizeLog(runId, events);
       if (!summary || !canSeeRun(requester, summary.user)) return sendError(response, 404, "No such log");
-      if (!canDeleteRun(requester, summary)) return sendError(response, 409, "That run is still going. Start a new chat first, then delete it.");
+      if (!canDeleteRun(requester, summary))
+        return sendError(response, 409, "That run is still going. Start a new chat first, then delete it.");
       if (!(await deleteLog(config.logDir, runId))) return sendError(response, 404, "No such log");
-      console.log(`[logs] ${requester.user ?? "local"} deleted run ${runId}${summary.user !== requester.user ? ` (owner: ${summary.user ?? "terminal / local"})` : ""}`);
+      console.log(
+        `[logs] ${requester.user ?? "local"} deleted run ${runId}${summary.user !== requester.user ? ` (owner: ${summary.user ?? "terminal / local"})` : ""}`,
+      );
       return sendJson(response, 200, { deleted: runId });
     }
     sendError(response, 404, "Not found");

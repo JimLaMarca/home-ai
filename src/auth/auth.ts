@@ -24,8 +24,7 @@ export type Identity = { required: boolean; user: string | null; admin: boolean;
 const SIGNED_OUT: Identity = { required: true, user: null, admin: false, apps: [] };
 
 export type LoginResult =
-  | { ok: true; token: string; user: string }
-  | { ok: false; status: 401 | 429; error: string; retryAfterSec?: number };
+  { ok: true; token: string; user: string } | { ok: false; status: 401 | 429; error: string; retryAfterSec?: number };
 
 /**
  * Better Auth takes a request's headers. It only gets the one cookie it needs.
@@ -83,7 +82,12 @@ export class Auth {
       const recent = this.#getRecentFailures(key, now);
       if (recent.length >= MAX_FAILURES) {
         const retryAfterSec = Math.ceil((recent[0]! + FAILURE_WINDOW_MS - now) / 1000);
-        return { ok: false, status: 429, error: `Too many failed sign-ins. Try again in ${Math.ceil(retryAfterSec / 60)} min.`, retryAfterSec };
+        return {
+          ok: false,
+          status: 429,
+          error: `Too many failed sign-ins. Try again in ${Math.ceil(retryAfterSec / 60)} min.`,
+          retryAfterSec,
+        };
       }
     }
 
@@ -131,8 +135,14 @@ export class Auth {
    */
   async #signIn(username: string, password: string): Promise<string | null> {
     try {
-      const { headers } = await this.#accounts.api.signInUsername({ body: { username, password }, returnHeaders: true });
-      const token = headers.getSetCookie().map((cookie) => readCookie(cookie, SESSION_COOKIE)).find(Boolean);
+      const { headers } = await this.#accounts.api.signInUsername({
+        body: { username, password },
+        returnHeaders: true,
+      });
+      const token = headers
+        .getSetCookie()
+        .map((cookie) => readCookie(cookie, SESSION_COOKIE))
+        .find(Boolean);
       if (!token) throw new Error("Better Auth didn't start a session.");
       return token;
     } catch (error) {

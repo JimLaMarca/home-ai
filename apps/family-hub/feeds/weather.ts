@@ -22,12 +22,21 @@ export type Forecast = {
     uv_index: number;
   };
   hourly: { time: string[]; temperature_2m: number[] };
-  daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; sunrise: string[]; sunset: string[] };
+  daily: {
+    time: string[];
+    weather_code: number[];
+    temperature_2m_max: number[];
+    temperature_2m_min: number[];
+    sunrise: string[];
+    sunset: string[];
+  };
 };
 export type AirQuality = { current: { us_aqi: number | null } };
 
 async function requestJson(url: string, query: Record<string, string>): Promise<unknown> {
-  const response = await fetch(`${url}?${new URLSearchParams(query)}`, { signal: AbortSignal.timeout(REPLY_TIMEOUT_MS) });
+  const response = await fetch(`${url}?${new URLSearchParams(query)}`, {
+    signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
+  });
   if (!response.ok) throw new Error(`Open-Meteo answered with an error (${response.status})`);
   return response.json();
 }
@@ -36,12 +45,16 @@ async function requestJson(url: string, query: Record<string, string>): Promise<
  * Asks Open-Meteo for the weather, which is free and needs no account. The air quality comes from a
  * second service of theirs, and the weather still works without it.
  */
-export async function readWeather({ latitude, longitude }: Location): Promise<{ forecast: Forecast; airQuality: AirQuality | null }> {
+export async function readWeather({
+  latitude,
+  longitude,
+}: Location): Promise<{ forecast: Forecast; airQuality: AirQuality | null }> {
   const place = { latitude, longitude, timezone: "auto" };
   const [forecast, airQuality] = await Promise.all([
     requestJson("https://api.open-meteo.com/v1/forecast", {
       ...place,
-      current: "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,uv_index",
+      current:
+        "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,uv_index",
       hourly: "temperature_2m",
       daily: "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
       temperature_unit: "fahrenheit",
@@ -49,7 +62,9 @@ export async function readWeather({ latitude, longitude }: Location): Promise<{ 
       past_days: "1", // for the hours behind now on the chart
       forecast_days: "7",
     }),
-    requestJson("https://air-quality-api.open-meteo.com/v1/air-quality", { ...place, current: "us_aqi" }).catch(() => null),
+    requestJson("https://air-quality-api.open-meteo.com/v1/air-quality", { ...place, current: "us_aqi" }).catch(
+      () => null,
+    ),
   ]);
   return { forecast: forecast as Forecast, airQuality: airQuality as AirQuality | null };
 }
@@ -60,7 +75,10 @@ export async function readWeather({ latitude, longitude }: Location): Promise<{ 
  *
  * @param readAt when Open-Meteo answered, in milliseconds. Family Hub marks old weather as stale.
  */
-export function buildWeatherFeed({ forecast, airQuality }: { forecast: Forecast; airQuality: AirQuality | null }, readAt: number) {
+export function buildWeatherFeed(
+  { forecast, airQuality }: { forecast: Forecast; airQuality: AirQuality | null },
+  readAt: number,
+) {
   const { current, daily } = forecast;
   const today = daily.time.indexOf(current.time.slice(0, 10));
   if (today === -1) throw new Error("Open-Meteo's forecast doesn't include today");

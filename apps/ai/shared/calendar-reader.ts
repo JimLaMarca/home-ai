@@ -59,14 +59,23 @@ export class CalendarReader {
    * @param search only events with this in their name; "" for all
    * @returns the events' names, and all of them written out for the model
    */
-  async readEvents({ days, search }: { days: number; search: string }, now: Date, signal: AbortSignal): Promise<{ names: string[]; text: string }> {
+  async readEvents(
+    { days, search }: { days: number; search: string },
+    now: Date,
+    signal: AbortSignal,
+  ): Promise<{ names: string[]; text: string }> {
     const wanted = search.trim().toLowerCase();
     const { events: allEvents, note } = await this.#listEvents(days, now, signal);
     const events = allEvents.filter((event) => event.title.toLowerCase().includes(wanted));
-    if (events.length === 0) return { names: [], text: `Nothing on the calendar${wanted && ` with "${wanted}"`} for the next ${days} days.${note}` };
+    if (events.length === 0)
+      return {
+        names: [],
+        text: `Nothing on the calendar${wanted && ` with "${wanted}"`} for the next ${days} days.${note}`,
+      };
     const lines = describeEvents(events, days > 7).map((line) => `- ${line}`);
     const hiddenCount = lines.length - MAX_LISTED_EVENTS;
-    if (hiddenCount > 0) lines.splice(MAX_LISTED_EVENTS, hiddenCount, `(${hiddenCount} more. Ask for fewer days, or search for a word.)`);
+    if (hiddenCount > 0)
+      lines.splice(MAX_LISTED_EVENTS, hiddenCount, `(${hiddenCount} more. Ask for fewer days, or search for a word.)`);
     return { names: events.map(({ title }) => title), text: lines.join("\n") + note };
   }
 
@@ -77,10 +86,18 @@ export class CalendarReader {
     const { events: allEvents, note } = await this.#listEvents(days, now, signal);
     const events = allEvents.filter((event) => !event.all_day);
     const conflicts = findConflicts(
-      events.map(({ title, owner, start_ts, end_ts }) => ({ title: owner ? `${title} [${owner} calendar]` : title, start: new Date(start_ts), end: new Date(end_ts) })),
+      events.map(({ title, owner, start_ts, end_ts }) => ({
+        title: owner ? `${title} [${owner} calendar]` : title,
+        start: new Date(start_ts),
+        end: new Date(end_ts),
+      })),
       days > 7,
     );
-    return (conflicts.length > 0 ? conflicts.map((conflict) => `- ${conflict}`).join("\n") : `No conflicts in the next ${days} days.`) + note;
+    return (
+      (conflicts.length > 0
+        ? conflicts.map((conflict) => `- ${conflict}`).join("\n")
+        : `No conflicts in the next ${days} days.`) + note
+    );
   }
 
   /**
@@ -101,7 +118,9 @@ export class CalendarReader {
     const events: ListedEvent[] = [...familyEvents];
     for (const { username, events: ownEvents, isBehind } of people) {
       const owner = this.#describeOwner(username);
-      events.push(...dropCopies<ListedEvent>(pickDays(ownEvents, today, lastDay), events).map((event) => ({ ...event, owner })));
+      events.push(
+        ...dropCopies<ListedEvent>(pickDays(ownEvents, today, lastDay), events).map((event) => ({ ...event, owner })),
+      );
       if (isBehind) unchecked.push(`${owner} calendar`);
     }
     this.uncheckedCalendars = unchecked;
@@ -121,12 +140,17 @@ export class CalendarReader {
   async #fetchFamilyEvents(days: number, signal: AbortSignal): Promise<CalendarEvent[]> {
     let response: Response;
     try {
-      response = await fetch(`${this.#familyHubUrl}/api/calendar?days=${days - 1}&past=0`, { signal: AbortSignal.any([signal, AbortSignal.timeout(REPLY_TIMEOUT_MS)]) });
+      response = await fetch(`${this.#familyHubUrl}/api/calendar?days=${days - 1}&past=0`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(REPLY_TIMEOUT_MS)]),
+      });
     } catch {
       throw new Error("Family Hub isn't answering");
     }
     if (!response.ok) throw new Error(`Family Hub answered with an error (${response.status})`);
-    const { events, status } = (await response.json()) as { events: CalendarEvent[]; status: { ok: boolean; error?: string } };
+    const { events, status } = (await response.json()) as {
+      events: CalendarEvent[];
+      status: { ok: boolean; error?: string };
+    };
     if (status.error === "not configured") return []; // there's no family calendar
     if (!status.ok) throw new Error("the calendar isn't updating");
     return events;
@@ -140,7 +164,11 @@ export class CalendarReader {
  * @param withDates adds the date to the day, for when the same weekday comes more than once
  */
 function describeEvents(events: ListedEvent[], withDates: boolean): string[] {
-  const formatDay = (date: Date) => date.toLocaleDateString("en-US", withDates ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "short" });
+  const formatDay = (date: Date) =>
+    date.toLocaleDateString(
+      "en-US",
+      withDates ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "short" },
+    );
   const daysByEvent = new Map<string, string[]>();
   for (const event of events) {
     const place = event.location ? ` (at ${event.location.split("\n")[0]})` : "";
@@ -159,16 +187,25 @@ function listDays(days: string[]): string {
   return joinWords([...days.slice(0, MAX_LISTED_DAYS), `${days.length - MAX_LISTED_DAYS} more days`]);
 }
 
-function describeEventTime({ start_ts, end_ts, all_day }: CalendarEvent, formatDay: (date: Date) => string): { day: string; time: string } {
+function describeEventTime(
+  { start_ts, end_ts, all_day }: CalendarEvent,
+  formatDay: (date: Date) => string,
+): { day: string; time: string } {
   if (all_day) {
     // All-day events are plain dates, and end on the day after their last one. Noon keeps them on the right day.
     const firstDay = new Date(`${start_ts.slice(0, 10)}T12:00:00`);
     const lastDay = new Date(`${end_ts.slice(0, 10)}T12:00:00`);
     lastDay.setDate(lastDay.getDate() - 1);
-    return { day: lastDay > firstDay ? `${formatDay(firstDay)} to ${formatDay(lastDay)}` : formatDay(firstDay), time: "all day" };
+    return {
+      day: lastDay > firstDay ? `${formatDay(firstDay)} to ${formatDay(lastDay)}` : formatDay(firstDay),
+      time: "all day",
+    };
   }
   const start = new Date(start_ts);
   const end = new Date(end_ts);
   const endsSameDay = toCalendarDate(start) === toCalendarDate(end);
-  return { day: formatDay(start), time: `${formatClockTime(start)}-${endsSameDay ? "" : `${formatDay(end)} `}${formatClockTime(end)}` };
+  return {
+    day: formatDay(start),
+    time: `${formatClockTime(start)}-${endsSameDay ? "" : `${formatDay(end)} `}${formatClockTime(end)}`,
+  };
 }

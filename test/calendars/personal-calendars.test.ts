@@ -32,8 +32,15 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-const openCalendars = () => new PersonalCalendars(path.join(folder, "personal-calendars.json"), { download, getNow: () => now, maxWaitMs: 50, familyLink: "https://family.example/a.ics" });
-const listTitles = async (username: string | null) => (await calendars.readVisibleTo(username)).flatMap(({ events }) => events.map(({ title }) => title));
+const openCalendars = () =>
+  new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
+    download,
+    getNow: () => now,
+    maxWaitMs: 50,
+    familyLink: "https://family.example/a.ics",
+  });
+const listTitles = async (username: string | null) =>
+  (await calendars.readVisibleTo(username)).flatMap(({ events }) => events.map(({ title }) => title));
 
 test("your calendar is only for you until you share it", async () => {
   await calendars.save("jim", "https://jim.example/secret.ics", false);
@@ -81,11 +88,18 @@ test("it updates in the background, and says when it's behind", async () => {
   assert.equal(behind!.events.length, 1, "keeps the events it had");
 
   calendars = openCalendars(); // home-ai restarted while it's down
-  assert.deepEqual(await calendars.readVisibleTo("jim"), [{ username: "jim", isShared: false, events: [], isBehind: true }]);
+  assert.deepEqual(await calendars.readVisibleTo("jim"), [
+    { username: "jim", isShared: false, events: [], isBehind: true },
+  ]);
 });
 
 test("everyone gets the holidays, and they're only checked once a day", async () => {
-  calendars = new PersonalCalendars(path.join(folder, "personal-calendars.json"), { download, getNow: () => now, maxWaitMs: 50, holidaysLink: "https://holidays.example/a.ics" });
+  calendars = new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
+    download,
+    getNow: () => now,
+    maxWaitMs: 50,
+    holidaysLink: "https://holidays.example/a.ics",
+  });
   await calendars.save("jim", "https://jim.example/a.ics", false);
   assert.deepEqual(await listTitles("jim"), ["From jim.example", "From holidays.example"]);
   assert.deepEqual(await listTitles(null), ["From holidays.example"]);
@@ -97,10 +111,14 @@ test("everyone gets the holidays, and they're only checked once a day", async ()
 
 test("links are checked, and errors never have the link in them", async () => {
   assert.equal(cleanCalendarLink(" webcal://p01.example.com/a "), "https://p01.example.com/a");
-  for (const link of ["http://example.com/a.ics", "file:///etc/passwd", "hello", ""]) assert.throws(() => cleanCalendarLink(link), /isn't a calendar link/);
+  for (const link of ["http://example.com/a.ics", "file:///etc/passwd", "hello", ""])
+    assert.throws(() => cleanCalendarLink(link), /isn't a calendar link/);
   assert.throws(() => cleanCalendarLink("https://calendar.google.com/calendar/embed?src=x"), /Secret address/);
   // Addresses on this computer and the home network are refused before anything is sent.
   for (const host of ["127.0.0.1:8137", "192.168.1.1", "localhost"]) {
-    await assert.rejects(downloadCalendar(`https://${host}/secret`), (error: Error) => /Couldn't reach/.test(error.message) && !error.message.includes("secret"));
+    await assert.rejects(
+      downloadCalendar(`https://${host}/secret`),
+      (error: Error) => /Couldn't reach/.test(error.message) && !error.message.includes("secret"),
+    );
   }
 });

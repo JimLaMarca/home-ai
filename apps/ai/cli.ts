@@ -27,14 +27,24 @@ const session = new ChatSession(tools.registry, config);
  * @param signal gives up (counts as no) when the wait times out or the run ends
  * @returns the user's decision
  */
-async function askForApproval({ title, args, preview, link }: ApprovalRequest, signal: AbortSignal): Promise<ApprovalReply> {
+async function askForApproval(
+  { title, args, preview, link }: ApprovalRequest,
+  signal: AbortSignal,
+): Promise<ApprovalReply> {
   console.log(`\n  ⚠ ${title}`);
   if (preview) console.log(preview.replace(/^/gm, "    "));
   for (const [key, value] of preview ? [] : Object.entries(args)) {
-    const lines = Array.isArray(value) ? value.map((entry) => `      - ${String(entry)}`) : [`      ${describeCalendarDate(String(value))}`];
+    const lines = Array.isArray(value)
+      ? value.map((entry) => `      - ${String(entry)}`)
+      : [`      ${describeCalendarDate(String(value))}`];
     console.log(`    ${key}:\n${lines.join("\n")}`);
   }
-  const reply = (await terminal.question(`  Approve? y = yes, ${link === undefined ? "a = allow for this chat, " : ""}n = no, or say what to change › `, { signal })).trim();
+  const reply = (
+    await terminal.question(
+      `  Approve? y = yes, ${link === undefined ? "a = allow for this chat, " : ""}n = no, or say what to change › `,
+      { signal },
+    )
+  ).trim();
   const choice = reply.toLowerCase();
   if (choice === "y" || choice === "yes") return "approve";
   if (choice === "a" && link === undefined) return "allow_for_chat";
@@ -71,10 +81,15 @@ try {
     const thinkHarder = /^\/think\s/.test(input);
     const question = thinkHarder ? input.slice("/think".length).trim() : input;
     try {
-      const answer = await session.ask(question, {
-        onToolCall: (name, args) => console.log(`  ↳ ${name} ${JSON.stringify(args)}`),
-        onApprovalNeeded: (request, signal) => askForApproval(request, signal),
-      }, tools.registry, { thinkHarder });
+      const answer = await session.ask(
+        question,
+        {
+          onToolCall: (name, args) => console.log(`  ↳ ${name} ${JSON.stringify(args)}`),
+          onApprovalNeeded: (request, signal) => askForApproval(request, signal),
+        },
+        tools.registry,
+        { thinkHarder },
+      );
       console.log(`\nai › ${answer}\n`);
     } catch (error) {
       console.log(`\n[error] ${describeError(error)}\n`);

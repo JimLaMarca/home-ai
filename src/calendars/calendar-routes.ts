@@ -39,6 +39,10 @@ export async function handleCalendarRequest(
     return true;
   }
   const settings = calendars.getSettings(username);
-  sendJson(response, 200, { isAdded: settings !== null, isShared: settings?.isShared ?? false, name: settings?.name ?? "" } satisfies MyCalendar);
+  sendJson(response, 200, {
+    isAdded: settings !== null,
+    isShared: settings?.isShared ?? false,
+    name: settings?.name ?? "",
+  } satisfies MyCalendar);
   return true;
 }

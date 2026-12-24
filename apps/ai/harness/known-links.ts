@@ -12,7 +12,8 @@ export class KnownLinks {
    * Remembers every link in something you typed, with or without "https://".
    */
   addFromMessage(message: string): void {
-    const links = message.match(/https?:\/\/[^\s<>"]+|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?::\d+)?(?:[/?#][^\s<>"]*)?/giu) ?? [];
+    const links =
+      message.match(/https?:\/\/[^\s<>"]+|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?::\d+)?(?:[/?#][^\s<>"]*)?/giu) ?? [];
     for (const link of links) {
       this.add(link);
       // "Read (example.com/page)." could end before the ")." or after it, so both count.

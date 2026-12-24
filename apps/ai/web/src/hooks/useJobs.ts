@@ -36,7 +36,10 @@ export function useJobs(tabIsShowing: boolean) {
     };
   }, [tabIsShowing]);
 
-  const saveJob = useCallback(async (job: JobFormBody, replacedName: string | null) => setData(await api.saveJob(job, replacedName)), []);
+  const saveJob = useCallback(
+    async (job: JobFormBody, replacedName: string | null) => setData(await api.saveJob(job, replacedName)),
+    [],
+  );
   const deleteJob = useCallback(async (name: string) => setData(await api.deleteJob(name)), []);
   const sendJobNow = useCallback(async (name: string) => setData(await api.sendJobNow(name)), []);
 

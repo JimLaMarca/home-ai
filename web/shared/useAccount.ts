@@ -8,9 +8,7 @@ import { goToLogin, postAction, requestJson } from "./request";
  * only, no accounts).
  */
 export type AccountState =
-  | { phase: "checking" }
-  | { phase: "ready"; account: Account | null }
-  | { phase: "error"; message: string };
+  { phase: "checking" } | { phase: "ready"; account: Account | null } | { phase: "error"; message: string };
 
 async function signOut(): Promise<void> {
   await postAction<AuthStatus>("/api/logout").catch(() => {}); // we go to the login page either way

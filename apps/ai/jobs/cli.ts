@@ -16,7 +16,9 @@ if (action === "preview") {
   const name = nameWords.join(" ");
   const job = store.find(name);
   if (!job) {
-    console.error(name ? `There's no job called "${name}".` : 'Which job? Use: npm run jobs -- preview "weekly briefing"');
+    console.error(
+      name ? `There's no job called "${name}".` : 'Which job? Use: npm run jobs -- preview "weekly briefing"',
+    );
     process.exit(1);
   }
   const tools = await startToolServer(config);

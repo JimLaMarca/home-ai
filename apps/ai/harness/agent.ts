@@ -52,7 +52,9 @@ export type ApprovalAnswer = { approved: true; how: "approved" | "allowed_for_ch
  * Why a tool call didn't run. message is what the user wants changed, in their own words.
  * "not_changed" means the model then sent the same call again, so the user wasn't asked.
  */
-type Refusal = { approved: false; reason: "declined" | "no_answer" } | { approved: false; reason: "change_requested" | "not_changed"; message: string };
+type Refusal =
+  | { approved: false; reason: "declined" | "no_answer" }
+  | { approved: false; reason: "change_requested" | "not_changed"; message: string };
 
 /**
  * Asks the user whether a tool may run. Must settle (declined is fine) when signal aborts.
@@ -94,7 +96,8 @@ const RESTART_WAIT_MS = 3_000;
 /**
  * The answer when an approval times out. Written here, not by the model.
  */
-export const NO_ANSWER_REPLY = "I didn't get an answer to that approval, so I stopped there and that wasn't done. Ask again when you're ready.";
+export const NO_ANSWER_REPLY =
+  "I didn't get an answer to that approval, so I stopped there and that wasn't done. Ask again when you're ready.";
 
 /**
  * Milliseconds since `startedAt` (from performance.now()), rounded for the logs.
@@ -166,7 +169,8 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
           ? await options.approveToolCall(request, runSignal)
           : { approved: false, reason: "no_answer" };
         if (runSignal.aborted) throw runSignal.reason; // the run ended while waiting
-        callToChange = !answer.approved && answer.reason === "change_requested" ? { call, message: answer.message } : null;
+        callToChange =
+          !answer.approved && answer.reason === "change_requested" ? { call, message: answer.message } : null;
         return answer;
       };
       const link = registry.getLink(name, args);
@@ -178,25 +182,39 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
         approval = { approved: false, reason: "no_answer" }; // don't make them sit through another wait
       } else {
         // The link comes first, since a preview may already open it.
-        if (isNewLink) linkApproval = await askUser({ name, title: "Open this link?", args, preview: describeLink(link), link });
+        if (isNewLink)
+          linkApproval = await askUser({ name, title: "Open this link?", args, preview: describeLink(link), link });
         if (linkApproval && !linkApproval.approved) {
           approval = linkApproval;
         } else if (registry.needsApproval(name)) {
           preview = await previewToolCall(name, args, options);
           if (runSignal.aborted) throw runSignal.reason;
-          if (preview?.ok !== false) approval = await askUser({ name, title: registry.getTitle(name), args, ...(preview ? { preview: preview.text } : {}) });
+          if (preview?.ok !== false)
+            approval = await askUser({
+              name,
+              title: registry.getTitle(name),
+              args,
+              ...(preview ? { preview: preview.text } : {}),
+            });
         }
       }
 
       const toolStartedAt = performance.now(); // after approval, so waiting on the user doesn't count
       let result: ToolResult;
       if (approval && !approval.approved) {
-        result = { ok: false, declined: true, text: linkApproval ? describeLinkRefusal(approval) : describeRefusal(approval) };
+        result = {
+          ok: false,
+          declined: true,
+          text: linkApproval ? describeLinkRefusal(approval) : describeRefusal(approval),
+        };
       } else if (preview && !preview.ok) {
         result = preview; // it can't work, so the user wasn't asked and it doesn't run
       } else {
         try {
-          const toolSignal = AbortSignal.any([runSignal, AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs)]);
+          const toolSignal = AbortSignal.any([
+            runSignal,
+            AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs),
+          ]);
           result = await registry.callTool(name, args, toolSignal);
         } catch (error) {
           if (runSignal.aborted) throw error; // the run is over, so don't keep going
@@ -285,10 +303,17 @@ async function callModelWithRetry(messages: Message[], turn: number, options: Ag
  *
  * @returns null if the tool has no preview, or a failed result if the call can't work
  */
-async function previewToolCall(name: string, args: Record<string, unknown>, options: AgentOptions): Promise<ToolResult | null> {
+async function previewToolCall(
+  name: string,
+  args: Record<string, unknown>,
+  options: AgentOptions,
+): Promise<ToolResult | null> {
   const { registry, runSignal } = options;
   try {
-    const signal = AbortSignal.any([runSignal, AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs)]);
+    const signal = AbortSignal.any([
+      runSignal,
+      AbortSignal.timeout(registry.getTimeoutMs(name) ?? options.toolTimeoutMs),
+    ]);
     return await registry.previewTool(name, args, signal);
   } catch (error) {
     return { ok: false, text: `Tool "${name}" failed: ${describeError(error)}` };
@@ -306,8 +331,10 @@ function describeLink(link: string): string {
  * What the model hears when the user didn't approve a tool call.
  */
 function describeRefusal(refusal: Refusal): string {
-  if (refusal.reason === "change_requested") return "Not done: nothing was changed. The user answered with a change, in their next message.";
-  if (refusal.reason === "not_changed") return "Not done: nothing was changed. These are the same values the user just asked you to change.";
+  if (refusal.reason === "change_requested")
+    return "Not done: nothing was changed. The user answered with a change, in their next message.";
+  if (refusal.reason === "not_changed")
+    return "Not done: nothing was changed. These are the same values the user just asked you to change.";
   const why = refusal.reason === "declined" ? "The user pressed Cancel" : "The user didn't answer in time";
   return `Not done: nothing was changed, and nothing is waiting for approval. ${why}. Tell them it wasn't done and ask what they'd like instead. Don't try it again unless they ask.`;
 }
@@ -316,7 +343,8 @@ function describeRefusal(refusal: Refusal): string {
  * What the model hears when the user didn't let it open a link.
  */
 function describeLinkRefusal(refusal: Refusal): string {
-  if (refusal.reason === "change_requested") return "The link wasn't opened. The user answered with a change, in their next message.";
+  if (refusal.reason === "change_requested")
+    return "The link wasn't opened. The user answered with a change, in their next message.";
   const why = refusal.reason === "declined" ? "the user chose not to open it" : "the user didn't answer in time";
   return `The link wasn't opened because ${why}, not because of a problem with the page. Say that in a few words and carry on without it. Don't try it again unless they ask.`;
 }

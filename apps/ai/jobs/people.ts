@@ -9,12 +9,17 @@ export type Person = { name: string; address: string };
  * @throws if an entry isn't a name with a phone number or email. The message leaves out the number.
  */
 export function parsePeople(setting: string): Person[] {
-  const entries = setting.split(",").map((entry) => entry.trim()).filter(Boolean);
+  const entries = setting
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
   return entries.map((entry) => {
     const [name = "", ...rest] = entry.split("=");
     const address = cleanAddress(rest.join("="));
     if (!name.trim() || !address) {
-      throw new Error(`HOME_AI_TEXT_PEOPLE should look like "Jim=207-555-0123, Dani=207-555-0124". Check the entry that starts with "${name.trim().slice(0, 12)}".`);
+      throw new Error(
+        `HOME_AI_TEXT_PEOPLE should look like "Jim=207-555-0123, Dani=207-555-0124". Check the entry that starts with "${name.trim().slice(0, 12)}".`,
+      );
     }
     return { name: name.trim(), address };
   });

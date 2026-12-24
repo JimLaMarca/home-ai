@@ -61,7 +61,11 @@ export function readRules(rulesFile: string): string {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
     throw error;
   }
-  return text.split("\n").filter((line) => !line.startsWith("#")).join("\n").trim();
+  return text
+    .split("\n")
+    .filter((line) => !line.startsWith("#"))
+    .join("\n")
+    .trim();
 }
 
 /**
@@ -160,7 +164,12 @@ export class ChatSession {
    * @throws BusyError if a message is already in progress, RunEndedError if the run has ended,
    *   StoppedError if stop() was called
    */
-  async ask(input: string, events: ChatEvents = {}, tools: ToolRegistry = this.#registry, { thinkHarder = false }: AskOptions = {}): Promise<string> {
+  async ask(
+    input: string,
+    events: ChatEvents = {},
+    tools: ToolRegistry = this.#registry,
+    { thinkHarder = false }: AskOptions = {},
+  ): Promise<string> {
     if (this.ended) throw new RunEndedError("This run has ended. Start a new chat.");
     if (this.#busy) throw new BusyError("Still working on the previous message.");
     this.#busy = true;
@@ -204,7 +213,8 @@ export class ChatSession {
    */
   async #askForApproval(request: ApprovalRequest, runSignal: AbortSignal, events: ChatEvents): Promise<ApprovalAnswer> {
     const { link } = request;
-    if (link === undefined && this.#allowedForChat.has(request.name)) return { approved: true, how: "allowed_for_chat" };
+    if (link === undefined && this.#allowedForChat.has(request.name))
+      return { approved: true, how: "allowed_for_chat" };
     if (!events.onApprovalNeeded) return { approved: false, reason: "no_answer" };
 
     const waitSignal = AbortSignal.any([runSignal, AbortSignal.timeout(APPROVAL_TIMEOUT_MS)]);

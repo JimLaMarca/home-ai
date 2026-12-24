@@ -25,7 +25,15 @@ type AppHeaderProps = {
  * The bar across the top: brand and tabs on the left, then run info, the new chat button,
  * and the account menu on the right.
  */
-export function AppHeader({ view, onViewChange, showJobs, status, onNewChat, newChatDisabled, account }: AppHeaderProps) {
+export function AppHeader({
+  view,
+  onViewChange,
+  showJobs,
+  status,
+  onNewChat,
+  newChatDisabled,
+  account,
+}: AppHeaderProps) {
   return (
     <AppBar position="static" sx={{ borderBottom: 1, borderColor: "divider" }}>
       <Toolbar variant="dense" sx={{ gap: { xs: 1, sm: 2 }, minHeight: 48, paddingX: { xs: 1.5, sm: 2 } }}>

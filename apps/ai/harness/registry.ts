@@ -176,7 +176,12 @@ export class ToolRegistry {
  */
 export async function registerMcpTools(registry: ToolRegistry, client: Client, timeoutMs: number): Promise<void> {
   const { tools } = await client.listTools();
-  const callMcpTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal, timeout: number): Promise<ToolResult> => {
+  const callMcpTool = async (
+    name: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    timeout: number,
+  ): Promise<ToolResult> => {
     // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
     const result = await client.callTool({ name, arguments: args }, undefined, { signal, timeout });
     const contentParts = (result.content ?? []) as Array<{ type: string; text?: string }>;
@@ -208,7 +213,9 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       ...(app === undefined ? {} : { app: String(app) }),
       adminOnly: mcpTool._meta?.["home-ai/admin-only"] === true,
       timeoutMs: ownTimeoutMs,
-      ...(previewName === undefined ? {} : { preview: (args, signal) => callMcpTool(String(previewName), args, signal, ownTimeoutMs ?? timeoutMs) }),
+      ...(previewName === undefined
+        ? {}
+        : { preview: (args, signal) => callMcpTool(String(previewName), args, signal, ownTimeoutMs ?? timeoutMs) }),
       call: (args, signal) => callMcpTool(mcpTool.name, args, signal, ownTimeoutMs ?? timeoutMs),
     });
   }

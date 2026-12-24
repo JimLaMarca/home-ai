@@ -72,7 +72,9 @@ try {
       if (flags.has("--apps")) throw new UserError("Write it as --apps=ai,kitchen");
       const allowedApps = appsFlag === undefined ? undefined : parseApps(appsFlag);
       const user = await users.add(username, await askNewPassword(), flags.has("--admin"), allowedApps);
-      console.log(`Added ${user.username}${user.admin ? " (admin)" : ""}. They can sign in now, and open ${describeApps(user.apps)}.`);
+      console.log(
+        `Added ${user.username}${user.admin ? " (admin)" : ""}. They can sign in now, and open ${describeApps(user.apps)}.`,
+      );
       break;
     }
     case "passwd": {
@@ -116,12 +118,16 @@ try {
       const all = await users.list();
       if (all.length === 0) console.log("No users yet. Add one: npm run user -- add <name>");
       for (const user of all) {
-        console.log(`${user.username.padEnd(20)} ${(user.admin ? "admin" : "").padEnd(6)} created ${user.createdAt.slice(0, 10)}  ${describeApps(user.apps)}`);
+        console.log(
+          `${user.username.padEnd(20)} ${(user.admin ? "admin" : "").padEnd(6)} created ${user.createdAt.slice(0, 10)}  ${describeApps(user.apps)}`,
+        );
       }
       break;
     }
     default:
-      console.log("Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | email <name> <address> | list");
+      console.log(
+        "Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | email <name> <address> | list",
+      );
       process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

@@ -17,7 +17,12 @@ function StatusMeters({ status }: { status: ServerStatus }) {
   const { cpu, memory, disk, battery } = status;
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 3 }}>
-      <StatusMeter label="CPU" percent={cpu.busyPercent} detail={`${cpu.busyPercent}% busy`} isWarning={cpu.load15MinPercent > 100} />
+      <StatusMeter
+        label="CPU"
+        percent={cpu.busyPercent}
+        detail={`${cpu.busyPercent}% busy`}
+        isWarning={cpu.load15MinPercent > 100}
+      />
       {memory && (
         <StatusMeter
           label="Memory"

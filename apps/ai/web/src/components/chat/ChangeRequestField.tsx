@@ -22,7 +22,12 @@ export function ChangeRequestField({ disabled, onSend }: ChangeRequestFieldProps
 
   return (
     // The transcript moves the cursor to the prompt when it's clicked, so clicks in here stay here.
-    <Box component="form" onSubmit={submit} onMouseUp={(event) => event.stopPropagation()} sx={{ display: "flex", gap: 1, marginTop: 1.5 }}>
+    <Box
+      component="form"
+      onSubmit={submit}
+      onMouseUp={(event) => event.stopPropagation()}
+      sx={{ display: "flex", gap: 1, marginTop: 1.5 }}
+    >
       <InputBase
         fullWidth
         value={message}

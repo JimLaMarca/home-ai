@@ -24,7 +24,8 @@ export function InviteDialog({ apps, onCreate, onClose }: InviteDialogProps) {
     return (
       <LinkDialog link={created} onClose={onClose}>
         <Alert severity="info">
-          Their device needs this server's certificate first, or it shows a security warning. They get it from {new URL(created.url).origin}
+          Their device needs this server's certificate first, or it shows a security warning. They get it from{" "}
+          {new URL(created.url).origin}
           /ca.crt
         </Alert>
       </LinkDialog>

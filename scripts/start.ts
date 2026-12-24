@@ -63,13 +63,17 @@ async function isDockerRunning(): Promise<boolean> {
  * @returns what to do about it, or null if they can start
  */
 async function getContainerProblem(): Promise<string | null> {
-  if (!existsSync(path.join(config.certDir, "ca.crt"))) return "They need HTTPS. Run `npm run cert` once, then start again.";
-  if (!(await isDockerRunning())) return "Open OrbStack (or Docker Desktop), wait until it's running, then start again.";
+  if (!existsSync(path.join(config.certDir, "ca.crt")))
+    return "They need HTTPS. Run `npm run cert` once, then start again.";
+  if (!(await isDockerRunning()))
+    return "Open OrbStack (or Docker Desktop), wait until it's running, then start again.";
   return null;
 }
 
 function runComposeScript(app: ContainerApp, action: "up" | "down", options: SpawnOptions): Promise<number> {
-  return waitForExit(spawn(process.execPath, ["--env-file-if-exists=.env", app.script, action], { cwd: projectRoot, ...options }));
+  return waitForExit(
+    spawn(process.execPath, ["--env-file-if-exists=.env", app.script, action], { cwd: projectRoot, ...options }),
+  );
 }
 
 /**
@@ -90,7 +94,8 @@ async function startContainerApps(): Promise<ContainerApp[]> {
     console.log(`Starting ${app.name}…`);
     started.push(app); // even if it fails, since part of it may be running
     const exitCode = await runComposeScript(app, "up", { stdio: "inherit" });
-    if (exitCode !== 0 && !isStopping) console.log(`\n${app.name} didn't start, see above. The rest of home-ai works without it.\n`);
+    if (exitCode !== 0 && !isStopping)
+      console.log(`\n${app.name} didn't start, see above. The rest of home-ai works without it.\n`);
   }
   return started;
 }
@@ -101,7 +106,9 @@ async function startContainerApps(): Promise<ContainerApp[]> {
  */
 async function stopContainerApps(started: ContainerApp[]): Promise<void> {
   console.log(`Stopping ${started.map((app) => app.name).join(" and ")}…`);
-  const exitCodes = await Promise.all(started.map((app) => runComposeScript(app, "down", { stdio: "ignore", detached: true })));
+  const exitCodes = await Promise.all(
+    started.map((app) => runComposeScript(app, "down", { stdio: "ignore", detached: true })),
+  );
   const stillRunning = started.filter((_app, index) => exitCodes[index] !== 0);
   for (const app of stillRunning) console.log(`${app.name} didn't stop. Try \`${app.stopCommand}\`.`);
   if (stillRunning.length === 0) console.log("Everything is stopped.");
@@ -114,7 +121,9 @@ async function stopContainerApps(started: ContainerApp[]): Promise<void> {
  */
 async function runHomeServer(): Promise<number> {
   // It reads .env again, since Kitchen's first start adds a secret there.
-  homeServer = runNode(isDevelopment ? ["--env-file-if-exists=.env", "scripts/dev.ts"] : ["--env-file-if-exists=.env", "src/server.ts"]);
+  homeServer = runNode(
+    isDevelopment ? ["--env-file-if-exists=.env", "scripts/dev.ts"] : ["--env-file-if-exists=.env", "src/server.ts"],
+  );
   return waitForExit(homeServer);
 }
 
@@ -138,7 +147,9 @@ if (await isAlreadyRunning()) {
   process.exit(1);
 }
 if (!isDevelopment) {
-  const buildExitCode = await waitForExit(spawn("npm", ["run", "build", "--silent"], { cwd: projectRoot, stdio: "inherit" }));
+  const buildExitCode = await waitForExit(
+    spawn("npm", ["run", "build", "--silent"], { cwd: projectRoot, stdio: "inherit" }),
+  );
   if (buildExitCode !== 0) process.exit(buildExitCode);
 }
 const startedApps = isStopping ? [] : await startContainerApps();

@@ -55,14 +55,20 @@ export function insertTopBarLinks(html: string, links: PageLink[], barSelector: 
  * have", since that copy may not have the link.
  */
 export function askForWholePage(request: http.IncomingMessage): void {
-  for (const name of ["accept-encoding", "if-none-match", "if-modified-since", "if-range", "range"]) delete request.headers[name];
+  for (const name of ["accept-encoding", "if-none-match", "if-modified-since", "if-range", "range"])
+    delete request.headers[name];
 }
 
 /**
  * Sends the app's reply to a page load, with the home link added if it's a web page. Anything else,
  * like a photo opened in its own tab, goes through as it is.
  */
-export async function sendPageWithHomeLink(appResponse: http.IncomingMessage, response: http.ServerResponse, links: PageLink[], barSelector: string): Promise<void> {
+export async function sendPageWithHomeLink(
+  appResponse: http.IncomingMessage,
+  response: http.ServerResponse,
+  links: PageLink[],
+  barSelector: string,
+): Promise<void> {
   const headers = { ...appResponse.headers };
   delete headers.connection;
   delete headers["transfer-encoding"];

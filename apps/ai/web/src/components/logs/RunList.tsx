@@ -36,7 +36,15 @@ export function getRunOwnerLabel(run: LogSummary): string {
  * Every run you can see, newest first. The current run is marked, and runs with errors say how
  * many.
  */
-export function RunList({ runs, currentRunId, selectedRunId, onSelectRun, showRunOwners, emptyMessage = "No logs yet.", onDeleteRun }: RunListProps) {
+export function RunList({
+  runs,
+  currentRunId,
+  selectedRunId,
+  onSelectRun,
+  showRunOwners,
+  emptyMessage = "No logs yet.",
+  onDeleteRun,
+}: RunListProps) {
   if (runs.length === 0) {
     return (
       <Typography color="text.secondary" sx={{ padding: 2 }}>
@@ -54,7 +62,9 @@ export function RunList({ runs, currentRunId, selectedRunId, onSelectRun, showRu
           key={run.runId}
           disablePadding
           divider
-          secondaryAction={run.canDelete ? <DeleteRunButton runId={run.runId} onDelete={onDeleteRun} look="icon" /> : undefined}
+          secondaryAction={
+            run.canDelete ? <DeleteRunButton runId={run.runId} onDelete={onDeleteRun} look="icon" /> : undefined
+          }
           sx={{ "& .MuiListItemSecondaryAction-root": { top: 6, right: 6, transform: "none" } }}
         >
           <ListItemButton
@@ -71,7 +81,8 @@ export function RunList({ runs, currentRunId, selectedRunId, onSelectRun, showRu
               {pluralize(run.questions, "question")} · {pluralize(run.events, "event")}
               {run.errors > 0 && (
                 <Box component="span" sx={{ color: "error.main" }}>
-                  {" "}· {pluralize(run.errors, "error")}
+                  {" "}
+                  · {pluralize(run.errors, "error")}
                 </Box>
               )}
             </Typography>

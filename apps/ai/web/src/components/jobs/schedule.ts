@@ -10,6 +10,7 @@ export const WEEKDAYS: Weekday[] = ["Sunday", "Monday", "Tuesday", "Wednesday", 
 export function describeSchedule({ days, date, time }: Pick<JobDetails, "days" | "date" | "time">): string {
   const moment = new Date(`${date ?? "2000-01-01"}T${time}:00`);
   const clockTime = moment.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (date) return `Once, on ${moment.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} at ${clockTime}`;
+  if (date)
+    return `Once, on ${moment.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} at ${clockTime}`;
   return `${days.length === WEEKDAYS.length ? "Every day" : `Every ${days.join(", ")}`} at ${clockTime}`;
 }

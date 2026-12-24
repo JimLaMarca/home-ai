@@ -60,7 +60,13 @@ export function App({ account }: { account: Account | null }) {
 
       {/* Both views stay mounted, so the chat keeps its place while you look at the logs. */}
       <Box sx={{ flex: 1, minHeight: 0, display: view === "chat" ? "block" : "none" }}>
-        <ChatView chat={chat} serverBusy={status?.busy ?? false} onStopped={() => void refreshStatus()} onNewChat={startNewChat} onShowLogs={() => setView("logs")} />
+        <ChatView
+          chat={chat}
+          serverBusy={status?.busy ?? false}
+          onStopped={() => void refreshStatus()}
+          onNewChat={startNewChat}
+          onShowLogs={() => setView("logs")}
+        />
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, display: view === "changes" ? "block" : "none" }}>
         <ChangesView tabIsShowing={view === "changes"} showOwners={isAdmin} />

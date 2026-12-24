@@ -12,7 +12,15 @@ const MAX_MESSAGE_LENGTH = 1500;
  * The AI's other tools that a job may use. They only read. Web pages aren't here on purpose, since a job may
  * only open the ones in its instructions (see job-links.ts).
  */
-const OTHER_TOOLS = ["read_meal_plan", "search_recipes", "read_recipe", "read_grocery_list", "read_sheet", "read_house_temperature", "check_server"];
+const OTHER_TOOLS = [
+  "read_meal_plan",
+  "search_recipes",
+  "read_recipe",
+  "read_grocery_list",
+  "read_sheet",
+  "read_house_temperature",
+  "check_server",
+];
 
 /**
  * What to call each lookup when it fails
@@ -44,7 +52,14 @@ export type WrittenMessage = { text: string; pages: Record<string, RememberedPag
  * @param earlierPages what this job's web pages said when its last text went out
  * @throws if the model can't write it, like when Ollama isn't running
  */
-export async function writeMessage(job: Job, tools: ToolRegistry, config: Config, sources: DataSources, earlierPages: Record<string, RememberedPage> = {}, now = new Date()): Promise<WrittenMessage> {
+export async function writeMessage(
+  job: Job,
+  tools: ToolRegistry,
+  config: Config,
+  sources: DataSources,
+  earlierPages: Record<string, RememberedPage> = {},
+  now = new Date(),
+): Promise<WrittenMessage> {
   const dataTools = new DataTools(sources, now);
   const jobTools = tools.pick(OTHER_TOOLS);
   const links = new JobLinks(job, tools, earlierPages, now);
@@ -52,14 +67,16 @@ export async function writeMessage(job: Job, tools: ToolRegistry, config: Config
 
   const failedLookups = new Set<string>();
   const onToolResult = (toolName: string, { ok }: ToolResult) => {
-    if (ok) failedLookups.delete(toolName); // it worked on a second try
+    if (ok)
+      failedLookups.delete(toolName); // it worked on a second try
     else failedLookups.add(toolName);
   };
 
   // Nobody is there to approve anything, so tools that change something can't run in here either way.
   const session = new ChatSession(tools, config);
   try {
-    const askModel = async (prompt: string) => removeTitle(cleanMessage(await session.ask(prompt, { onToolResult }, jobTools)), job.name);
+    const askModel = async (prompt: string) =>
+      removeTitle(cleanMessage(await session.ask(prompt, { onToolResult }, jobTools)), job.name);
     let message = await askModel(buildPrompt(job, now));
     const unopened = tools.pick(["fetch_page"]).listToolNames().length > 0 ? links.listUnopened() : [];
     if (unopened.length > 0) message = (await askModel(buildUnopenedPrompt(unopened))) || message;
@@ -67,7 +84,12 @@ export async function writeMessage(job: Job, tools: ToolRegistry, config: Config
     if (reviewPrompt) message = (await askModel(reviewPrompt)) || message;
     if (!message) throw new Error("The model's answer was empty.");
     // The texts come from your own number, so the first line says that home-ai wrote it.
-    const text = [`🏠 ${job.name}`, shorten(links.removeUnknownLinks(message)), ...listProblems(failedLookups, [...dataTools.listUncheckedCalendars(), ...links.listFailedSites()]), ...listUnread(links.listUnopened())].join("\n\n");
+    const text = [
+      `🏠 ${job.name}`,
+      shorten(links.removeUnknownLinks(message)),
+      ...listProblems(failedLookups, [...dataTools.listUncheckedCalendars(), ...links.listFailedSites()]),
+      ...listUnread(links.listUnopened()),
+    ].join("\n\n");
     return { text, pages: links.readPages };
   } finally {
     session.close();
@@ -114,7 +136,11 @@ export function buildUnopenedPrompt(addresses: string[]): string {
  */
 export function buildReviewPrompt(job: Job, message: string, missingNames: string[]): string {
   const problems = [
-    ...(missingNames.length > 0 ? [`You looked these up, but they aren't in the message:\n${missingNames.map((name) => `- ${name}`).join("\n")}\nAdd the ones that the instructions ask for, like when they want the whole calendar. If the instructions are only about one person or one thing, leave out everything that isn't about that.`] : []),
+    ...(missingNames.length > 0
+      ? [
+          `You looked these up, but they aren't in the message:\n${missingNames.map((name) => `- ${name}`).join("\n")}\nAdd the ones that the instructions ask for, like when they want the whole calendar. If the instructions are only about one person or one thing, leave out everything that isn't about that.`,
+        ]
+      : []),
     ...(message.length > MAX_MESSAGE_LENGTH ? ["The message is too long for a text. Make it shorter."] : []),
   ];
   if (problems.length === 0) return "";

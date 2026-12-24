@@ -22,7 +22,8 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
   const events: CalendarEvent[] = [];
   const addEvent = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
     if (events.length >= MAX_EVENTS || end.toJSDate() < from || start.toJSDate() > to) return;
-    if (!isCancelled(item.component) && !hasDeclined(item.component, ownerEmail)) events.push(buildEvent(item, start, end));
+    if (!isCancelled(item.component) && !hasDeclined(item.component, ownerEmail))
+      events.push(buildEvent(item, start, end));
   };
 
   for (const component of mainEvents) {
@@ -78,7 +79,9 @@ function splitEvents(components: ICAL.Component[]): [ICAL.Component[], Map<strin
  * Google names someone's main calendar after their email address, which tells which invites are theirs.
  */
 function findOwnerEmail(calendar: ICAL.Component): string | null {
-  const name = String(calendar.getFirstPropertyValue("x-wr-calname") ?? "").trim().toLowerCase();
+  const name = String(calendar.getFirstPropertyValue("x-wr-calname") ?? "")
+    .trim()
+    .toLowerCase();
   return name.includes("@") ? name : null;
 }
 
@@ -89,7 +92,9 @@ function isCancelled(component: ICAL.Component): boolean {
 function hasDeclined(component: ICAL.Component, ownerEmail: string | null): boolean {
   if (!ownerEmail) return false;
   return component.getAllProperties("attendee").some((attendee) => {
-    const email = String(attendee.getFirstValue()).toLowerCase().replace(/^mailto:/, "");
+    const email = String(attendee.getFirstValue())
+      .toLowerCase()
+      .replace(/^mailto:/, "");
     return email === ownerEmail && String(attendee.getParameter("partstat") ?? "").toUpperCase() === "DECLINED";
   });
 }

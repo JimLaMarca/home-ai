@@ -41,7 +41,11 @@ export function PersonRow({ person, isYou, apps, onAction }: PersonRowProps) {
     <ListItem
       divider
       secondaryAction={
-        <IconButton edge="end" aria-label={`Options for ${person.username}`} onClick={(event) => setMenuAnchor(event.currentTarget)}>
+        <IconButton
+          edge="end"
+          aria-label={`Options for ${person.username}`}
+          onClick={(event) => setMenuAnchor(event.currentTarget)}
+        >
           <MoreVertIcon />
         </IconButton>
       }
@@ -51,7 +55,9 @@ export function PersonRow({ person, isYou, apps, onAction }: PersonRowProps) {
           <>
             {person.username}
             {isYou && " (you)"}
-            {person.admin && <Chip label="Admin" size="small" color="primary" variant="outlined" sx={{ marginLeft: 1 }} />}
+            {person.admin && (
+              <Chip label="Admin" size="small" color="primary" variant="outlined" sx={{ marginLeft: 1 }} />
+            )}
           </>
         }
         secondary={`${describeApps(person.apps, apps)} · since ${formatDay(person.createdAt)}`}

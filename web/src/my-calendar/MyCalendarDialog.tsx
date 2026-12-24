@@ -48,21 +48,30 @@ export function MyCalendarDialog({ onClose }: { onClose: () => void }) {
       {error && <Alert severity="error">{error}</Alert>}
       {isAdded && <Alert severity="success">{saved?.name ? `Added: ${saved.name}` : "Your calendar is added."}</Alert>}
       <Typography variant="body2" color="text.secondary">
-        In Google Calendar on a computer, open Settings and pick your calendar on the left. Under "Integrate calendar", copy "Secret address in iCal
-        format".
+        In Google Calendar on a computer, open Settings and pick your calendar on the left. Under "Integrate calendar",
+        copy "Secret address in iCal format".
       </Typography>
       <TextField
         label={isAdded ? "New link" : "Calendar link"}
-        helperText={isAdded ? "Leave this empty to keep the calendar you have." : "Treat it like a password: anyone with it can read your calendar."}
+        helperText={
+          isAdded
+            ? "Leave this empty to keep the calendar you have."
+            : "Treat it like a password: anyone with it can read your calendar."
+        }
         required={!isAdded}
         value={link}
         onChange={(event) => setLink(event.target.value)}
         slotProps={{ htmlInput: { autoComplete: "off", spellCheck: false } }}
       />
       <div>
-        <FormControlLabel control={<Switch checked={isShared} onChange={(event) => setIsShared(event.target.checked)} />} label="Show on Family Hub" />
+        <FormControlLabel
+          control={<Switch checked={isShared} onChange={(event) => setIsShared(event.target.checked)} />}
+          label="Show on Family Hub"
+        />
         <FormHelperText>
-          {isShared ? "Everyone on Family Hub sees your events. They're also in everyone's chat, and in any text from a job." : "Your events are only in your own chat, and in texts that go to just you."}
+          {isShared
+            ? "Everyone on Family Hub sees your events. They're also in everyone's chat, and in any text from a job."
+            : "Your events are only in your own chat, and in texts that go to just you."}
         </FormHelperText>
       </div>
       {isAdded && (

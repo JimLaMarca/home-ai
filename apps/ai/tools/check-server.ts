@@ -45,7 +45,8 @@ const MODEL_SHARE_OF_MEMORY = 2 / 3;
  */
 export function describeStatus(status: ServerStatus): Record<string, unknown> {
   const { cpu, memory, disk, battery } = status;
-  const describeApp = (app: AppUsage) => `${app.name}: ${formatMemory(app.memoryBytes)} of memory, ${app.cpuPercent}% of the CPU`;
+  const describeApp = (app: AppUsage) =>
+    `${app.name}: ${formatMemory(app.memoryBytes)} of memory, ${app.cpuPercent}% of the CPU`;
   return {
     problems: status.problems.length > 0 ? status.problems : "none",
     cpu: `${cpu.busyPercent}% busy right now (part of that is you answering); ${cpu.load15MinPercent}% of what it can handle over the last 15 minutes`,
@@ -54,9 +55,13 @@ export function describeStatus(status: ServerStatus): Record<string, unknown> {
       : "couldn't be read",
     disk: disk ? `${formatDisk(disk.freeBytes)} free of ${formatDisk(disk.totalBytes)}` : "couldn't be read",
     ...(memory
-      ? { biggestAiModelItCanRun: `about ${formatMemory(memory.totalBytes * MODEL_SHARE_OF_MEMORY)}. A bigger one won't run well however much disk is free, since models run in memory` }
+      ? {
+          biggestAiModelItCanRun: `about ${formatMemory(memory.totalBytes * MODEL_SHARE_OF_MEMORY)}. A bigger one won't run well however much disk is free, since models run in memory`,
+        }
       : {}),
-    battery: battery ? `${battery.percent}%, ${battery.pluggedIn ? "plugged in" : "not plugged in"}` : "no battery found",
+    battery: battery
+      ? `${battery.percent}%, ${battery.pluggedIn ? "plugged in" : "not plugged in"}`
+      : "no battery found",
     upFor: formatUptime(status.uptimeSec),
     services: status.services.map((service) => {
       const memoryNote = service.memoryBytes ? `, using ${formatMemory(service.memoryBytes)} of memory` : "";

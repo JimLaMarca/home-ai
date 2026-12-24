@@ -10,7 +10,11 @@ import type { AppTile } from "../../src/http/protocol.ts";
 export function AppTileCard({ app }: { app: AppTile }) {
   return (
     <Card variant="outlined">
-      <CardActionArea href={app.href} disabled={!app.available} sx={{ height: "100%", opacity: app.available ? 1 : 0.5 }}>
+      <CardActionArea
+        href={app.href}
+        disabled={!app.available}
+        sx={{ height: "100%", opacity: app.available ? 1 : 0.5 }}
+      >
         <CardContent>
           <Typography component="h2" variant="h6">
             {app.name}

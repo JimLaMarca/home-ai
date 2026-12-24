@@ -32,12 +32,37 @@ const SKIPPED_TYPES = new Set(["WebSite", "WebPage", "BreadcrumbList", "ImageObj
  * Fields that are just links, images or IDs, and visitors' reviews and comments, which can fill half
  * the report. The average rating stays.
  */
-const SKIPPED_FIELDS = new Set(["@context", "@id", "url", "image", "logo", "thumbnailUrl", "sameAs", "potentialAction", "mainEntityOfPage", "isPartOf", "review", "reviews", "comment"]);
+const SKIPPED_FIELDS = new Set([
+  "@context",
+  "@id",
+  "url",
+  "image",
+  "logo",
+  "thumbnailUrl",
+  "sameAs",
+  "potentialAction",
+  "mainEntityOfPage",
+  "isPartOf",
+  "review",
+  "reviews",
+  "comment",
+]);
 
 /**
  * What people ask about most, so it goes first and is the last to be cut when a page is too long.
  */
-const FIRST_FIELDS = ["@type", "name", "headline", "offers", "recipeYield", "prepTime", "cookTime", "totalTime", "recipeIngredient", "recipeInstructions"];
+const FIRST_FIELDS = [
+  "@type",
+  "name",
+  "headline",
+  "offers",
+  "recipeYield",
+  "prepTime",
+  "cookTime",
+  "totalTime",
+  "recipeIngredient",
+  "recipeInstructions",
+];
 
 /**
  * Long and rarely asked about, so it goes last.
@@ -112,7 +137,9 @@ async function downloadPage(url: string, signal: AbortSignal): Promise<{ finalUr
     },
   });
 
-  const contentType = String(response.headers["content-type"] ?? "text/html").split(";")[0]!.trim();
+  const contentType = String(response.headers["content-type"] ?? "text/html")
+    .split(";")[0]!
+    .trim();
   if (contentType !== "text/html" && contentType !== "application/xhtml+xml") {
     throw new PageError(`That link isn't a web page (it's ${contentType}), so it can't be read.`);
   }
@@ -134,17 +161,30 @@ export async function buildPageReport(finalUrl: string, html: string): Promise<s
   keepHeadingLinks(document as unknown as Document);
   // useAsync: false keeps Defuddle from calling outside services (like YouTube's) on its own,
   // which would skip the address check above and send your links to third parties.
-  const page = await Defuddle(document as unknown as Document, finalUrl, { markdown: true, removeImages: true, useAsync: false });
+  const page = await Defuddle(document as unknown as Document, finalUrl, {
+    markdown: true,
+    removeImages: true,
+    useAsync: false,
+  });
 
   const parts = [`# ${page.title || "(no title)"}`, `Link: ${finalUrl}`];
   const published = page.published?.split(",")[0]?.trim().slice(0, 10);
-  const details = [page.site && `Site: ${page.site}`, page.author && `By: ${page.author}`, published && `Published: ${published}`];
+  const details = [
+    page.site && `Site: ${page.site}`,
+    page.author && `By: ${page.author}`,
+    published && `Published: ${published}`,
+  ];
   if (details.some(Boolean)) parts.push(details.filter(Boolean).join(" · "));
   if (page.description) parts.push(`Description: ${page.description}`);
 
   const data = trimStructuredData(page.schemaOrgData);
   if (data) {
-    parts.push("", "## Structured details (the page's own schema.org data)", "", cutToLength(JSON.stringify(data), MAX_DATA_CHARACTERS));
+    parts.push(
+      "",
+      "## Structured details (the page's own schema.org data)",
+      "",
+      cutToLength(JSON.stringify(data), MAX_DATA_CHARACTERS),
+    );
   }
 
   const roomForText = Math.max(0, MAX_CHARACTERS - parts.join("\n").length - 50);

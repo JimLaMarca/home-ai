@@ -19,7 +19,8 @@ test("links the user typed are known, however they wrote them", () => {
     ["see (https://en.wikipedia.org/wiki/Mercury_(planet)).", "https://en.wikipedia.org/wiki/Mercury_(planet)"],
     ["see (https://example.com/a), then b", "https://example.com/a"],
     ["save [this](https://example.com/cake)", "https://example.com/cake#recipe"],
-  ] as const) assert.equal(isKnownAfter(message, link), true, `${message} -> ${link}`);
+  ] as const)
+    assert.equal(isKnownAfter(message, link), true, `${message} -> ${link}`);
 });
 
 test("anything that could carry something extra isn't known", () => {
@@ -34,6 +35,7 @@ test("anything that could carry something extra isn't known", () => {
     "https://evil.com/page",
     "file:///page",
     "",
-  ]) assert.equal(isKnownAfter(message, link), false, link);
+  ])
+    assert.equal(isKnownAfter(message, link), false, link);
   assert.equal(isKnownAfter("any good pancake recipes?", "https://example.com/"), false);
 });

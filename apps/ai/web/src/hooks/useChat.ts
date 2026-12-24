@@ -7,7 +7,14 @@ import { api, type ApprovalDecision, type ApprovalOutcome, type ChatEvent } from
 export type TranscriptEntry =
   | { id: number; kind: "user"; text: string }
   | { id: number; kind: "ai"; text: string }
-  | { id: number; kind: "tool"; name: string; args: Record<string, unknown>; status: "running" | "ok" | "failed" | "declined"; error?: string }
+  | {
+      id: number;
+      kind: "tool";
+      name: string;
+      args: Record<string, unknown>;
+      status: "running" | "ok" | "failed" | "declined";
+      error?: string;
+    }
   | {
       id: number;
       kind: "approval";
@@ -30,7 +37,11 @@ type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
  * A transcript entry before it gets its ID. (A plain Omit<TranscriptEntry, "id"> would merge
  * the kinds together, so this applies Omit to each kind separately.)
  */
-type NewTranscriptEntry = TranscriptEntry extends infer Entry ? (Entry extends TranscriptEntry ? Omit<Entry, "id"> : never) : never;
+type NewTranscriptEntry = TranscriptEntry extends infer Entry
+  ? Entry extends TranscriptEntry
+    ? Omit<Entry, "id">
+    : never
+  : never;
 
 /**
  * The chat transcript and sending messages. Components just render `entries` and call
@@ -60,7 +71,9 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
    */
   const finishToolCall = useCallback((toolName: string, status: ToolEntry["status"], error?: string) => {
     setEntries((previous) => {
-      const index = previous.findIndex((entry) => entry.kind === "tool" && entry.name === toolName && entry.status === "running");
+      const index = previous.findIndex(
+        (entry) => entry.kind === "tool" && entry.name === toolName && entry.status === "running",
+      );
       if (index === -1) return previous;
       const updated = [...previous];
       updated[index] = { ...(previous[index] as ToolEntry), status, error };
@@ -73,7 +86,9 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
    */
   const setApprovalState = useCallback((approvalId: string, state: ApprovalEntry["state"], changeRequest?: string) => {
     setEntries((previous) =>
-      previous.map((entry) => (entry.kind === "approval" && entry.approvalId === approvalId ? { ...entry, state, changeRequest } : entry)),
+      previous.map((entry) =>
+        entry.kind === "approval" && entry.approvalId === approvalId ? { ...entry, state, changeRequest } : entry,
+      ),
     );
   }, []);
 
@@ -88,7 +103,16 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
           else finishToolCall(event.name, event.ok ? "ok" : "failed", event.error);
           break;
         case "approval_request":
-          addEntry({ kind: "approval", approvalId: event.id, name: event.name, title: event.title, args: event.args, preview: event.preview, link: event.link, state: "waiting" });
+          addEntry({
+            kind: "approval",
+            approvalId: event.id,
+            name: event.name,
+            title: event.title,
+            args: event.args,
+            preview: event.preview,
+            link: event.link,
+            state: "waiting",
+          });
           break;
         case "approval_result":
           setApprovalState(event.id, event.outcome, event.message);
@@ -162,13 +186,25 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
     [addEntry, setApprovalState],
   );
 
-  const waitingForApproval = entries.some((entry) => entry.kind === "approval" && (entry.state === "waiting" || entry.state === "sending"));
+  const waitingForApproval = entries.some(
+    (entry) => entry.kind === "approval" && (entry.state === "waiting" || entry.state === "sending"),
+  );
 
   const addInfo = useCallback((text: string) => addEntry({ kind: "info", text }), [addEntry]);
   const addError = useCallback((text: string) => addEntry({ kind: "error", text }), [addEntry]);
   const clearScreen = useCallback(() => setEntries([]), []);
 
-  return { entries, busy, waitingForApproval, sendMessage, stopMessage, answerApproval, addInfo, addError, clearScreen };
+  return {
+    entries,
+    busy,
+    waitingForApproval,
+    sendMessage,
+    stopMessage,
+    answerApproval,
+    addInfo,
+    addError,
+    clearScreen,
+  };
 }
 
 export type Chat = ReturnType<typeof useChat>;

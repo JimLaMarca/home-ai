@@ -3,12 +3,20 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useState, type FormEvent } from "react";
-import type { AcceptPasswordResetRequest, AuthStatus, CheckPasswordResetRequest, PasswordResetDetails } from "../../../src/http/protocol.ts";
+import type {
+  AcceptPasswordResetRequest,
+  AuthStatus,
+  CheckPasswordResetRequest,
+  PasswordResetDetails,
+} from "../../../src/http/protocol.ts";
 import { requestJson } from "../../shared/request";
 import { LinkPage, linkToken } from "./LinkPage";
 import { NewPasswordFields } from "./NewPasswordFields";
 
-function sendToServer<Reply>(path: string, body: CheckPasswordResetRequest | AcceptPasswordResetRequest): Promise<Reply> {
+function sendToServer<Reply>(
+  path: string,
+  body: CheckPasswordResetRequest | AcceptPasswordResetRequest,
+): Promise<Reply> {
   return requestJson<Reply>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
