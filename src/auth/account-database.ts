@@ -6,6 +6,9 @@ import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { username } from "better-auth/plugins";
 import { getUsernameProblem, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normalizeUsername } from "./account-rules.ts";
+import { createPasskeyPlugin, PASSKEY_COOKIE, type PasskeyPluginOptions } from "./passkey-plugin.ts";
+import { PasskeySetups } from "./passkey-setups.ts";
+import { sessionStarter } from "./session-starter.ts";
 import { SESSION_COOKIE, SESSION_TTL_MS } from "./session-cookie.ts";
 
 export type AccountDatabase = Awaited<ReturnType<typeof openAccountDatabase>>;
@@ -21,15 +24,19 @@ function loadCookieKey(file: string): string {
 
 /**
  * Opens the accounts and logins, making the database the first time. Better Auth does the parts
- * that are easy to get wrong: storing passwords, checking them, and keeping people signed in.
+ * that are easy to get wrong: storing passwords, checking them and passkeys, and keeping people signed in.
  *
  * Only call it from our own code, and never connect its web addresses (auth.handler) to the
  * server. They'd let anyone who's signed in change their own username, and Kitchen and the AI's
  * logs find people by username.
  *
  * @param folder usually data/. Holds auth.db and auth.key, which only your account can read.
+ * @param passkeys only the server needs this, since nothing else signs people in with one
  */
-export async function openAccountDatabase(folder: string) {
+export async function openAccountDatabase(
+  folder: string,
+  passkeys: PasskeyPluginOptions = { origin: "http://localhost", setups: new PasskeySetups() },
+) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = path.join(folder, "auth.db");
   closeSync(openSync(file, "a", 0o600)); // SQLite would let everyone on this computer read it
@@ -47,7 +54,10 @@ export async function openAccountDatabase(folder: string) {
       maxPasswordLength: MAX_PASSWORD_LENGTH,
     },
     session: { expiresIn: SESSION_TTL_MS / 1000, disableSessionRefresh: true },
-    advanced: { useSecureCookies: false, cookies: { session_token: { name: SESSION_COOKIE } } }, // we add Secure ourselves
+    advanced: {
+      useSecureCookies: false, // we add Secure ourselves
+      cookies: { session_token: { name: SESSION_COOKIE }, [PASSKEY_COOKIE]: { name: PASSKEY_COOKIE } },
+    },
     user: {
       additionalFields: {
         admin: { type: "boolean", required: true, defaultValue: false, input: false },
@@ -56,6 +66,8 @@ export async function openAccountDatabase(folder: string) {
       },
     },
     plugins: [
+      createPasskeyPlugin(passkeys),
+      sessionStarter,
       username({
         minUsernameLength: 1,
         maxUsernameLength: 32,

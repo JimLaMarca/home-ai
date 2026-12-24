@@ -64,7 +64,7 @@ export function PersonRow({ person, isYou, apps, onAction }: PersonRowProps) {
       />
       <Menu anchorEl={menuAnchor} open={menuAnchor !== null} onClose={() => setMenuAnchor(null)}>
         <MenuItem onClick={() => chooseAction("edit")}>Edit</MenuItem>
-        <MenuItem onClick={() => chooseAction("reset-password")}>Reset password</MenuItem>
+        <MenuItem onClick={() => chooseAction("reset-password")}>Reset sign-in</MenuItem>
         <MenuItem onClick={() => chooseAction("sign-out")}>Sign out everywhere</MenuItem>
         {!isYou && (
           <MenuItem onClick={() => chooseAction("remove")} sx={{ color: "error.main" }}>

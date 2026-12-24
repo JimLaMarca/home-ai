@@ -1,5 +1,5 @@
 // `npm start` and `npm run dev`: runs home-ai, Kitchen and Family Hub together, and stops them all on
-// Ctrl+C.
+// Ctrl+C. `npm start` also runs the Cloudflare Tunnel, if there is one.
 //
 // Kitchen and Family Hub need a container manager (OrbStack, Docker Desktop or Colima) that's already
 // running. Without one, home-ai still starts, just without them.
@@ -10,6 +10,7 @@ import net from "node:net";
 import path from "node:path";
 import { describeApps } from "../src/apps.ts";
 import { config, projectRoot } from "../src/config.ts";
+import { startTunnel } from "./tunnel.ts";
 
 const DOCKER_CHECK_MS = 10_000;
 const isDevelopment = process.argv[2] === "dev";
@@ -156,6 +157,8 @@ if (!isDevelopment) {
   if (buildExitCode !== 0) process.exit(buildExitCode);
 }
 const startedApps = isStopping ? [] : await startContainerApps();
+const tunnel = config.tunnelId && !isDevelopment && !isStopping ? startTunnel() : null;
 const exitCode = isStopping ? 0 : await runHomeServer();
+tunnel?.kill();
 if (startedApps.length > 0) await stopContainerApps(startedApps);
 process.exit(exitCode);

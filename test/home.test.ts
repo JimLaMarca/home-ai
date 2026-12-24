@@ -13,7 +13,7 @@ import { buildSecurityHeaders } from "../src/http/security-headers.ts";
 import { makeHomeOptions, makeMountedApp } from "./home-options.ts";
 import { makeTestAccounts, PASSWORD } from "./auth/test-accounts.ts";
 
-const { folder, users, auth, signIn } = await makeTestAccounts();
+const { folder, users, passkeys, auth, signIn } = await makeTestAccounts();
 
 const kitchen: AppEntry = {
   id: "kitchen",
@@ -43,7 +43,7 @@ before(async () => {
   origin = `http://127.0.0.1:${port}`;
   const apps = [makeMountedApp("ai"), makeMountedApp("broken"), kitchen];
   const options = makeHomeOptions(
-    { folder, auth, users, apps, port },
+    { folder, auth, users, passkeys, apps, port },
     {
       unavailableApps: new Set(["broken"]),
       readServerStatus: async () => ({ problems: ["pretend"] }) as unknown as ServerStatus,

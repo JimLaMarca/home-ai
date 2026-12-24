@@ -1,4 +1,4 @@
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { getClientAddress } from "../http/client-address.ts";
 import { type HomeEnvironment, readBody, requireSignIn } from "../http/api.ts";
@@ -6,7 +6,8 @@ import { getSafeNextUrl } from "../http/next-url.ts";
 import type { AuthStatus, LoginTarget } from "../http/protocol.ts";
 import { RequestError } from "../http/request-error.ts";
 import type { Auth, Identity } from "./auth.ts";
-import { buildSessionCookies, SESSION_COOKIE, type SessionCookieOptions } from "./session-cookie.ts";
+import { clearSessionCookie, signInBrowser } from "./send-cookies.ts";
+import { SESSION_COOKIE, type SessionCookieOptions } from "./session-cookie.ts";
 
 export type AuthRoutesOptions = SessionCookieOptions & {
   auth: Auth;
@@ -15,20 +16,31 @@ export type AuthRoutesOptions = SessionCookieOptions & {
    */
   appOrigins: string[];
   behindProxy: boolean;
+  /**
+   * false when only passkeys may sign people in
+   */
+  passwordsAllowed: boolean;
 };
+
+/**
+ * Stops anything with a password in it, when only passkeys may sign people in.
+ */
+export function requirePasswordsAllowed(passwordsAllowed: boolean): MiddlewareHandler {
+  return async (_context, next) => {
+    if (!passwordsAllowed) throw new RequestError("Passwords don't work here. Sign in with a passkey.", 403);
+    await next();
+  };
+}
 
 const loginSchema = z.object({ username: z.string(), password: z.string() });
 
 /**
  * Signing in and out. These are open to everyone, except signing out everywhere.
  */
-export function createAuthRoutes({ auth, appOrigins, behindProxy, ...cookieOptions }: AuthRoutesOptions) {
-  const setSessionCookie = (context: Context, token: string) => {
-    for (const cookie of buildSessionCookies(token, cookieOptions))
-      context.header("set-cookie", cookie, { append: true });
-  };
+export function createAuthRoutes(options: AuthRoutesOptions) {
+  const { auth, appOrigins, behindProxy, passwordsAllowed } = options;
   const sendSignedOut = (context: Context, required: boolean) => {
-    setSessionCookie(context, "");
+    clearSessionCookie(context, options);
     return { required, authenticated: false, user: null, admin: false } satisfies AuthStatus;
   };
 
@@ -39,7 +51,7 @@ export function createAuthRoutes({ auth, appOrigins, behindProxy, ...cookieOptio
       const url = getSafeNextUrl(next, new URL(context.req.url).origin, appOrigins);
       return context.json({ url } satisfies LoginTarget);
     })
-    .post("/login", readBody(loginSchema), async (context) => {
+    .post("/login", requirePasswordsAllowed(passwordsAllowed), readBody(loginSchema), async (context) => {
       const { username, password } = context.req.valid("json");
       const address = getClientAddress(context.env.incoming, behindProxy);
       const result = await auth.login(address, username, password);
@@ -51,7 +63,7 @@ export function createAuthRoutes({ auth, appOrigins, behindProxy, ...cookieOptio
         throw new RequestError(result.error, result.status);
       }
       console.log(`[auth] ${result.user} signed in from ${address}`);
-      setSessionCookie(context, result.token);
+      await signInBrowser(context, auth, result.token, options);
       return context.json(buildAuthStatus(await auth.identify(`${SESSION_COOKIE}=${result.token}`)));
     })
     .post("/logout", async (context) => {

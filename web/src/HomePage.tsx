@@ -9,6 +9,7 @@ import { homeApi } from "#shared/home-client.ts";
 import { readSignedInReply } from "#shared/request.ts";
 import { useOpenedByLink } from "./my-calendar/useOpenedByLink";
 import { MyCalendarDialog } from "./my-calendar/MyCalendarDialog";
+import { MY_PASSKEYS_HASH, MyPasskeysDialog } from "./passkeys/MyPasskeysDialog";
 import { AppTileCard } from "./AppTileCard";
 import { ServerStatusPanel } from "./ServerStatusPanel";
 
@@ -23,6 +24,7 @@ export function HomePage({ account }: { account: Account | null }) {
     queryFn: () => readSignedInReply(homeApi.me.$get()),
   });
   const calendarDialog = useOpenedByLink("#my-calendar");
+  const passkeysDialog = useOpenedByLink(MY_PASSKEYS_HASH);
 
   return (
     <Box sx={{ maxWidth: 800, marginX: "auto", padding: { xs: 2, sm: 4 } }}>
@@ -50,6 +52,7 @@ export function HomePage({ account }: { account: Account | null }) {
         ))}
       </Box>
       {me?.admin && <ServerStatusPanel />}
+      {account && passkeysDialog.isOpen && <MyPasskeysDialog onClose={passkeysDialog.close} />}
       {account && calendarDialog.isOpen && <MyCalendarDialog onClose={calendarDialog.close} />}
     </Box>
   );

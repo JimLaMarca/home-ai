@@ -16,7 +16,7 @@ import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
 const SECRET = "a-test-secret-shared-with-the-app";
 const RETURN_URL = "https://mac.local:9925/login";
-const { folder, users, auth, signIn } = await makeTestAccounts();
+const { folder, users, passkeys, auth, signIn } = await makeTestAccounts();
 const keysFile = path.join(folder, "oidc", "keys.json");
 
 const kitchen: AppEntry = {
@@ -53,7 +53,9 @@ before(async () => {
     users,
     keys: loadOidcKeys(keysFile),
   });
-  const handler = createHomeHandler(makeHomeOptions({ folder, auth, users, apps: [kitchen], port }, { loginService }));
+  const handler = createHomeHandler(
+    makeHomeOptions({ folder, auth, users, passkeys, apps: [kitchen], port }, { loginService }),
+  );
   client = await openid.discovery(new URL(`${origin}/oidc`), "kitchen", SECRET, openid.ClientSecretBasic(SECRET), {
     execute: [openid.allowInsecureRequests],
   });

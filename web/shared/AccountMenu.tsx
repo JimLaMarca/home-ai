@@ -1,6 +1,7 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import DevicesIcon from "@mui/icons-material/Devices";
+import FingerprintIcon from "@mui/icons-material/Fingerprint";
 import LogoutIcon from "@mui/icons-material/Logout";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -11,6 +12,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
+import { getPasskeyName } from "./passkey-name";
 
 /**
  * The signed-in user, and what they can do from the menu.
@@ -75,6 +77,12 @@ export function AccountMenu({ account }: { account: Account }) {
             <CalendarMonthIcon fontSize="small" />
           </ListItemIcon>
           <ListItemText>My calendar</ListItemText>
+        </MenuItem>
+        <MenuItem component="a" href="/#my-passkeys" onClick={closeMenu}>
+          <ListItemIcon>
+            <FingerprintIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Sign in with {getPasskeyName()}</ListItemText>
         </MenuItem>
         <MenuItem onClick={signOut}>
           <ListItemIcon>

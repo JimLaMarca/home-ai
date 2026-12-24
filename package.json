@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@better-auth/passkey": "1.7.32",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@googleapis/sheets": "^18.3.0",
@@ -40,6 +41,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
+    "@simplewebauthn/browser": "13.3.0",
     "@tanstack/react-query": "^5.108.9",
     "axios": "^1.22.0",
     "better-auth": "1.7.32",

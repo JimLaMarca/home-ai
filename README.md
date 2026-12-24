@@ -84,7 +84,7 @@ npm run user -- list
 - **Apps with their own server**, like Kitchen, sit behind a gateway (`src/gateway`) that makes the
   same check. Mealie keeps its own accounts, so `src/oidc` signs you in to yours automatically.
   Family Hub has no accounts, so the home login is the only one.
-- **Accounts, passwords and logins** are handled by [Better Auth](https://better-auth.com), a library
+- **Accounts, passwords, passkeys and logins** are handled by [Better Auth](https://better-auth.com), a library
   that runs inside this server (`src/auth`). They're in `data/auth.db` on this computer, and nothing
   is sent anywhere. Only our own code calls it: its web addresses aren't open.
 - **Signing out at home** locks everything right away.
@@ -100,24 +100,37 @@ from `localhost` or an IP address, so you'd have to sign in again.
 If the server's name changes, for example when you host it somewhere, set `HOME_AI_PUBLIC_HOST` and
 run `npm run cert`, then `npm start` again.
 
+### Signing in with Face ID
+
+Pick **Sign in with Face ID** in the account menu to set it up (it says Touch ID on a Mac, and "a passkey" elsewhere).
+After that, the login page has a button for it, and there's nothing to type.
+
+- **Your face or fingerprint never leaves your device.** This server only gets a public key, which is useless to anyone
+  who steals it.
+- **It only works at one address**, the one in `HOME_AI_PUBLIC_HOST`, so a fake copy of the login page can't use it. If
+  that address changes, everyone sets it up again. The device also has to trust this server's certificate.
+- **You can only add a device within a day of signing in.** After that, sign in again first.
+- **If you lose a device,** remove it from that same window, or have an admin reset your sign-in.
+
 ### Adding and removing people
 
 Admins have a **People** page, from the button on the home page:
 
-- **Invite** makes a link to send someone. They pick their own username and password (at least 10
-  characters). A link works once, for 7 days, and only on your network. A new device needs the
+- **Invite** makes a link to send someone. They pick a username, then set up Face ID or a password (at
+  least 10 characters). A link works once, for 7 days, and only on your network. A new device needs the
   certificate from `/ca.crt` first.
 - **Edit** chooses which apps someone can open, whether they're an admin, and the phone number that jobs text.
-- **Reset password** makes a link for picking a new password. It works once, for 1 day. Using it signs
-  them out on every other device.
+- **Reset sign-in** makes a link for setting up Face ID or a new password. It works once, for 1 day. Using it signs
+  them out on every other device, and their old password and passkeys stop working.
 - **Remove** deletes the account and signs them out. Their recipes stay in Kitchen. Nobody invited
   later can take their username, since old logs and Kitchen accounts are found by name.
 
 You can't remove yourself or stop being an admin there, so there's always an admin left. The first
-account comes from `npm run user`. If you're locked out yourself, set a new password on this computer:
+account comes from `npm run user`. If you're locked out yourself, either of these gets you back in from this computer:
 
 ```bash
-npm run user -- passwd <name>
+npm run user -- passwd <name>   # choose a new password
+npm run user -- link <name>     # make a link for setting up Face ID
 ```
 
 To back up the accounts, stop the server and copy `data/`. Keep the copy private: `auth.db` and
@@ -196,4 +209,21 @@ Then fill in the proxy settings in `.env`, which `.env.example` explains. The pr
 (the `Host` header), which both do by default. Kitchen looks up `home.example.com` like everyone else, so this computer
 has to be able to open that address too.
 
-Before you open it to the internet, add a second sign-in step: a password alone isn't enough there.
+With a Cloudflare Tunnel, there's no port to open on your router, and `npm start` runs it for you:
+
+```bash
+brew install cloudflared
+cloudflared tunnel login                              # pick your domain
+cloudflared tunnel create home-ai                     # prints the ID for HOME_AI_TUNNEL
+cloudflared tunnel route dns home-ai home.example.com # once for each name
+```
+
+Other sites can use the same domain. The login cookie only goes to these three names, one at a time.
+
+**Passwords don't work there.** With `HOME_AI_BEHIND_PROXY=on`, only passkeys sign people in, since anyone on the
+internet can reach the login page. Passkeys from the old address don't carry over, so everyone needs a link to set one
+up: make your own with `npm run user -- link <name>`, then the others' from the People page.
+
+**When the internet is down**, set `HOME_AI_LOCAL_PORT` to keep a way in from your own network, at
+`https://<this Mac's name>.local:<port>`. Passwords work there, so set one with `npm run user -- passwd <name>`. A reset
+link removes it again. It has home and the AI. Kitchen and Family Hub need the internet.

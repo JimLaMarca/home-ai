@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { UserRecord } from "../auth/users.ts";
 import { JsonFile } from "../files/json-file.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -117,4 +118,27 @@ export function openInvites(file: string, now?: () => number): LinkStore<InviteL
 
 export function openPasswordResets(file: string, now?: () => number): LinkStore<PasswordResetLink> {
   return new LinkStore(new JsonFile(file, z.array(passwordResetLinkSchema), []), PASSWORD_RESET_TTL_MS, now);
+}
+
+/**
+ * Makes a link for setting up a new sign-in. It replaces an older one for the same person.
+ *
+ * @param createdBy an admin; the link stops working if they aren't one anymore
+ */
+export function createPasswordReset(
+  passwordResets: LinkStore<PasswordResetLink>,
+  { id: userId, username }: UserRecord,
+  createdBy: string,
+): { link: PasswordResetLink; token: string } {
+  for (const oldLink of passwordResets.list().filter((link) => link.userId === userId))
+    passwordResets.cancel(oldLink.id);
+  return passwordResets.create({ userId, username, createdBy });
+}
+
+/**
+ * Builds a link's address. The secret goes after the "#", which browsers never send, so it stays out of any
+ * server's logs.
+ */
+export function buildLinkAddress(origin: string, page: "invite" | "reset-password", token: string): string {
+  return `${origin}/${page}#${token}`;
 }

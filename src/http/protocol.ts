@@ -12,6 +12,21 @@ export type AuthStatus = { required: boolean; authenticated: boolean; user: stri
 export type LoginTarget = { url: string };
 
 /**
+ * GET /api/sign-in-options: how you can sign in at the address you're on.
+ */
+export type SignInOptions = { passkeys: boolean; passwords: boolean };
+
+/**
+ * GET /api/my-passkeys: the passkeys you can sign in with. You can only add one when signedInRecently. address is
+ * where passkeys work, or null when you're there already.
+ */
+export type MyPasskeys = {
+  passkeys: { id: string; name: string; createdAt: string }[];
+  signedInRecently: boolean;
+  address: string | null;
+};
+
+/**
  * GET /api/me: you, and the apps you can open.
  */
 export type AppTile = {

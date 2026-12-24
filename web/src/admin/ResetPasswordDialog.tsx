@@ -11,7 +11,7 @@ type ResetPasswordDialogProps = {
 };
 
 /**
- * Makes a link for picking a new password, then shows it.
+ * Makes a link for setting up a new sign-in, then shows it.
  */
 export function ResetPasswordDialog({ username, onCreate, onClose }: ResetPasswordDialogProps) {
   const [created, setCreated] = useState<CreatedLink | null>(null);
@@ -19,14 +19,14 @@ export function ResetPasswordDialog({ username, onCreate, onClose }: ResetPasswo
 
   return (
     <ActionDialog
-      title={`Reset ${username}'s password?`}
+      title={`Reset ${username}'s sign-in?`}
       confirmLabel="Make link"
       onConfirm={async () => setCreated(await onCreate())}
       onClose={onClose}
     >
       <Typography>
-        You get a link to send them, for picking a new password. When they use it, they're signed out on every other
-        device. Their old password works until then.
+        You get a link to send them, for setting up Face ID or a new password. When they use it, they're signed out on
+        every other device, and their old password and Face ID stop working. Nothing changes until then.
       </Typography>
     </ActionDialog>
   );

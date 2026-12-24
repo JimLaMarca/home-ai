@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import type { AppEntry } from "../../src/http/app-entry.ts";
 import { SESSION_COOKIE } from "../../src/auth/session-cookie.ts";
 import { OWNER_COOKIE } from "../../src/gateway/cookies.ts";
+import { AppSignIns } from "../../src/gateway/app-sign-ins.ts";
 import { createGatewayHandler } from "../../src/gateway/gateway.ts";
 import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
@@ -87,6 +88,7 @@ before(async () => {
     auth,
     allowedHosts: new Set(["mac.local", "127.0.0.1"]),
     homeOrigin: HOME,
+    appSignIns: new AppSignIns(),
   });
 
   boardGateway = http.createServer((request, response) => boardHandler(request, response));
@@ -110,6 +112,7 @@ before(async () => {
     auth,
     allowedHosts: new Set(["mac.local"]),
     homeOrigin: HOME,
+    appSignIns: new AppSignIns(),
   });
 });
 after(() => {
@@ -356,7 +359,13 @@ test("behind a proxy, an app answers to its own name without a port", async () =
   };
   const allowedHosts = new Set(["kitchen.example.com"]);
   const server = http.createServer(
-    createGatewayHandler({ app, auth, allowedHosts, homeOrigin: "https://home.example.com" }),
+    createGatewayHandler({
+      app,
+      auth,
+      allowedHosts,
+      homeOrigin: "https://home.example.com",
+      appSignIns: new AppSignIns(),
+    }),
   );
   const port = await listenAnywhere(server);
   const open = (host: string) =>
@@ -364,7 +373,7 @@ test("behind a proxy, an app answers to its own name without a port", async () =
       http.get({ port, host: "127.0.0.1", path: "/r", headers: { ...page, host } }, (reply) => resolve(reply.resume())),
     );
   const reply = await open("kitchen.example.com");
-  assert.equal(reply.headers.location, "https://home.example.com/login?next=https%3A%2F%2Fkitchen.example.com%2Fr");
+  assert.match(reply.headers.location!, /^https:\/\/home\.example\.com\/open\/kitchen\?state=[\w-]{43}&path=%2Fr$/);
   assert.equal((await open("kitchen.example.com:9925")).statusCode, 403);
   server.close().closeAllConnections();
 });
