@@ -9,7 +9,7 @@ import { useState } from "react";
 import type { PeopleList, Person } from "../../../src/http/protocol.ts";
 import { formatDay } from "./format-day";
 
-export type PersonAction = "edit" | "sign-out" | "remove";
+export type PersonAction = "edit" | "reset-password" | "sign-out" | "remove";
 
 /**
  * Says which apps someone can open, by name.
@@ -58,6 +58,7 @@ export function PersonRow({ person, isYou, apps, onAction }: PersonRowProps) {
       />
       <Menu anchorEl={menuAnchor} open={menuAnchor !== null} onClose={() => setMenuAnchor(null)}>
         <MenuItem onClick={() => chooseAction("edit")}>Edit</MenuItem>
+        <MenuItem onClick={() => chooseAction("reset-password")}>Reset password</MenuItem>
         <MenuItem onClick={() => chooseAction("sign-out")}>Sign out everywhere</MenuItem>
         {!isYou && (
           <MenuItem onClick={() => chooseAction("remove")} sx={{ color: "error.main" }}>

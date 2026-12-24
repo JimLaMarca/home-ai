@@ -64,6 +64,9 @@ npm run user -- list
 - **Apps inside the server**, like the AI, get the checked username with each request.
 - **Apps with their own server**, like Kitchen, sit behind a gateway (`src/gateway`) that makes the
   same check. Mealie keeps its own accounts, so `src/oidc` signs you in to yours automatically.
+- **Accounts, passwords and logins** are handled by [Better Auth](https://better-auth.com), a library
+  that runs inside this server (`src/auth`). They're in `data/auth.db` on this computer, and nothing
+  is sent anywhere. Only our own code calls it: its web addresses aren't open.
 - **Signing out at home** locks everything right away.
 - **Admins see how the server is doing** on the home page: CPU, memory, disk, battery, and whether
   Ollama and Kitchen are running (`src/server-status`). It only looks, and it needs a Mac: elsewhere,
@@ -85,11 +88,20 @@ Admins have a **People** page, from the button on the home page:
   characters). A link works once, for 7 days, and only on your network. A new device needs the
   certificate from `/ca.crt` first.
 - **Edit** chooses which apps someone can open, and whether they're an admin.
+- **Reset password** makes a link for picking a new password. It works once, for 1 day. Using it signs
+  them out on every other device.
 - **Remove** deletes the account and signs them out. Their recipes stay in Kitchen. Nobody invited
   later can take their username, since old logs and Kitchen accounts are found by name.
 
 You can't remove yourself or stop being an admin there, so there's always an admin left. The first
-account, and new passwords, still come from `npm run user`.
+account comes from `npm run user`. If you're locked out yourself, set a new password on this computer:
+
+```bash
+npm run user -- passwd <name>
+```
+
+To back up the accounts, stop the server and copy `data/`. Keep the copy private: `auth.db` and
+`auth.key` together are enough to sign in as anyone.
 
 ## How it's organized
 

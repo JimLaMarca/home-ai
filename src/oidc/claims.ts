@@ -1,4 +1,4 @@
-import type { UserRecord } from "../auth/users.ts";
+import { getStandInEmail, type UserRecord } from "../auth/users.ts";
 
 /**
  * What an app is told about someone who signs in.
@@ -22,9 +22,7 @@ export function buildClaims(user: UserRecord, appId: string): UserClaims {
     sub: user.username,
     preferred_username: user.username,
     name: user.username,
-    // Apps insist on an address. This stand-in can't receive mail, and stays the same if the
-    // server's name changes.
-    email: user.email ?? `${user.username}@home.local`,
+    email: user.email ?? getStandInEmail(user.username), // apps insist on an address
     email_verified: true, // only whoever runs this server can set it
     groups: user.admin ? [appId, `${appId}-admin`] : [appId],
   };

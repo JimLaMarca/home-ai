@@ -15,13 +15,13 @@
 // Passwords are typed at a hidden prompt, never as an argument, so they stay out of your shell
 // history and the process list.
 
-import path from "node:path";
+import { openAccountDatabase } from "../src/auth/account-database.ts";
 import { apps } from "../src/apps.ts";
 import { config } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
 import { UserError, UserStore } from "../src/auth/users.ts";
 
-const users = new UserStore(path.join(config.dataDir, "users.json"));
+const users = new UserStore(await openAccountDatabase(config.dataDir));
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((arg) => arg.startsWith("--")));
 const appsFlag = [...flags].find((flag) => flag.startsWith("--apps="))?.slice("--apps=".length);

@@ -1,21 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import type { AppEntry } from "../../src/apps.ts";
-import { Auth, SESSION_COOKIE } from "../../src/auth/auth.ts";
-import { SessionStore } from "../../src/auth/sessions.ts";
-import { UserStore } from "../../src/auth/users.ts";
+import type { UserStore } from "../../src/auth/users.ts";
 import { createHomeHandler } from "../../src/home.ts";
 import { sendJson } from "../../src/http/json.ts";
-import type { CreatedInvite, PeopleList, ServerStatus } from "../../src/http/protocol.ts";
-import { INVITE_TTL_MS, InviteStore } from "../../src/people/invites.ts";
+import type { CreatedLink, PeopleList, ServerStatus } from "../../src/http/protocol.ts";
+import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../../src/people/one-time-links.ts";
+import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
-const PASSWORD = "a long test passphrase";
-const INVITE_ORIGIN = "https://mac.local:4321";
+const LINK_ORIGIN = "https://mac.local:4321";
 
 function makeApp(id: string): AppEntry {
   return {
@@ -55,18 +52,18 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }));
  */
 beforeEach(async () => {
   clock = Date.now();
-  folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-people-"));
+  const testAccounts = await makeTestAccounts();
+  ({ folder, users } = testAccounts);
   writeFileSync(path.join(folder, "index.html"), "the built page");
-  users = new UserStore(path.join(folder, "users.json"));
-  const sessions = new SessionStore(path.join(folder, "sessions.json"));
   await users.add("jim", PASSWORD);
   await users.add("dani", PASSWORD, false, ["ai"]);
-  cookies = Object.fromEntries(["jim", "dani"].map((name) => [name, `${SESSION_COOKIE}=${sessions.create(name)}`]));
+  cookies = { jim: await testAccounts.signIn("jim"), dani: await testAccounts.signIn("dani") };
   handler = createHomeHandler({
-    auth: new Auth({ users, sessions, alwaysRequired: true }),
+    auth: testAccounts.auth,
     users,
-    invites: new InviteStore(path.join(folder, "invites.json"), () => clock),
-    inviteOrigin: INVITE_ORIGIN,
+    invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS, () => clock),
+    passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS, () => clock),
+    linkOrigin: LINK_ORIGIN,
     apps: [makeApp("ai"), makeApp("kitchen")],
     unavailableApps: new Set(),
     loginService: null,
@@ -91,8 +88,8 @@ function send(method: string, urlPath: string, cookie?: string, body: unknown = 
 async function makeInvite(appIds = ["ai"]): Promise<string> {
   const reply = await send("POST", "/api/invites", cookies.jim, { note: "For Sam", apps: appIds });
   assert.equal(reply.status, 200);
-  const { url } = (await reply.json()) as CreatedInvite;
-  assert.ok(url.startsWith(`${INVITE_ORIGIN}/invite#`), url);
+  const { url } = (await reply.json()) as CreatedLink;
+  assert.ok(url.startsWith(`${LINK_ORIGIN}/invite#`), url);
   return url.split("#")[1]!;
 }
 
@@ -137,6 +134,7 @@ test("only admins can use any of it, and nobody else gets the page", async () =>
     ["POST", "/api/people/dani", { admin: true, apps: null }],
     ["POST", "/api/people/jim", { admin: false }],
     ["POST", "/api/people/jim/sign-out"],
+    ["POST", "/api/people/jim/reset-password"],
     ["DELETE", "/api/people/jim"],
     ["POST", "/api/invites", { note: "", apps: ["ai"] }],
     ["DELETE", `/api/invites/${id}`],
@@ -162,7 +160,7 @@ test("only admins can use any of it, and nobody else gets the page", async () =>
 test("someone who stops being an admin loses access right away, and so do their invites", async () => {
   await send("POST", "/api/people/dani", cookies.jim, { admin: true });
   const created = await send("POST", "/api/invites", cookies.dani, { note: "", apps: ["ai"] });
-  const token = ((await created.json()) as CreatedInvite).url.split("#")[1]!;
+  const token = ((await created.json()) as CreatedLink).url.split("#")[1]!;
   await send("POST", "/api/people/dani", cookies.jim, { admin: false });
   assert.equal((await send("GET", "/api/people", cookies.dani)).status, 403);
   assert.equal((await accept(token, "sam")).status, 410);
@@ -243,4 +241,74 @@ test("the invites file is private and never holds the link's secret, and the lis
   assert.ok(!readFileSync(file, "utf8").includes(token));
   assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.doesNotMatch(await (await send("GET", "/api/people", cookies.jim)).text(), /scrypt|tokenHash/);
+});
+
+/**
+ * Has an admin make a password reset link.
+ *
+ * @returns the link's secret
+ */
+async function makePasswordReset(username: string, admin = cookies.jim): Promise<string> {
+  const reply = await send("POST", `/api/people/${username}/reset-password`, admin);
+  assert.equal(reply.status, 200);
+  const { url } = (await reply.json()) as CreatedLink;
+  assert.ok(url.startsWith(`${LINK_ORIGIN}/reset-password#`), url);
+  return url.split("#")[1]!;
+}
+
+const resetPassword = (token: string, password: string) => send("POST", "/api/password-resets/accept", undefined, { token, password });
+const logIn = (username: string, password: string) => send("POST", "/api/login", undefined, { username, password });
+
+test("a password reset link: new password, signed in here, signed out everywhere else", async () => {
+  const token = await makePasswordReset("dani");
+  assert.deepEqual(await (await send("POST", "/api/password-resets/check", undefined, { token })).json(), { username: "dani" });
+  assert.equal((await send("GET", "/api/me", cookies.dani)).status, 200, "nothing changes until it's used");
+
+  assert.match(await getError(await resetPassword(token, "ninechars")), /at least 10/);
+  assert.match(await getError(await resetPassword(token, "long".repeat(40))), /at most 128/);
+  const changed = await resetPassword(token, "a brand new passphrase");
+  assert.equal(changed.status, 200, "a mistake doesn't use up the link");
+  const newCookie = changed.headers.get("set-cookie")!.split(";")[0]!;
+  assert.equal(((await (await send("GET", "/api/me", newCookie)).json()) as { user: string }).user, "dani");
+  assert.equal((await send("GET", "/api/me", cookies.dani)).status, 401);
+  assert.equal((await logIn("dani", PASSWORD)).status, 401);
+  assert.equal((await logIn("dani", "a brand new passphrase")).status, 200);
+  assert.equal((await resetPassword(token, "yet another passphrase")).status, 410, "it works once");
+  assert.deepEqual((await users.get("dani"))?.apps, ["ai"]);
+});
+
+test("password reset links that are expired, replaced, made up, or for a removed account don't work", async () => {
+  const replaced = await makePasswordReset("dani");
+  const expired = await makePasswordReset("dani");
+  clock += PASSWORD_RESET_TTL_MS + 1;
+  const removed = await makePasswordReset("dani");
+  await users.remove("dani");
+  await users.add("dani", PASSWORD); // the same name, but a new account
+  const invite = await makeInvite();
+  for (const token of [replaced, expired, removed, invite, "made-up", ""]) {
+    assert.equal((await send("POST", "/api/password-resets/check", undefined, { token })).status, 410);
+    assert.equal((await resetPassword(token, "a brand new passphrase")).status, 410);
+  }
+  assert.equal((await logIn("dani", PASSWORD)).status, 200);
+  assert.equal((await send("POST", "/api/people/nobody/reset-password", cookies.jim)).status, 400);
+});
+
+test("a password reset link stops working when its sender stops being an admin", async () => {
+  await send("POST", "/api/people/dani", cookies.jim, { admin: true });
+  const token = await makePasswordReset("jim", cookies.dani);
+  await send("POST", "/api/people/dani", cookies.jim, { admin: false });
+  assert.equal((await resetPassword(token, "a brand new passphrase")).status, 410);
+  assert.equal((await logIn("jim", PASSWORD)).status, 200);
+});
+
+test("two people using one password reset link at the same moment: only one gets in", async () => {
+  const token = await makePasswordReset("dani");
+  const replies = await Promise.all([resetPassword(token, "the first passphrase"), resetPassword(token, "the second passphrase")]);
+  assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 410]);
+});
+
+test("Better Auth's own addresses aren't open to anyone", async () => {
+  for (const route of ["/api/auth/update-user", "/api/auth/sign-in/username", "/api/auth/sign-up/email", "/api/auth/list-sessions", "/api/auth/get-session"]) {
+    assert.equal((await send("POST", route, cookies.jim, { username: "dani", password: PASSWORD })).status, 404, route);
+  }
 });

@@ -1,50 +1,53 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
-import { Auth, readCookie, SESSION_COOKIE, buildSessionCookie } from "../../src/auth/auth.ts";
-import { SESSION_TTL_MS, SessionStore } from "../../src/auth/sessions.ts";
+import { mock, test } from "node:test";
+import { openAccountDatabase } from "../../src/auth/account-database.ts";
+import { getPasswordProblem } from "../../src/auth/account-rules.ts";
+import { Auth } from "../../src/auth/auth.ts";
+import { buildSessionCookie, readCookie, SESSION_COOKIE, SESSION_TTL_MS } from "../../src/auth/session-cookie.ts";
 import { UserError, UserStore } from "../../src/auth/users.ts";
-
-const PW = "a long test passphrase";
+import { makeTestAccounts, PASSWORD as PW } from "./test-accounts.ts";
 
 /**
- * A fresh users/sessions setup in a temp folder, with a controllable clock.
+ * Fresh accounts for one test. Login is only required once someone has an account.
  */
-function setup(alwaysRequired = false) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-auth-"));
-  const clock = { now: 1_000_000 };
-  const now = () => clock.now;
-  const users = new UserStore(path.join(dir, "users.json"), now);
-  const sessionsFile = path.join(dir, "sessions.json");
-  const sessions = new SessionStore(sessionsFile, now);
-  const auth = new Auth({ users, sessions, alwaysRequired, now });
-  const cookie = (token: string) => `${SESSION_COOKIE}=${token}`;
-  return { dir, clock, users, sessions, sessionsFile, auth, cookie };
+const setup = (alwaysRequired = false) => makeTestAccounts({ alwaysRequired });
+const cookie = (token: string) => `${SESSION_COOKIE}=${token}`;
+
+/**
+ * Runs part of a test at a later time.
+ */
+async function runLater(laterMs: number, run: () => Promise<void>): Promise<void> {
+  mock.timers.enable({ apis: ["Date"], now: Date.now() + laterMs });
+  try {
+    await run();
+  } finally {
+    mock.timers.reset();
+  }
 }
 
 test("login is off with no accounts on a local-only server, on once an account exists", async () => {
-  const { auth, users } = setup();
+  const { auth, users } = await setup();
   assert.deepEqual(await auth.identify(undefined), { required: false, user: null, admin: true, apps: null });
   await users.add("jim", PW);
   assert.deepEqual(await auth.identify(undefined), { required: true, user: null, admin: false, apps: [] });
 });
 
 test("a network server always requires login, even with no accounts", async () => {
-  const { auth } = setup(true);
+  const { auth } = await setup(true);
   assert.equal((await auth.identify(undefined)).required, true);
 });
 
 test("the first account is an admin; later ones aren't unless asked", async () => {
-  const { users } = setup();
+  const { users } = await setup();
   assert.equal((await users.add("jim", PW)).admin, true);
   assert.equal((await users.add("sam", PW)).admin, false);
   assert.equal((await users.add("alex", PW, true)).admin, true);
 });
 
 test("usernames are normalized and validated; duplicates refused", async () => {
-  const { users } = setup();
+  const { users } = await setup();
   await users.add("  Jim ", PW);
   assert.ok(await users.get("JIM"));
   await assert.rejects(users.add("jim", PW), UserError);
@@ -52,16 +55,18 @@ test("usernames are normalized and validated; duplicates refused", async () => {
   await assert.rejects(users.add("sam", "short"), UserError);
 });
 
-test("users.json holds hashes, not passwords, and only the owner can read it", async () => {
-  const { users } = setup();
+test("passwords are stored as hashes, and only the owner can read the files", async () => {
+  const { folder, users, auth } = await setup();
   await users.add("jim", PW);
-  const text = readFileSync(users.file, "utf8");
-  assert.ok(!text.includes(PW));
-  assert.equal(statSync(users.file).mode & 0o777, 0o600);
+  const token = await auth.startSession("jim", PW);
+  const database = readFileSync(path.join(folder, "auth.db"), "latin1");
+  assert.ok(!database.includes(PW));
+  assert.ok(!database.includes(decodeURIComponent(token)), "the signed cookie isn't in there either");
+  for (const file of ["auth.db", "auth.key"]) assert.equal(statSync(path.join(folder, file)).mode & 0o777, 0o600, file);
 });
 
 test("right password signs in; wrong password and unknown user get the same answer", async () => {
-  const { auth, users, cookie } = setup();
+  const { auth, users } = await setup();
   await users.add("jim", PW, true);
   const wrong = await auth.login("1.1.1.1", "jim", "nope nope nope");
   const unknown = await auth.login("1.1.1.2", "nobody", PW);
@@ -73,51 +78,58 @@ test("right password signs in; wrong password and unknown user get the same answ
   assert.deepEqual(await auth.identify(cookie(ok.token)), { required: true, user: "jim", admin: true, apps: null });
 });
 
-test("sessions survive a restart, and the file stores only token hashes", async () => {
-  const { auth, users, sessionsFile, clock, cookie } = setup();
-  await users.add("jim", PW);
-  const r = await auth.login("ip", "jim", PW);
-  assert.ok(r.ok);
-  assert.ok(!readFileSync(sessionsFile, "utf8").includes(r.token));
+test("accounts and sign-ins survive a restart", async () => {
+  const { auth, users, folder } = await setup();
+  await users.add("jim", PW, true, ["ai"]);
+  const signedIn = await auth.login("ip", "jim", PW);
+  assert.ok(signedIn.ok);
 
-  const restarted = new Auth({ users, sessions: new SessionStore(sessionsFile, () => clock.now), alwaysRequired: false, now: () => clock.now });
-  assert.equal((await restarted.identify(cookie(r.token))).user, "jim");
+  const accounts = await openAccountDatabase(folder);
+  const restarted = new Auth({ accounts, users: new UserStore(accounts), alwaysRequired: false });
+  assert.deepEqual(await restarted.identify(cookie(signedIn.token)), { required: true, user: "jim", admin: true, apps: ["ai"] });
 });
 
-test("sessions expire after 30 days", async () => {
-  const { auth, users, clock, cookie } = setup();
+test("a changed, unsigned or nonsense cookie doesn't sign anyone in", async () => {
+  const { auth, users } = await setup();
   await users.add("jim", PW);
-  const r = await auth.login("ip", "jim", PW);
-  assert.ok(r.ok);
-  clock.now += SESSION_TTL_MS + 1;
-  assert.equal((await auth.identify(cookie(r.token))).user, null);
+  const token = await auth.startSession("jim", PW);
+  const unsigned = decodeURIComponent(token).split(".")[0]!; // what someone could find in the database
+  for (const value of [unsigned, `${unsigned}.AAAA`, `x${token}`, "%", "a.b", "\u00e9"]) {
+    assert.equal((await auth.identify(cookie(value))).user, null, value);
+  }
+  assert.equal((await auth.identify(cookie(token))).user, "jim");
+});
+
+test("sessions expire after 30 days, even when they're used", async () => {
+  const { auth, users } = await setup();
+  await users.add("jim", PW);
+  const token = await auth.startSession("jim", PW);
+  await runLater(SESSION_TTL_MS - 60_000, async () => assert.equal((await auth.identify(cookie(token))).user, "jim"));
+  await runLater(SESSION_TTL_MS + 60_000, async () => assert.equal((await auth.identify(cookie(token))).user, null));
 });
 
 test("logout ends one session; sign-out-everywhere and password changes end them all", async () => {
-  const { auth, users, clock, cookie } = setup();
+  const { auth, users } = await setup();
   await users.add("jim", PW);
   const phone = await auth.login("ip1", "jim", PW);
   const laptop = await auth.login("ip2", "jim", PW);
   assert.ok(phone.ok && laptop.ok);
 
-  auth.logout(cookie(phone.token));
+  await auth.logout(cookie(phone.token));
   assert.equal((await auth.identify(cookie(phone.token))).user, null);
   assert.equal((await auth.identify(cookie(laptop.token))).user, "jim");
 
-  clock.now += 1;
   await users.setPassword("jim", "another long passphrase"); // e.g. from `npm run user -- passwd`
   assert.equal((await auth.identify(cookie(laptop.token))).user, null);
 
-  clock.now += 1;
   const again = await auth.login("ip3", "jim", "another long passphrase");
   assert.ok(again.ok);
-  clock.now += 1;
   await auth.logoutEverywhere("jim");
   assert.equal((await auth.identify(cookie(again.token))).user, null);
 });
 
 test("a removed user's sessions stop working", async () => {
-  const { auth, users, cookie } = setup();
+  const { auth, users } = await setup();
   await users.add("jim", PW);
   await users.add("sam", PW);
   const r = await auth.login("ip", "sam", PW);
@@ -127,7 +139,7 @@ test("a removed user's sessions stop working", async () => {
 });
 
 test("5 wrong tries lock out that IP, and that username from any IP", async () => {
-  const { auth, users } = setup();
+  const { auth, users } = await setup();
   await users.add("jim", PW);
   await users.add("sam", PW);
   for (let i = 0; i < 5; i++) assert.equal((await auth.login("9.9.9.9", "jim", "wrong password!")).ok, false);
@@ -140,11 +152,59 @@ test("5 wrong tries lock out that IP, and that username from any IP", async () =
 });
 
 test("the lockout lifts after 15 minutes", async () => {
-  const { auth, users, clock } = setup();
+  const { auth, users } = await setup();
   await users.add("jim", PW);
-  for (let i = 0; i < 5; i++) await auth.login("ip", "jim", "wrong password!");
-  clock.now += 15 * 60_000 + 1;
-  assert.equal((await auth.login("ip", "jim", PW)).ok, true);
+  for (let attempt = 0; attempt < 5; attempt++) await auth.login("ip", "jim", "wrong password!");
+  assert.equal((await auth.login("ip", "jim", PW)).ok, false);
+  await runLater(15 * 60_000 + 1000, async () => assert.equal((await auth.login("ip", "jim", PW)).ok, true));
+});
+
+test("sending many guesses at once doesn't get around the lockout", async () => {
+  const { auth, users } = await setup();
+  await users.add("jim", PW);
+  const replies = await Promise.all(Array.from({ length: 12 }, () => auth.login("ip", "jim", "wrong password!")));
+  assert.equal(replies.filter((reply) => !reply.ok && reply.status === 401).length, 5);
+});
+
+test("a username that doesn't exist takes as long as a wrong password", async () => {
+  const { auth, users } = await setup();
+  await users.add("jim", PW);
+  const time = async (username: string) => {
+    const startedAt = performance.now();
+    await auth.login(username, username, "wrong password!");
+    return performance.now() - startedAt;
+  };
+  await time("jim"); // the first one is slower
+  const [known, unknown] = [await time("jim"), await time("nobody")];
+  assert.ok(unknown > known / 3, `${unknown} ms against ${known} ms`);
+});
+
+test("someone removed by accident can be added again, but an invite can't take the name", async () => {
+  const { users } = await setup();
+  await users.add("jim", PW);
+  const first = await users.add("sam", PW);
+  await users.remove("sam");
+  await assert.rejects(users.addInvited("sam", PW, []), /is taken/);
+  const second = await users.add("sam", PW);
+  assert.notEqual(second.id, first.id);
+  await users.remove("sam"); // a second time, with the name already remembered
+});
+
+test("the list has everyone, even past 100 accounts", async () => {
+  const { users, accounts } = await setup();
+  await users.add("jim", PW);
+  const { internalAdapter } = await accounts.$context;
+  for (let index = 0; index < 120; index++) {
+    await internalAdapter.createUser({ username: `p${index}`, name: "p", email: `p${index}@home.local`, admin: false }, { method: "admin" });
+  }
+  assert.equal((await users.list()).length, 121);
+});
+
+test("weak and oversized passwords are refused", () => {
+  assert.match(getPasswordProblem("short")!, /at least 10/);
+  assert.match(getPasswordProblem("aaaaaaaaaaaa")!, /repeated/);
+  assert.match(getPasswordProblem("ab".repeat(65))!, /at most 128/);
+  assert.equal(getPasswordProblem("a fine long passphrase"), null);
 });
 
 test("cookies: HttpOnly and SameSite always, Secure over HTTPS", () => {

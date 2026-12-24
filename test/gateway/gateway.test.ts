@@ -1,23 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
-import path from "node:path";
 import { after, before, test } from "node:test";
 import type { AppEntry } from "../../src/apps.ts";
-import { Auth, SESSION_COOKIE } from "../../src/auth/auth.ts";
-import { SessionStore } from "../../src/auth/sessions.ts";
-import { UserStore } from "../../src/auth/users.ts";
+import { SESSION_COOKIE } from "../../src/auth/session-cookie.ts";
 import { OWNER_COOKIE } from "../../src/gateway/cookies.ts";
 import { createGatewayHandler } from "../../src/gateway/gateway.ts";
+import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
 const HOME = "https://mac.local:4321";
-const PASSWORD = "a long test passphrase";
-const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-gateway-"));
-const users = new UserStore(path.join(folder, "users.json"));
-const sessions = new SessionStore(path.join(folder, "sessions.json"));
-const auth = new Auth({ users, sessions, alwaysRequired: true });
+const { folder, users, auth } = await makeTestAccounts();
 
 type Reply = { status: number; headers: http.IncomingHttpHeaders; body: string };
 type SeenRequest = { url: string; headers: http.IncomingHttpHeaders; bodyLength: number };
@@ -38,7 +31,9 @@ before(async () => {
   await users.add("jim", PASSWORD);
   await users.add("dani", PASSWORD, false, ["kitchen"]);
   await users.add("guest", PASSWORD, false, ["ai"]);
-  [jim, dani, guest] = ["jim", "dani", "guest"].map((name) => sessions.create(name)) as [string, string, string];
+  jim = await auth.startSession("jim", PASSWORD);
+  dani = await auth.startSession("dani", PASSWORD);
+  guest = await auth.startSession("guest", PASSWORD);
 
   app = http.createServer(async (request, response) => {
     let bodyLength = 0;
