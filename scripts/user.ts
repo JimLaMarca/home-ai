@@ -1,9 +1,11 @@
+import path from "node:path";
 import { normalizeUsername } from "../src/auth/account-rules.ts";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
 import { openPersonalCalendars } from "../src/calendars/open-calendars.ts";
 import { describeApps as listApps } from "../src/apps.ts";
-import { config } from "../src/config.ts";
+import { config, getHomeOrigin } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
+import { buildLinkAddress, createPasswordReset, openPasswordResets } from "../src/people/one-time-links.ts";
 import { removePerson } from "../src/people/remove-person.ts";
 import { UserError, UserStore } from "../src/auth/users.ts";
 
@@ -12,6 +14,8 @@ const HELP = `Manages accounts. Changes count right away, even while the server 
 npm run user -- add <name>                 make an account. The first one is an admin
                                            (--admin makes another, --apps=ai allows only some apps)
 npm run user -- passwd <name>              choose a new password, which signs them out everywhere
+npm run user -- link <name>                make a link for setting up a passkey (or a password). Using it
+                                           replaces how they signed in before
 npm run user -- signout <name>             sign them out everywhere
 npm run user -- admin <name> on|off        make someone an admin, or not
 npm run user -- apps <name> ai,kitchen     choose which apps they can open ("none" for none)
@@ -82,6 +86,17 @@ try {
       if (!(await users.get(username))) throw new UserError(`No user "${username}".`);
       await users.setPassword(username, await askNewPassword());
       console.log(`Changed the password for ${username} and signed them out everywhere.`);
+      break;
+    }
+    case "link": {
+      const user = await users.get(needName());
+      if (!user) throw new UserError(`No user "${name}".`);
+      const sender = user.admin ? user : (await users.list()).find(({ admin }) => admin); // links are from an admin
+      if (!sender) throw new UserError("There's no admin. Make someone one first: npm run user -- admin <name> on");
+      const passwordResets = openPasswordResets(path.join(config.dataDir, "password-resets.json"));
+      const { token } = createPasswordReset(passwordResets, user, sender.username);
+      console.log(`${buildLinkAddress(getHomeOrigin(), "reset-password", token)}\n`);
+      console.log(`It works once, for a day. Anyone who has it can sign in as ${user.username}, so keep it private.`);
       break;
     }
     case "signout":

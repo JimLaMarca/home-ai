@@ -34,6 +34,11 @@ type UserRow = {
 // finds your account by name, so an invited person with one of these names could end up in it.
 const RESERVED_USERNAMES = new Set(["admin", "changeme", "home-ai"]);
 
+/**
+ * What Better Auth calls signing in with a password.
+ */
+const PASSWORD_PROVIDER = "credential";
+
 export class UserError extends RequestError {}
 
 /**
@@ -120,9 +125,10 @@ export class UserStore {
   /**
    * Adds someone who picked their own username from an invite.
    *
+   * @param password null when they set up a passkey instead
    * @throws UserError if the username is taken, reserved or invalid, or the password isn't allowed
    */
-  addInvited(username: string, password: string, apps: string[]): Promise<UserRecord> {
+  addInvited(username: string, password: string | null, apps: string[]): Promise<UserRecord> {
     return this.#changeInTurn(async () => {
       const nameProblem = await this.getInvitedNameProblem(username);
       if (nameProblem) throw new UserError(nameProblem);
@@ -130,9 +136,9 @@ export class UserStore {
     });
   }
 
-  async #addUser(username: string, password: string, admin: boolean, apps?: string[]): Promise<UserRecord> {
+  async #addUser(username: string, password: string | null, admin: boolean, apps?: string[]): Promise<UserRecord> {
     const name = normalizeUsername(username);
-    const problem = getUsernameProblem(name) ?? getPasswordProblem(password);
+    const problem = getUsernameProblem(name) ?? (password === null ? null : getPasswordProblem(password));
     if (problem) throw new UserError(problem);
     if (await this.get(name)) throw new UserError(`User "${name}" already exists.`);
     const email = getStandInEmail(name);
@@ -140,18 +146,42 @@ export class UserStore {
     if (emailOwner) throw new UserError(`${emailOwner} has the address ${email}. Change that first.`);
 
     const { internalAdapter, password: passwords } = await this.#accounts.$context;
-    const passwordHash = await passwords.hash(password); // first, so nothing is saved if it fails
+    const passwordHash = password === null ? null : await passwords.hash(password); // first, so nothing is saved if it fails
     const isAdmin = admin || (await this.count()) === 0;
     const { id } = await internalAdapter.createUser(
       { username: name, name, email, admin: isAdmin, apps: apps ?? null },
       { method: "admin" },
     );
-    await internalAdapter.linkAccount({ userId: id, accountId: id, providerId: "credential", password: passwordHash });
+    if (passwordHash !== null) await this.#savePassword(id, passwordHash);
     return (await this.get(name))!;
   }
 
   /**
-   * Sets a new password and signs the user out everywhere.
+   * Whether they have a password. Someone who only uses a passkey doesn't.
+   */
+  async hasPassword(username: string): Promise<boolean> {
+    const user = await this.get(username);
+    return user !== undefined && (await this.#findPassword(user.id));
+  }
+
+  async #findPassword(userId: string): Promise<boolean> {
+    const accounts = await (await this.#accounts.$context).internalAdapter.findAccounts(userId);
+    return accounts.some((account) => account.providerId === PASSWORD_PROVIDER);
+  }
+
+  async #savePassword(userId: string, passwordHash: string): Promise<void> {
+    const { internalAdapter } = await this.#accounts.$context;
+    if (await this.#findPassword(userId)) return internalAdapter.updatePassword(userId, passwordHash);
+    await internalAdapter.linkAccount({
+      userId,
+      accountId: userId,
+      providerId: PASSWORD_PROVIDER,
+      password: passwordHash,
+    });
+  }
+
+  /**
+   * Sets a new password and signs the user out everywhere. Their passkeys keep working.
    *
    * @throws UserError if there's no such user or the password isn't allowed
    */
@@ -160,8 +190,35 @@ export class UserStore {
     if (problem) throw new UserError(problem);
     const { id } = await this.#getExisting(username);
     const { internalAdapter, password: passwords } = await this.#accounts.$context;
-    await internalAdapter.updatePassword(id, await passwords.hash(password));
+    await this.#savePassword(id, await passwords.hash(password));
     await internalAdapter.deleteUserSessions(id);
+  }
+
+  /**
+   * Starts over with how someone signs in, like after they lost their phone: signs them out everywhere, and forgets
+   * their password and every passkey.
+   *
+   * @param newPassword null when they're about to set up a new passkey instead
+   * @returns the account's ID
+   * @throws UserError if there's no such user or the password isn't allowed
+   */
+  async replaceSignIn(username: string, newPassword: string | null): Promise<string> {
+    const problem = newPassword === null ? null : getPasswordProblem(newPassword);
+    if (problem) throw new UserError(problem);
+    const { id } = await this.#getExisting(username);
+    const { adapter } = await this.#accounts.$context;
+    await adapter.deleteMany({ model: "passkey", where: [{ field: "userId", value: id }] });
+    if (newPassword !== null) {
+      await this.setPassword(username, newPassword);
+      return id;
+    }
+    const isTheirPassword = [
+      { field: "userId", value: id },
+      { field: "providerId", value: PASSWORD_PROVIDER },
+    ];
+    await adapter.deleteMany({ model: "account", where: isTheirPassword });
+    await this.signOutEverywhere(username);
+    return id;
   }
 
   /**

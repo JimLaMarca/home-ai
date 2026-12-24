@@ -27,8 +27,7 @@ function createLoginSecret(): string {
 }
 
 const caFile = path.resolve(config.certDir, "ca.crt");
-const hasOwnCertificate = existsSync(caFile);
-if (!hasOwnCertificate && !config.behindProxy) {
+if (!existsSync(caFile) && !config.behindProxy) {
   console.error("Kitchen needs HTTPS. Run `npm run cert` first.");
   process.exit(1);
 }
@@ -44,9 +43,10 @@ runCompose({
     KITCHEN_UID: String(process.getuid!()), // files Mealie writes belong to you
     KITCHEN_GID: String(process.getgid!()),
     KITCHEN_PROXY_IP: kitchenConfig.proxyIp,
-    // A proxy has a certificate that Mealie trusts by itself, so there may be none to pass along.
-    KITCHEN_CA: hasOwnCertificate ? caFile : "/dev/null",
-    KITCHEN_CA_PATH: hasOwnCertificate ? "/certs/ca.crt" : "",
+    // A proxy has a certificate that Mealie trusts by itself. With ours, it would trust only that one, and refuse
+    // the proxy's.
+    KITCHEN_CA: config.behindProxy ? "/dev/null" : caFile,
+    KITCHEN_CA_PATH: config.behindProxy ? "" : "/certs/ca.crt",
     // Behind a proxy, Mealie looks up the real address like everyone else. This name is one nobody uses.
     KITCHEN_HOME_HOST: config.behindProxy ? "not-used.invalid" : config.publicHost,
     KITCHEN_OIDC_URL: `${new URL(`https://${config.publicHost}:${config.publicPort}`).origin}/oidc/.well-known/openid-configuration`,

@@ -5,14 +5,16 @@ import type { Hono } from "hono";
 import { createApps } from "./apps.ts";
 import { openAccountDatabase } from "./auth/account-database.ts";
 import { Auth } from "./auth/auth.ts";
-import { findCookieDomainProblem } from "./auth/session-cookie.ts";
+import { PasskeySetups } from "./auth/passkey-setups.ts";
+import { Passkeys } from "./auth/passkeys.ts";
 import { UserStore } from "./auth/users.ts";
 import { openPersonalCalendars } from "./calendars/open-calendars.ts";
-import { config, projectRoot } from "./config.ts";
+import { config, getHomeOrigin, projectRoot } from "./config.ts";
+import { AppSignIns } from "./gateway/app-sign-ins.ts";
 import { createGatewayHandler } from "./gateway/gateway.ts";
-import { createHomeHandler } from "./home.ts";
+import { createHomeHandler, type HomeOptions } from "./home.ts";
 import type { HomeEnvironment } from "./http/api.ts";
-import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
+import { getAllowedHostnames, getLocalHostname, getNetworkUrls, isLoopback } from "./http/hosts.ts";
 import { openInvites, openPasswordResets } from "./people/one-time-links.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
@@ -34,10 +36,9 @@ function exitWithError(message: string): never {
 /**
  * Loads the HTTPS certificate.
  *
- * @returns the certificate and key, or null when HTTPS is off or `npm run cert` hasn't been run
+ * @returns the certificate and key, or null when `npm run cert` hasn't been run
  */
 function loadTlsFiles(): TlsFiles | null {
-  if (!config.tlsEnabled) return null;
   const filesExist = existsSync(config.tlsCertFile) && existsSync(config.tlsKeyFile);
   const filesWereChosen = process.env.HOME_AI_TLS_CERT || process.env.HOME_AI_TLS_KEY;
   if (filesWereChosen && !filesExist)
@@ -45,10 +46,17 @@ function loadTlsFiles(): TlsFiles | null {
   return filesExist ? { cert: readFileSync(config.tlsCertFile), key: readFileSync(config.tlsKeyFile) } : null;
 }
 
-const tls = loadTlsFiles();
+const tls = config.tlsEnabled ? loadTlsFiles() : null;
 const scheme = tls ? "https" : "http";
-const accounts = await openAccountDatabase(config.dataDir);
+const usesHttps = tls !== null || behindProxy;
+const homeOrigin = getHomeOrigin();
+const passkeyOptions = {
+  origin: usesHttps ? homeOrigin : homeOrigin.replace("https:", "http:"),
+  setups: new PasskeySetups(),
+};
+const accounts = await openAccountDatabase(config.dataDir, passkeyOptions);
 const users = new UserStore(accounts);
+const passkeys = new Passkeys({ accounts, users, ...passkeyOptions });
 const userCount = await users.count();
 
 // Other people can reach it when it's open to the network, or when a proxy sends them here.
@@ -90,12 +98,7 @@ for (const { id, name, app } of mountedApps) {
   }
 }
 
-const appHostnames = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).hostname);
-const cookieProblem = findCookieDomainProblem([publicHost, ...appHostnames], config.cookieDomain);
-if (cookieProblem) exitWithError(cookieProblem);
 const allowedHosts = getAllowedHostnames([...config.webAllowedHosts, publicHost]);
-const usesHttps = tls !== null || behindProxy;
-const homeOrigin = new URL(`https://${publicHost}:${publicPort}`).origin; // leaves out the port when it's 443
 const usesLoginService = usesHttps && apps.some((app) => app.kind === "external" && app.app.login);
 const loginService = usesLoginService
   ? createLoginService({
@@ -107,31 +110,36 @@ const loginService = usesLoginService
     })
   : null;
 const caFile = path.join(config.certDir, "ca.crt");
+const appSignIns = new AppSignIns();
+const homeOptions: HomeOptions = {
+  auth,
+  users,
+  passkeys,
+  passwordsAllowed: config.passwordsAllowed,
+  calendars,
+  invites: openInvites(path.join(config.dataDir, "invites.json")),
+  passwordResets: openPasswordResets(path.join(config.dataDir, "password-resets.json")),
+  linkOrigin: usesHttps && isOpenToOthers ? homeOrigin : null,
+  apps,
+  appRoutes,
+  unavailableApps,
+  loginService,
+  readServerStatus: readStatus,
+  port: publicPort,
+  allowedHosts,
+  publicHost,
+  secure: usesHttps,
+  appSignIns,
+  behindProxy,
+  caCertificate: existsSync(caFile) ? readFileSync(caFile) : null,
+  webFolder: path.join(projectRoot, "dist", "home"),
+};
 const server = createListener({
   port: publicPort,
   allowedHosts,
   tls,
-  onRequest: createHomeHandler({
-    auth,
-    users,
-    calendars,
-    invites: openInvites(path.join(config.dataDir, "invites.json")),
-    passwordResets: openPasswordResets(path.join(config.dataDir, "password-resets.json")),
-    linkOrigin: usesHttps && isOpenToOthers ? homeOrigin : null,
-    apps,
-    appRoutes,
-    unavailableApps,
-    loginService,
-    readServerStatus: readStatus,
-    port: publicPort,
-    allowedHosts,
-    publicHost,
-    secure: usesHttps,
-    cookieDomain: config.cookieDomain,
-    behindProxy,
-    caCertificate: existsSync(caFile) ? readFileSync(caFile) : null,
-    webFolder: path.join(projectRoot, "dist", "home"),
-  }),
+  behindProxy,
+  onRequest: createHomeHandler(homeOptions),
 });
 
 try {
@@ -151,9 +159,12 @@ console.log(`home-ai · ${scheme}://localhost:${port}`);
 if (!isLoopback(host)) console.log(`  on your network: ${getNetworkUrls(port, scheme).join("  ")}`);
 const loginRequired = await auth.required();
 const gateways = await startGateways(loginRequired);
+if (behindProxy && config.localPort) gateways.push(...(await startLocalDoor(config.localPort)));
 console.log(
   `  login: ${loginRequired ? `required · ${userCount} account${userCount === 1 ? "" : "s"}` : "off (local only, no accounts)"}`,
 );
+if (!config.passwordsAllowed)
+  console.log("  passkeys only · to set up someone's first one: npm run user -- link <name>");
 if (tls) console.log(`  HTTPS on · new devices: install ${scheme}://<this address>:${port}/ca.crt once`);
 for (const { id, name, app } of mountedApps) {
   console.log(`  ${name}: ${unavailableApps.has(id) ? "not running, see the error above" : app.describe()}`);
@@ -173,11 +184,12 @@ async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
       if (!hasLogin) throw new Error("needs an account (run `npm run user -- add <name>`)");
       const { hostname, port: publicAppPort } = new URL(app.href);
       const appHosts = new Set([...allowedHosts, hostname]);
-      const onRequest = createGatewayHandler({ app, auth, allowedHosts: appHosts, homeOrigin });
+      const onRequest = createGatewayHandler({ app, auth, allowedHosts: appHosts, homeOrigin, appSignIns });
       const gateway = createListener({
         port: Number(publicAppPort || 443),
         allowedHosts: appHosts,
         tls,
+        behindProxy,
         onRequest,
       });
       await listen(gateway, app.app.port, host);
@@ -191,6 +203,36 @@ async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
     }
   }
   return started;
+}
+
+/**
+ * Opens home to your own network next to the proxy, so there's a way in when the internet is down. It has its own
+ * port, which the proxy never sends anyone to, so passwords are fine there. Kitchen and Family Hub aren't on it.
+ *
+ * @returns the listener, or nothing if it couldn't start
+ */
+async function startLocalDoor(localPort: number): Promise<net.Server[]> {
+  try {
+    const localTls = loadTlsFiles();
+    if (!localTls) throw new Error("needs HTTPS (run `npm run cert`)");
+    const localHosts = getAllowedHostnames(config.webAllowedHosts);
+    const onRequest = createHomeHandler({
+      ...homeOptions,
+      passwordsAllowed: true,
+      behindProxy: false,
+      loginService: null,
+      port: localPort,
+      allowedHosts: localHosts,
+      publicHost: getLocalHostname(),
+    });
+    const door = createListener({ port: localPort, allowedHosts: localHosts, tls: localTls, onRequest });
+    await listen(door, localPort, "0.0.0.0");
+    console.log(`  at home, with a password: ${getNetworkUrls(localPort, "https").join("  ")}`);
+    return [door];
+  } catch (error) {
+    console.log(`  at home, with a password: off, ${(error as Error).message}`);
+    return [];
+  }
 }
 
 async function stopApps(): Promise<void> {

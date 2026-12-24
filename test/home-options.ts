@@ -1,12 +1,13 @@
 import path from "node:path";
 import { Hono } from "hono";
 import { PersonalCalendars } from "../src/calendars/personal-calendars.ts";
+import { AppSignIns } from "../src/gateway/app-sign-ins.ts";
 import type { HomeOptions } from "../src/home.ts";
 import type { HomeEnvironment } from "../src/http/api.ts";
 import type { MountedAppEntry } from "../src/http/app-entry.ts";
 import { openInvites, openPasswordResets } from "../src/people/one-time-links.ts";
 
-type NeededOptions = Pick<HomeOptions, "auth" | "users" | "apps" | "port"> & {
+type NeededOptions = Pick<HomeOptions, "auth" | "users" | "passkeys" | "apps" | "port"> & {
   /**
    * where everything it saves goes, and the built pages are
    */
@@ -22,6 +23,9 @@ export function makeHomeOptions({ folder, ...needed }: NeededOptions, changes: P
     invites: openInvites(path.join(folder, "invites.json")),
     passwordResets: openPasswordResets(path.join(folder, "password-resets.json")),
     linkOrigin: null,
+    passwordsAllowed: true,
+    behindProxy: false,
+    appSignIns: new AppSignIns(),
     appRoutes: new Map(needed.apps.map((app) => [app.id, makeAppRoutes(app.id)])),
     unavailableApps: new Set(),
     loginService: null,

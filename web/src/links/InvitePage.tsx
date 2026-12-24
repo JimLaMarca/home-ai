@@ -1,24 +1,23 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { getUsernameProblem } from "../../../src/auth/account-rules.ts";
 import type { InviteDetails } from "../../../src/http/protocol.ts";
 import { homeApi } from "#shared/home-client.ts";
 import { readReply } from "#shared/request.ts";
 import { LinkPage, linkToken } from "./LinkPage";
-import { NewPasswordFields } from "./NewPasswordFields";
+import { finishPasskeySetup } from "../passkeys/passkeys";
+import { NewSignInFields } from "./NewSignInFields";
 
 const checkInvite = () => readReply(homeApi.invites.check.$post({ json: { token: linkToken } }));
 
 /**
- * Where someone picks their username and password. They're signed in as soon as it works.
+ * Where someone picks their username, and how they sign in. They're signed in as soon as it works.
  */
 function CreateAccountForm({ invite }: { invite: InviteDetails }) {
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState<string | null>(null);
   const [usernameProblem, setUsernameProblem] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -40,13 +39,17 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
     }
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!username || !password || usernameProblem || submitting) return;
+  const submit = async (password: string | null) => {
+    if (!username || usernameProblem || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
-      await readReply(homeApi.invites.accept.$post({ json: { token: linkToken, username, password } }));
+      if (password === null) {
+        const start = homeApi.invites["start-passkey"].$post({ json: { token: linkToken, username } });
+        await finishPasskeySetup(await readReply(start));
+      } else {
+        await readReply(homeApi.invites.accept.$post({ json: { token: linkToken, username, password } }));
+      }
       window.location.replace("/");
     } catch (acceptError) {
       setError((acceptError as Error).message);
@@ -55,10 +58,14 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
   };
 
   return (
-    <Box component="form" onSubmit={submit} sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+    <Box
+      component="form"
+      onSubmit={(event) => event.preventDefault()}
+      sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
+    >
       <Typography variant="body2" color="text.secondary">
         {invite.invitedBy} invited you{invite.appNames.length > 0 && ` to use ${invite.appNames.join(" and ")}`}. Pick a
-        username and password.
+        username, and how you want to sign in.
       </Typography>
       {error && <Alert severity="error">{error}</Alert>}
       <TextField
@@ -78,15 +85,12 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
         onBlur={(event) => void checkUsername(event.target.value)}
         disabled={submitting}
       />
-      <NewPasswordFields onChange={setPassword} disabled={submitting} />
-      <Button
-        type="submit"
-        variant="contained"
-        size="large"
-        disabled={!username || !password || usernameProblem !== null || submitting}
-      >
-        Create account
-      </Button>
+      <NewSignInFields
+        passwordLabel="Create account"
+        isIncomplete={!username || usernameProblem !== null}
+        submitting={submitting}
+        onSubmit={(password) => void submit(password)}
+      />
     </Box>
   );
 }

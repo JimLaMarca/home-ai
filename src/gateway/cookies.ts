@@ -14,6 +14,7 @@ function isHomeCookie(name: string): boolean {
   return (
     name === SESSION_COOKIE ||
     name.startsWith("home_ai_") ||
+    name.startsWith("__Host-home_ai_") ||
     name.startsWith("_session") ||
     name.startsWith("_interaction")
   );

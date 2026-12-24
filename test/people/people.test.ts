@@ -49,7 +49,14 @@ beforeEach(async () => {
   const apps = [makeMountedApp("ai"), makeMountedApp("kitchen")];
   handler = createHomeHandler(
     makeHomeOptions(
-      { folder, users, auth: testAccounts.auth, apps, port: Number(new URL(origin).port) },
+      {
+        folder,
+        users,
+        auth: testAccounts.auth,
+        passkeys: testAccounts.passkeys,
+        apps,
+        port: Number(new URL(origin).port),
+      },
       {
         calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
           download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR",

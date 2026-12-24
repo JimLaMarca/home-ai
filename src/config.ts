@@ -98,9 +98,16 @@ export const config = {
   // apps on the same name.
   publicHost: (process.env.HOME_AI_PUBLIC_HOST ?? getLocalHostname()).trim().toLowerCase(),
 
-  // The domain the login cookie is for, like "example.com". Only needed when Kitchen or Family Hub have names of
-  // their own. Everything on that domain gets the cookie, so nothing else should run there.
-  cookieDomain: (process.env.HOME_AI_COOKIE_DOMAIN ?? "").trim().toLowerCase().replace(/^\./, ""),
+  // Behind a proxy, anyone on the internet can reach the login page. A password can be guessed or typed into a fake
+  // page, so there it's passkeys only.
+  passwordsAllowed: process.env.HOME_AI_BEHIND_PROXY !== "on",
+
+  // A second way in from your own network, for when the internet is down. It takes passwords, and the proxy never
+  // sends anyone there. Only used behind a proxy, and null when there isn't one.
+  localPort: process.env.HOME_AI_LOCAL_PORT ? readPositiveNumber("HOME_AI_LOCAL_PORT", 4322) : null,
+
+  // The ID of a Cloudflare Tunnel that `npm start` runs, or "" for none.
+  tunnelId: (process.env.HOME_AI_TUNNEL ?? "").trim(),
 
   // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
   // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your
@@ -109,3 +116,11 @@ export const config = {
   tlsCertFile: process.env.HOME_AI_TLS_CERT ?? path.join(projectRoot, "certs", "server.crt"),
   tlsKeyFile: process.env.HOME_AI_TLS_KEY ?? path.join(projectRoot, "certs", "server.key"),
 };
+
+/**
+ * The address people use for home, like "https://mac.local:4321". Passkeys and links from the People page are for
+ * this one address.
+ */
+export function getHomeOrigin(): string {
+  return new URL(`https://${config.publicHost}:${config.publicPort}`).origin; // leaves out the port when it's 443
+}

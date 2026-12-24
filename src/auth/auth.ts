@@ -1,6 +1,6 @@
 import { isAPIError } from "better-auth/api";
 import type { AccountDatabase } from "./account-database.ts";
-import { normalizeUsername } from "./account-rules.ts";
+import { MAX_PASSWORD_LENGTH, normalizeUsername } from "./account-rules.ts";
 import { readCookie, SESSION_COOKIE } from "./session-cookie.ts";
 import { SignInLimits } from "./sign-in-limits.ts";
 import type { UserStore } from "./users.ts";
@@ -75,7 +75,9 @@ export class Auth {
       return { ok: false, status: 429, error, retryAfterSec };
     }
 
-    const token = await this.#signIn(name, password);
+    const token = (await this.#users.hasPassword(name))
+      ? await this.#signIn(name, password)
+      : await this.#pretendToSignIn(password);
     if (!token) return { ok: false, status: 401, error: "Wrong username or password." }; // never say which
 
     await this.#limits.forgetTry(ip, name);
@@ -109,8 +111,17 @@ export class Auth {
   }
 
   /**
-   * Has Better Auth check a password and start a session. A username that doesn't exist takes as
-   * long as a wrong password, so the timing doesn't say who has an account.
+   * Takes as long as a wrong password, for a username that doesn't exist or only has a passkey. So the timing doesn't
+   * say who has an account.
+   */
+  async #pretendToSignIn(password: string): Promise<null> {
+    const { password: passwords } = await this.#accounts.$context;
+    await passwords.hash(password.slice(0, MAX_PASSWORD_LENGTH));
+    return null;
+  }
+
+  /**
+   * Has Better Auth check a password and start a session.
    *
    * @returns a session token, or null if the username or password is wrong
    */

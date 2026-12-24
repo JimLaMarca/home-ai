@@ -13,6 +13,10 @@ type ListenerOptions = {
    * null runs plain HTTP, which is only OK when nothing but this machine can connect
    */
   tls: TlsFiles | null;
+  /**
+   * true when our own proxy is in front, and handles HTTPS
+   */
+  behindProxy?: boolean;
   onRequest: http.RequestListener;
 };
 
@@ -27,17 +31,24 @@ const FIRST_BYTE_TIMEOUT_MS = 10_000;
  *
  * @returns the server, not listening yet
  */
-export function createListener({ port, allowedHosts, tls, onRequest }: ListenerOptions): net.Server {
-  if (!tls) return http.createServer(onRequest);
-
-  const tlsServer = https.createServer(tls, onRequest);
-  const redirectServer = http.createServer((request, response) => {
+export function createListener({ port, allowedHosts, tls, behindProxy, onRequest }: ListenerOptions): net.Server {
+  const sendToHttps = (request: http.IncomingMessage, response: http.ServerResponse) => {
     // Only to an allowed host, so this can't be used to bounce people to some other site.
     if (!isAllowedHost(request.headers.host, allowedHosts, port, true))
       return sendError(response, 403, "Forbidden host");
     response.writeHead(308, { location: `https://${request.headers.host}${request.url ?? "/"}` });
     response.end();
-  });
+  };
+  if (!tls)
+    return http.createServer((request, response) => {
+      // Cloudflare keeps copies of photos and scripts, and would hand them to people who aren't signed in.
+      if (behindProxy) response.setHeader("cdn-cache-control", "no-store");
+      const usedHttp = behindProxy && request.headers["x-forwarded-proto"] === "http";
+      return usedHttp ? sendToHttps(request, response) : onRequest(request, response);
+    });
+
+  const tlsServer = https.createServer(tls, onRequest);
+  const redirectServer = http.createServer(sendToHttps);
 
   // These two get their connections handed to them and never listen, so Node has to be told to start the timers
   // that drop a request that never finishes.

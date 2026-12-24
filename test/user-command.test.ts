@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
 import { UserStore } from "../src/auth/users.ts";
+import { openPasswordResets } from "../src/people/one-time-links.ts";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-user-command-"));
 after(() => rmSync(dataDir, { recursive: true, force: true }));
@@ -29,6 +30,12 @@ test("npm run user changes accounts, and refuses what doesn't exist", async () =
   const wrongApp = runUserCommand("apps", "kim", "ai,typo");
   assert.equal(wrongApp.status, 1);
   assert.match(wrongApp.stderr, /No app called "typo"/);
+
+  const { stdout: link } = runUserCommand("link", "kim");
+  const token = /reset-password#(\S+)/.exec(link)?.[1];
+  const saved = openPasswordResets(path.join(dataDir, "password-resets.json")).find(token!);
+  assert.deepEqual([saved?.username, saved?.createdBy], ["kim", "sam"], "links are always from an admin");
+  assert.equal(runUserCommand("link", "nobody").status, 1);
 
   assert.equal(runUserCommand("remove", "kim").status, 0);
   assert.doesNotMatch(runUserCommand("list").stdout, /kim/);

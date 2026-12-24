@@ -4,7 +4,6 @@ import { getPasswordProblem, MIN_PASSWORD_LENGTH } from "../../../src/auth/accou
 
 type NewPasswordFieldsProps = {
   disabled: boolean;
-  autoFocus?: boolean;
   /**
    * @param password the new password, or null while it isn't allowed or the two don't match
    */
@@ -14,7 +13,7 @@ type NewPasswordFieldsProps = {
 /**
  * Two boxes for picking a password.
  */
-export function NewPasswordFields({ disabled, autoFocus = false, onChange }: NewPasswordFieldsProps) {
+export function NewPasswordFields({ disabled, onChange }: NewPasswordFieldsProps) {
   const [password, setPassword] = useState("");
   const [repeatedPassword, setRepeatedPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -29,7 +28,7 @@ export function NewPasswordFields({ disabled, autoFocus = false, onChange }: New
         label="Password"
         type="password"
         autoComplete="new-password"
-        autoFocus={autoFocus}
+        autoFocus
         error={problem !== null}
         helperText={problem ?? `At least ${MIN_PASSWORD_LENGTH} characters.`}
         value={password}

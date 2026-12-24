@@ -7,7 +7,13 @@ import type { UserRecord, UserStore } from "../auth/users.ts";
 import { type HomeEnvironment, readBody, requireAdmin } from "../http/api.ts";
 import type { CreatedLink, Invite, PeopleList, Person } from "../http/protocol.ts";
 import { RequestError } from "../http/request-error.ts";
-import type { InviteLink, LinkStore, PasswordResetLink } from "./one-time-links.ts";
+import {
+  buildLinkAddress,
+  createPasswordReset,
+  type InviteLink,
+  type LinkStore,
+  type PasswordResetLink,
+} from "./one-time-links.ts";
 
 export type PeopleRoutesOptions = {
   auth: Auth;
@@ -72,13 +78,14 @@ export function createPeopleRoutes(options: PeopleRoutesOptions) {
     };
   }
 
-  /**
-   * Builds a link's address. The secret goes after the "#", which browsers never send, so it
-   * stays out of any server's logs.
-   */
-  function buildLink(context: Context, page: string, secret: string, expiresAt: number): CreatedLink {
+  function describeLink(
+    context: Context,
+    page: "invite" | "reset-password",
+    secret: string,
+    expiresAt: number,
+  ): CreatedLink {
     const origin = linkOrigin ?? new URL(context.req.url).origin;
-    return { url: `${origin}/${page}#${secret}`, expiresAt: new Date(expiresAt).toISOString() };
+    return { url: buildLinkAddress(origin, page, secret), expiresAt: new Date(expiresAt).toISOString() };
   }
 
   return (
@@ -114,17 +121,15 @@ export function createPeopleRoutes(options: PeopleRoutesOptions) {
         console.log(`[people] ${getAdmin(context)} signed ${username} out everywhere`);
         return context.json(await listPeople());
       })
-      // The old password works until they use the link. A newer link replaces an older one.
+      // How they sign in now keeps working until they use the link.
       .post("/people/:name/reset-password", async (context) => {
         const admin = getAdmin(context);
         const username = normalizeUsername(context.req.param("name"));
         const user = await users.get(username);
         if (!user) throw new RequestError(`No user "${username}".`);
-        for (const oldLink of passwordResets.list().filter((link) => link.userId === user.id))
-          passwordResets.cancel(oldLink.id);
-        const { link, token } = passwordResets.create({ userId: user.id, username, createdBy: admin });
-        console.log(`[people] ${admin} made a password reset link for ${username}`);
-        return context.json(buildLink(context, "reset-password", token, link.expiresAt));
+        const { link, token } = createPasswordReset(passwordResets, user, admin);
+        console.log(`[people] ${admin} made a reset link for ${username}`);
+        return context.json(describeLink(context, "reset-password", token, link.expiresAt));
       })
       .post("/invites", readBody(inviteSchema, getHint), (context) => {
         const admin = getAdmin(context);
@@ -135,7 +140,7 @@ export function createPeopleRoutes(options: PeopleRoutesOptions) {
           createdBy: admin,
         });
         console.log(`[people] ${admin} made an invite`);
-        return context.json(buildLink(context, "invite", token, link.expiresAt));
+        return context.json(describeLink(context, "invite", token, link.expiresAt));
       })
       .delete("/invites/:id", async (context) => {
         invites.cancel(context.req.param("id"));

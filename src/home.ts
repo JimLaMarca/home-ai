@@ -6,6 +6,8 @@ import type { AppEntry, MountedAppEntry } from "./http/app-entry.ts";
 import { canOpenApp } from "./auth/access.ts";
 import { createAuthRoutes } from "./auth/auth-routes.ts";
 import type { Auth, Identity } from "./auth/auth.ts";
+import { createPasskeyRoutes } from "./auth/passkey-routes.ts";
+import type { Passkeys } from "./auth/passkeys.ts";
 import type { UserStore } from "./auth/users.ts";
 import { createCalendarRoutes } from "./calendars/calendar-routes.ts";
 import type { PersonalCalendars } from "./calendars/personal-calendars.ts";
@@ -17,6 +19,8 @@ import {
   requireSignIn,
   type HomeEnvironment,
 } from "./http/api.ts";
+import type { AppSignIns } from "./gateway/app-sign-ins.ts";
+import { createOpenAppRoutes } from "./gateway/open-app.ts";
 import { isAllowedHost } from "./http/hosts.ts";
 import { sendError } from "./http/json.ts";
 import { buildMessagePage } from "./http/pages.ts";
@@ -33,6 +37,11 @@ import { removePerson } from "./people/remove-person.ts";
 export type HomeOptions = {
   auth: Auth;
   users: UserStore;
+  passkeys: Passkeys;
+  /**
+   * false when only passkeys may sign people in
+   */
+  passwordsAllowed: boolean;
   calendars: PersonalCalendars;
   invites: LinkStore<InviteLink>;
   passwordResets: LinkStore<PasswordResetLink>;
@@ -72,13 +81,13 @@ export type HomeOptions = {
    */
   secure: boolean;
   /**
-   * the domain the login cookie is for, when apps have names of their own
+   * carries logins to apps with names of their own
    */
-  cookieDomain?: string;
+  appSignIns: AppSignIns;
   /**
    * true when our own proxy is in front, so it knows each device's address
    */
-  behindProxy?: boolean;
+  behindProxy: boolean;
   /**
    * The certificate that devices install to trust this server; null when there's none
    */
@@ -108,7 +117,8 @@ function createHomeApi(options: HomeOptions) {
   return (
     new Hono<HomeEnvironment>()
       // Open to everyone. Invites and password resets check the link instead.
-      .route("/", createAuthRoutes({ ...options, appOrigins, behindProxy: options.behindProxy ?? false }))
+      .route("/", createAuthRoutes({ ...options, appOrigins }))
+      .route("/", createPasskeyRoutes(options))
       .route("/", createLinkRoutes(options))
       // Everything from here on needs an account.
       .use(requireSignIn)
@@ -158,6 +168,8 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
   });
 
   for (const app of apps) if (app.kind === "mounted") mountApp(home, app, options);
+
+  home.route("/", createOpenAppRoutes(apps, options.appSignIns));
 
   home.get("/admin", async (context, next) => {
     const { required, user, admin } = context.var.requester;

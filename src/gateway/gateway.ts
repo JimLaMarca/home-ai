@@ -12,10 +12,11 @@ import { createProxyServer } from "http-proxy-3";
 import type { ExternalAppEntry } from "../http/app-entry.ts";
 import { canOpenApp } from "../auth/access.ts";
 import type { Auth } from "../auth/auth.ts";
-import { readCookie, SESSION_COOKIE } from "../auth/session-cookie.ts";
+import { buildSessionCookie, readCookie, SESSION_COOKIE } from "../auth/session-cookie.ts";
 import { isAllowedHost } from "../http/hosts.ts";
 import { sendError } from "../http/json.ts";
 import { redirectTo, sendMessagePage } from "../http/pages.ts";
+import type { AppSignIns } from "./app-sign-ins.ts";
 import {
   buildClearedCookie,
   buildOwnerCookie,
@@ -26,6 +27,7 @@ import {
 } from "./cookies.ts";
 import { askForWholePage, HOME_LINK, sendPageWithHomeLink } from "./home-link.ts";
 import { sendChangedReply } from "./changed-reply.ts";
+import { buildTripHome, ENTER_PATH, STATE_COOKIE } from "./open-app.ts";
 import { isServiceWorkerRequest, sendReplacementServiceWorker } from "./offline-pages.ts";
 
 type GatewayOptions = {
@@ -39,6 +41,7 @@ type GatewayOptions = {
    * home's address, like "https://mac.local:4321"
    */
   homeOrigin: string;
+  appSignIns: AppSignIns;
 };
 
 /**
@@ -87,7 +90,13 @@ function isBlockedPath(pathname: string, blockedPaths: string[]): boolean {
 /**
  * Makes the request handler for one app's gateway.
  */
-export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: GatewayOptions): http.RequestListener {
+export function createGatewayHandler({
+  app,
+  auth,
+  allowedHosts,
+  homeOrigin,
+  appSignIns,
+}: GatewayOptions): http.RequestListener {
   const {
     upstreamUrl,
     loginCookies,
@@ -100,6 +109,8 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
   const { origin: appOrigin, port: publicPort } = new URL(app.href);
   const port = Number(publicPort || 443); // the one people use, which a proxy in front can change
   const homeUrl = `${homeOrigin}/`;
+  // On the same name, browsers send home's cookies here too, whatever the port.
+  const hasOwnName = new URL(app.href).hostname !== new URL(homeOrigin).hostname;
   const proxy = createProxyServer({ target: upstreamUrl, proxyTimeout: APP_TIMEOUT_MS });
 
   // Cookies to send along with the app's own reply to each request.
@@ -181,6 +192,21 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     if (!token || request.headers.authorization !== `Bearer ${token}`) delete request.headers.authorization;
   }
 
+  /**
+   * Trades a one-time code from home for the login, then goes on to the page they wanted.
+   */
+  async function letIn(request: http.IncomingMessage, response: http.ServerResponse, code: string): Promise<void> {
+    const signIn = appSignIns.use(code, app.id, readCookie(request.headers.cookie, STATE_COOKIE));
+    if (signIn) {
+      response.setHeader("set-cookie", buildSessionCookie(signIn.sessionToken, { secure: true }));
+      const wanted = new URL(signIn.path, appOrigin);
+      return redirectTo(response, wanted.origin === appOrigin ? wanted.href : `${appOrigin}/`);
+    }
+    // Going back in the browser ends up here with a used code.
+    if ((await auth.identify(request.headers.cookie)).user) return redirectTo(response, `${appOrigin}/`);
+    sendMessagePage(response, 400, "That didn't work", `Open ${app.name} again from the home page.`, homeUrl);
+  }
+
   async function handleRequest(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     if (!isAllowedHost(request.headers.host, allowedHosts, port, true))
       return sendError(response, 403, "Forbidden host");
@@ -191,11 +217,17 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     // Before the login check, so it also cleans up in a browser that's already signed out.
     if (isServiceWorkerRequest(request)) return sendReplacementServiceWorker(response);
 
+    if (hasOwnName && request.method === "GET" && url.pathname === ENTER_PATH)
+      return letIn(request, response, url.searchParams.get("code") ?? "");
+
     const requester = await auth.identify(request.headers.cookie);
     const sessionToken = readCookie(request.headers.cookie, SESSION_COOKIE);
     if (!requester.user || !sessionToken) {
       if (!isPageLoad(request)) return sendError(response, 401, "Not signed in");
-      return redirectTo(response, `${homeOrigin}/login?next=${encodeURIComponent(appUrl)}`);
+      if (!hasOwnName) return redirectTo(response, `${homeOrigin}/login?next=${encodeURIComponent(appUrl)}`);
+      const { location, cookie } = buildTripHome(homeOrigin, app.id, request.headers.cookie, url.pathname + url.search);
+      response.setHeader("set-cookie", cookie);
+      return redirectTo(response, location);
     }
     if (!canOpenApp(requester, app.id)) {
       if (!isPageLoad(request)) return sendError(response, 403, "You don't have access to this app.");
