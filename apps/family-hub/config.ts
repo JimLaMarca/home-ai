@@ -7,8 +7,7 @@ export const familyHubConfig = {
   port: readPositiveNumber("HOME_AI_FAMILY_HUB_PORT", 8138),
   // Family Hub itself, which only this machine can reach.
   url: homeConfig.familyHubUrl,
-  // The shared calendar's private link. Anyone who has it can read the calendar.
-  calendarLink: (process.env.HOME_AI_FAMILY_CALENDAR_LINK ?? "").trim(),
+  calendarLink: homeConfig.familyCalendarLink,
   // Lets the feeds container read your Govee sensors.
   goveeKey: (process.env.HOME_AI_GOVEE_KEY ?? "").trim(),
 };

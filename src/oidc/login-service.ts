@@ -10,7 +10,7 @@
 
 import type http from "node:http";
 import { Provider, type Configuration, type KoaContextWithOIDC } from "oidc-provider";
-import type { AppEntry } from "../apps.ts";
+import type { AppEntry } from "../http/app-entry.ts";
 import { canOpenApp } from "../auth/access.ts";
 import type { Auth } from "../auth/auth.ts";
 import type { UserStore } from "../auth/users.ts";
@@ -22,7 +22,6 @@ import { MemoryStorage } from "./memory-storage.ts";
 
 const MOUNT_PATH = "/oidc";
 const SCOPES = "openid profile email groups";
-const TOKEN_ROUTE = `POST ${MOUNT_PATH}/token`;
 
 // The only addresses the login service answers.
 const PUBLIC_ROUTES = [
@@ -30,7 +29,7 @@ const PUBLIC_ROUTES = [
   /^GET \/oidc\/jwks$/,
   /^GET \/oidc\/auth(\/[\w-]+)?$/,
   /^GET \/oidc\/me$/,
-  /^POST \/oidc\/token$/,
+  /^POST \/oidc\/token$/, // a form from an app's server, which needs the app's secret
 ];
 
 export type LoginService = {
@@ -47,14 +46,6 @@ type LoginServiceOptions = {
   users: UserStore;
   keys: OidcKeys;
 };
-
-/**
- * The token address is called by an app's server, never by a browser form, and the standard has it
- * send a form instead of JSON. It's safe to allow because it needs the app's secret.
- */
-export function isTokenRequest(route: string): boolean {
-  return route === TOKEN_ROUTE;
-}
 
 /**
  * Makes the login service for every app that has a login secret.
@@ -145,7 +136,7 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
     const { params } = await provider.interactionDetails(request, response);
     const app = clientApps.find((clientApp) => clientApp.id === params.client_id);
     const result =
-      app && canOpenApp(requester, app.access)
+      app && canOpenApp(requester, app.id)
         ? { login: { accountId: requester.user, remember: false } }
         : { error: "access_denied", error_description: "This account can't open this app." };
     await provider.interactionFinished(request, response, result, { mergeWithLastSubmission: false });

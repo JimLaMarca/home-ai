@@ -1,22 +1,20 @@
-import type { ToolSettings } from "../config.ts";
 import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
 import type { AppUsage, ServerStatus } from "../../../src/http/protocol.ts";
 import { formatDisk, formatMemory, formatUptime } from "../../../src/server-status/format.ts";
-import { readServerStatus } from "../../../src/server-status/read-status.ts";
 
 /**
  * check_server: how the computer running all this is doing. It takes no input on purpose: the
  * commands it runs are fixed, so the model can't use it to run anything else. Admins only, since
  * it names the apps that are open.
+ *
+ * It runs inside home-ai and not in the tool server, since only home knows which apps there are.
  */
-export function createCheckServerTool(
-  settings: Pick<ToolSettings, "ollamaHost" | "mealieUrl" | "familyHubUrl">,
-): ToolDefinition {
+export function createCheckServerTool(readServerStatus: () => Promise<ServerStatus>): ToolDefinition {
   return defineTool({
     name: "check_server",
     description:
       "Check how the server (the computer you run on) is doing right now: CPU, memory, disk space, battery, uptime, " +
-      "whether Ollama, Kitchen and Family Hub are running, and which apps use the most. Use it for questions like " +
+      "whether Ollama and apps like Kitchen are running, and which apps use the most. Use it for questions like " +
       "'how is the server doing?', 'why is it slow?' or 'is it plugged in?'. It only looks and can't fix or close anything. " +
       "It knows nothing about the past. Answer in a few plain sentences, and start with the problems if there are any. " +
       "If there are none, say it's doing fine; don't invent concerns.",
@@ -26,8 +24,7 @@ export function createCheckServerTool(
     failure: "Couldn't check the server",
     input: {},
     async run() {
-      const { ollamaHost: ollamaUrl, mealieUrl: kitchenUrl, familyHubUrl } = settings;
-      return JSON.stringify(describeStatus(await readServerStatus({ ollamaUrl, kitchenUrl, familyHubUrl })), null, 1);
+      return JSON.stringify(describeStatus(await readServerStatus()), null, 1);
     },
   });
 }

@@ -17,13 +17,16 @@
 
 import { normalizeUsername } from "../src/auth/account-rules.ts";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
-import { personalCalendars } from "../src/calendars/index.ts";
-import { apps } from "../src/apps.ts";
+import { openPersonalCalendars } from "../src/calendars/open-calendars.ts";
+import { createApps } from "../src/apps.ts";
 import { config } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
+import { removePerson } from "../src/people/remove-person.ts";
 import { UserError, UserStore } from "../src/auth/users.ts";
 
 const users = new UserStore(await openAccountDatabase(config.dataDir));
+const calendars = openPersonalCalendars();
+const apps = createApps({ calendars, readServerStatus: () => Promise.reject(new Error("not used here")) });
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((arg) => arg.startsWith("--")));
 const appsFlag = [...flags].find((flag) => flag.startsWith("--apps="))?.slice("--apps=".length);
@@ -110,8 +113,7 @@ try {
       break;
     }
     case "remove":
-      await users.remove(needName());
-      personalCalendars.remove(normalizeUsername(needName()));
+      await removePerson(users, calendars, normalizeUsername(needName()));
       console.log(`Removed ${name}.`);
       break;
     case "list": {

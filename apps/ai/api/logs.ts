@@ -73,11 +73,13 @@ async function listRunIds(logDir: string): Promise<string[]> {
 export async function listLogs(logDir: string): Promise<Omit<LogSummary, "canDelete">[]> {
   const runIds = (await listRunIds(logDir)).slice(0, MAX_LISTED);
 
-  return Promise.all(
-    runIds.map(async (runId) =>
-      summarizeLog(runId, parseLogLines(await readFile(path.join(logDir, `${runId}.jsonl`), "utf8"))),
-    ),
+  const summaries = await Promise.all(
+    runIds.map(async (runId) => {
+      const events = await readLog(logDir, runId);
+      return events && summarizeLog(runId, events);
+    }),
   );
+  return summaries.filter((summary) => summary !== null); // one may have just been deleted
 }
 
 /**

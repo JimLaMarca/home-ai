@@ -3,6 +3,7 @@
 // they come from the command line while the server is running.
 
 import type { AccountDatabase } from "./account-database.ts";
+import { RequestError } from "../http/request-error.ts";
 import { getPasswordProblem, getUsernameProblem, normalizeUsername } from "./account-rules.ts";
 
 export type UserRecord = {
@@ -23,7 +24,7 @@ type UserRow = { id: string; username: string; admin: boolean; createdAt: Date; 
 // finds your account by name, so an invited person with one of these names could end up in it.
 const RESERVED_USERNAMES = new Set(["admin", "changeme", "home-ai"]);
 
-export class UserError extends Error {}
+export class UserError extends RequestError {}
 
 /**
  * The address for someone who didn't give one. It can't receive mail, and stays the same if the

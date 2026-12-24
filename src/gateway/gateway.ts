@@ -9,7 +9,7 @@
 
 import http from "node:http";
 import { createProxyServer } from "http-proxy-3";
-import type { AppEntry } from "../apps.ts";
+import type { ExternalAppEntry } from "../http/app-entry.ts";
 import { canOpenApp } from "../auth/access.ts";
 import type { Auth } from "../auth/auth.ts";
 import { readCookie, SESSION_COOKIE } from "../auth/session-cookie.ts";
@@ -29,7 +29,7 @@ import { sendChangedReply } from "./changed-reply.ts";
 import { isServiceWorkerRequest, sendReplacementServiceWorker } from "./offline-pages.ts";
 
 type GatewayOptions = {
-  app: AppEntry & { kind: "external" };
+  app: ExternalAppEntry;
   auth: Auth;
   /**
    * hostnames to accept; the port has to be the app's
@@ -40,6 +40,11 @@ type GatewayOptions = {
    */
   homeOrigin: string;
 };
+
+/**
+ * How long an app may stay silent before people get told it isn't running. Importing a recipe can take a while.
+ */
+const APP_TIMEOUT_MS = 2 * 60_000;
 
 /**
  * Tells a person opening a page from the page's own background requests. People get redirects and
@@ -95,7 +100,7 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
   } = app.app;
   const appOrigin = new URL(app.href).origin;
   const homeUrl = `${homeOrigin}/`;
-  const proxy = createProxyServer({ target: upstreamUrl });
+  const proxy = createProxyServer({ target: upstreamUrl, proxyTimeout: APP_TIMEOUT_MS });
 
   // Cookies to send along with the app's own reply to each request.
   const extraCookies = new WeakMap<http.IncomingMessage, string[]>();
@@ -177,7 +182,8 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
   }
 
   async function handleRequest(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
-    if (!isAllowedHost(request.headers.host, allowedHosts, port)) return sendError(response, 403, "Forbidden host");
+    if (!isAllowedHost(request.headers.host, allowedHosts, port, true))
+      return sendError(response, 403, "Forbidden host");
     const url = new URL(request.url ?? "/", appOrigin);
     const appUrl = appOrigin + url.pathname + url.search;
     if (`https://${request.headers.host}`.toLowerCase() !== appOrigin) return redirectTo(response, appUrl);
@@ -191,7 +197,7 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
       if (!isPageLoad(request)) return sendError(response, 401, "Not signed in");
       return redirectTo(response, `${homeOrigin}/login?next=${encodeURIComponent(appUrl)}`);
     }
-    if (!canOpenApp(requester, app.access)) {
+    if (!canOpenApp(requester, app.id)) {
       if (!isPageLoad(request)) return sendError(response, 403, "You don't have access to this app.");
       return sendMessagePage(
         response,

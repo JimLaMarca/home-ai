@@ -3,22 +3,14 @@
 //   npm run kitchen:down      (your recipes stay in data/kitchen)
 
 import { randomBytes } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { config, projectRoot } from "../../src/config.ts";
+import { readComposeAction, runCompose } from "../../src/containers/run-compose.ts";
 import { kitchenConfig } from "./config.ts";
 import { saveSecret } from "./env-file.ts";
 
-const actions: Record<string, string[]> = {
-  up: ["up", "--detach", "--wait"], // --wait: until Mealie says it's ready
-  down: ["down"],
-};
-const action = actions[process.argv[2] ?? ""];
-if (!action) {
-  console.error("Use: npm run kitchen:up | npm run kitchen:down");
-  process.exit(1);
-}
+const action = readComposeAction("kitchen");
 
 /**
  * Makes the secret Mealie and the home server share, the first time, and saves it in .env.
@@ -42,12 +34,10 @@ if (!existsSync(caFile)) {
 const dataFolder = path.resolve(config.dataDir, "kitchen");
 mkdirSync(dataFolder, { recursive: true, mode: 0o700 });
 
-const composeFile = path.join(import.meta.dirname, "docker-compose.yml");
-// Compose reads a nearby .env on its own. Ours has secrets Mealie doesn't need, so it gets none.
-const result = spawnSync("docker", ["compose", "--env-file", "/dev/null", "--file", composeFile, ...action], {
-  stdio: "inherit",
+runCompose({
+  action,
+  folder: import.meta.dirname,
   env: {
-    ...process.env,
     KITCHEN_DATA: dataFolder,
     KITCHEN_URL: `https://${config.publicHost}:${kitchenConfig.port}`,
     KITCHEN_UID: String(process.getuid!()), // files Mealie writes belong to you
@@ -55,11 +45,7 @@ const result = spawnSync("docker", ["compose", "--env-file", "/dev/null", "--fil
     KITCHEN_PROXY_IP: kitchenConfig.proxyIp,
     KITCHEN_CA: caFile,
     KITCHEN_HOME_HOST: config.publicHost,
-    KITCHEN_OIDC_URL: `https://${config.publicHost}:${config.webPort}/oidc/.well-known/openid-configuration`,
-    KITCHEN_LOGIN_SECRET:
-      kitchenConfig.loginSecret ?? (process.argv[2] === "up" ? createLoginSecret() : "not needed to stop"),
+    KITCHEN_OIDC_URL: `https://${config.publicHost}:${config.publicPort}/oidc/.well-known/openid-configuration`,
+    KITCHEN_LOGIN_SECRET: kitchenConfig.loginSecret ?? (action === "up" ? createLoginSecret() : "not needed to stop"),
   },
 });
-if (result.error)
-  console.error(`Couldn't run docker (${result.error.message}). Is OrbStack or Docker Desktop installed?`);
-process.exit(result.status ?? 1);

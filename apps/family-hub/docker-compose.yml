@@ -33,7 +33,7 @@ services:
       - ./guard.py:/app/guard.py:ro
       - ./sources.html:/app/sources.html:ro
     environment:
-      TZ: America/New_York
+      TZ: ${APP_TIME_ZONE:-America/New_York}
       GUARD_HOST: ${FAMILY_HUB_HOST:?run npm run family-hub:up}
       GUARD_ORIGIN: ${FAMILY_HUB_ORIGIN:?run npm run family-hub:up}
     deploy:

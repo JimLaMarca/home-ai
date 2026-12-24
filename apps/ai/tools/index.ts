@@ -2,7 +2,6 @@ import type { ToolSettings } from "../config.ts";
 import type { ToolDefinition } from "../harness/define-tool.ts";
 import { WeatherReader } from "../shared/weather-reader.ts";
 import { createAddRecipeTool } from "./add-recipe-from-link.ts";
-import { createCheckServerTool } from "./check-server.ts";
 import { createEditRecipeTool } from "./edit-recipe.ts";
 import { createFamilyTodoTools } from "./family-todos.ts";
 import { createFetchPageTool } from "./fetch-page.ts";
@@ -24,8 +23,9 @@ import { createWeatherTools } from "./weather.ts";
  * Every tool in the tool server. To add one, copy get-time.ts, fill in who may use it, and add it here. Set its
  * jobLabel if jobs may use it too. Nothing else needs to change.
  *
- * The calendar tools aren't here (see calendar.ts): they need to know who's asking, and this program also reads
- * web pages, so it never gets people's private calendar links.
+ * Two kinds run inside home-ai instead. The calendar tools (calendar.ts) need to know who's asking, and this program
+ * also reads web pages, so it never gets people's private calendar links. And only home knows which apps there are,
+ * which check_server needs.
  */
 export function createTools(settings: ToolSettings): ToolDefinition[] {
   const mealie = new Mealie(settings.mealieUrl, settings.kitchenToken);
@@ -47,6 +47,5 @@ export function createTools(settings: ToolSettings): ToolDefinition[] {
     createHouseTemperatureTool(familyHub),
     ...createWeatherTools(new WeatherReader({ location: settings.weatherLocation })),
     ...createJobTools({ folder: settings.jobsFolder, peopleNames: settings.textNames }),
-    createCheckServerTool(settings),
   ];
 }

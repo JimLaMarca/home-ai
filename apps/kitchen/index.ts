@@ -1,20 +1,37 @@
-import type { ExternalApp } from "../../src/http/external-app.ts";
+import path from "node:path";
+import { config } from "../../src/config.ts";
+import type { ExternalAppEntry } from "../../src/http/app-entry.ts";
 import { kitchenConfig } from "./config.ts";
 
 /**
- * Kitchen, as the home server sees it: the gateway's port, and where Mealie listens.
+ * Kitchen, as the home server sees it. It's Mealie, behind the gateway.
  */
-export const kitchenApp: ExternalApp = {
-  port: kitchenConfig.port,
-  upstreamUrl: kitchenConfig.mealieUrl,
-  loginCookies: [
-    { name: "mealie.access_token", path: "/" },
-    { name: "mealie.oidc_id_token", path: "/api/auth" },
-    { name: "session", path: "/" }, // a login in progress
-  ],
-  tokenCookie: "mealie.access_token",
-  topBarSelector: ".v-app-bar .v-toolbar__content",
-  // Mealie's setting for this (in docker-compose.yml) only hides the form.
-  blockedPaths: ["/api/auth/token"],
-  ...(kitchenConfig.loginSecret ? { login: { secret: kitchenConfig.loginSecret, returnPath: "/login" } } : {}),
-};
+export function createKitchenApp(): ExternalAppEntry {
+  const { port, mealieUrl, loginSecret } = kitchenConfig;
+  return {
+    id: "kitchen",
+    name: "Kitchen",
+    description: "Recipes, meal plans and shopping lists.",
+    href: `https://${config.publicHost}:${port}/`,
+    kind: "external",
+    app: {
+      port,
+      upstreamUrl: mealieUrl,
+      container: {
+        name: "kitchen-mealie",
+        checkPath: "/api/app/about",
+        composeScript: path.join(import.meta.dirname, "compose.ts"),
+      },
+      loginCookies: [
+        { name: "mealie.access_token", path: "/" },
+        { name: "mealie.oidc_id_token", path: "/api/auth" },
+        { name: "session", path: "/" }, // a login in progress
+      ],
+      tokenCookie: "mealie.access_token",
+      topBarSelector: ".v-app-bar .v-toolbar__content",
+      // Mealie's setting for this (in docker-compose.yml) only hides the form.
+      blockedPaths: ["/api/auth/token"],
+      ...(loginSecret ? { login: { secret: loginSecret, returnPath: "/login" } } : {}),
+    },
+  };
+}

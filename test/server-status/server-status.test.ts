@@ -6,13 +6,7 @@ import { findProblems } from "../../src/server-status/find-problems.ts";
 import { formatUptime } from "../../src/server-status/format.ts";
 import { parseAppUsage, parseBattery, parseMemory } from "../../src/server-status/mac-readings.ts";
 import { shareReadings } from "../../src/server-status/read-status.ts";
-import {
-  getOllamaMemory,
-  parseDockerMemory,
-  readFamilyHub,
-  readKitchen,
-  readOllama,
-} from "../../src/server-status/services.ts";
+import { getOllamaMemory, parseDockerMemory, readContainerApp, readOllama } from "../../src/server-status/services.ts";
 
 const GB = 1024 ** 3;
 const healthy: ServerStatus = {
@@ -75,8 +69,8 @@ test("services that are off are reported, not thrown", async () => {
     service: { name: "Ollama", running: false, memoryBytes: null },
     loadedModels: [],
   });
-  assert.equal((await readKitchen("http://127.0.0.1:1")).running, false);
-  assert.equal((await readFamilyHub("http://127.0.0.1:1")).running, false);
+  const kitchen = { name: "Kitchen", checkUrl: "http://127.0.0.1:1/", containerName: "home-ai-no-such-container" };
+  assert.deepEqual(await readContainerApp(kitchen), { name: "Kitchen", running: false, memoryBytes: null });
   assert.equal(parseDockerMemory("343.5MiB / 1000MiB"), 343.5 * 1024 ** 2);
   assert.equal(parseDockerMemory(""), null);
   const programs = parseAppUsage(

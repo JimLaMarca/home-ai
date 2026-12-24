@@ -47,7 +47,6 @@ function readWeatherLocation(): string {
 }
 
 const settings = {
-  ollamaHost: homeConfig.ollamaUrl, // for the server check; the model itself is below
   model: readModelSettings(),
   docsRoot: path.resolve(process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs")),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
@@ -76,7 +75,7 @@ const settings = {
   modelTimeoutMs: readPositiveNumber("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model
   maxResultCharacters: readPositiveNumber("HOME_AI_MAX_RESULT_CHARS", 24_000), // the most one web page or sheet hands the model
   toolTimeoutMs: readPositiveNumber("HOME_AI_TOOL_TIMEOUT_MS", 15_000),
-  runCapMs: readPositiveNumber("HOME_AI_RUN_CAP_MS", 30 * 60_000), // whole chat session
+  runCapMs: readPositiveNumber("HOME_AI_RUN_CAP_MS", 30 * 60_000), // a chat ends after this long without a message
 };
 
 /**
@@ -90,7 +89,6 @@ export type ToolSettings = Pick<
   | "groceryList"
   | "remindersLists"
   | "maxResultCharacters"
-  | "ollamaHost"
   | "mealieUrl"
   | "kitchenToken"
   | "familyHubUrl"
@@ -105,10 +103,10 @@ export type ToolSettings = Pick<
 
 function pickToolSettings(): ToolSettings {
   const { docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters } = settings;
-  const { ollamaHost, mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder } = settings;
+  const { mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder } = settings;
   return {
     ...{ docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters },
-    ...{ ollamaHost, mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder },
+    ...{ mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder },
     textNames: readPeople(settings.textPeople).map((person) => person.name),
   };
 }

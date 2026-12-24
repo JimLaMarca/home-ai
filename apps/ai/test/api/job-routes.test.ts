@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { after, before, test } from "node:test";
-import { handleJobRequest } from "../../api/job-routes.ts";
+import { after, test } from "node:test";
+import { Hono } from "hono";
+import type { HomeEnvironment } from "../../../../src/http/api.ts";
+import { serveApi } from "./serve-api.ts";
+import { createJobRoutes } from "../../api/job-routes.ts";
 import type { JobsResponse } from "../../api/protocol.ts";
 import { JobEditor } from "../../jobs/job-editor.ts";
 import { JobStore, ProgressStore } from "../../jobs/job-files.ts";
@@ -21,30 +22,20 @@ const form = {
   nextTimeOnly: ["Plumber"],
   sendTo: ["Jim"],
 };
-let server: http.Server;
-let url = "";
 let isAdmin = true;
-
-before(async () => {
-  const editor = new JobEditor({ folder, peopleNames: ["Jim", "Dani"] });
-  server = http.createServer((request, response) => {
-    void handleJobRequest(editor, {
-      request,
-      response,
-      path: request.url!,
-      requester: { user: "jim", admin: isAdmin, apps: [] } as never,
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/jobs`;
-});
-after(() => {
-  server.close();
-  rmSync(folder, { recursive: true, force: true });
-});
+const routes = new Hono<HomeEnvironment>().route(
+  "/jobs",
+  createJobRoutes(new JobEditor({ folder, peopleNames: ["Jim", "Dani"] })),
+);
+const api = serveApi(() => ({ required: true, user: "jim", admin: isAdmin, apps: [] }), routes);
+after(() => rmSync(folder, { recursive: true, force: true }));
 
 async function send(method: string, address = "", body?: unknown) {
-  const response = await fetch(url + address, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await api.request(`/api/jobs${address}`, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: response.status, body: (await response.json()) as JobsResponse & { error?: string } };
 }
 const jobAddress = `/${encodeURIComponent(form.name)}`;

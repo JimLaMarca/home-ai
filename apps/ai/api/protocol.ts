@@ -1,16 +1,12 @@
-// The AI API's data shapes, shared by the server (./routes.ts) and the browser app
-// (../web/src/api/client.ts). Types only, no code: both sides import them with `import type`, so
-// changing a shape here makes tsc flag every place on either side that needs updating.
+// The shapes of the AI API's answers. Types only, since the web page imports them too.
 
 import type { JobDetails } from "../jobs/job.ts";
 
 export type Status = {
   model: string;
   tools: string[];
-  runId: string;
-  startedAt: string; // ISO time
+  runId: string | null; // your chat's ID, once you've sent a message
   busy: boolean;
-  limits: { maxTurns: number; runCapMinutes: number };
 };
 
 /**
@@ -41,7 +37,7 @@ export type ChatEvent =
        */
       links: string[];
     }
-  | { type: "info"; text: string; runId?: string }
+  | { type: "info"; text: string }
   | { type: "error"; message: string; busy?: boolean };
 
 export type ChatRequest = {
@@ -81,7 +77,7 @@ export type LogSummary = {
  */
 export type LogEvent = { ts?: string; event?: string; [key: string]: unknown };
 
-export type LogsResponse = { current: string; logs: LogSummary[] };
+export type LogsResponse = { current: string | null; logs: LogSummary[] };
 export type LogResponse = { runId: string; current: boolean; events: LogEvent[] };
 
 /**

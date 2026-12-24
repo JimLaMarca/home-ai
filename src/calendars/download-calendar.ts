@@ -1,5 +1,6 @@
 import axios from "axios";
 import { downloadPublicText } from "../http/public-download.ts";
+import { RequestError } from "../http/request-error.ts";
 
 const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
@@ -7,7 +8,7 @@ const DOWNLOAD_TIMEOUT_MS = 20_000;
 /**
  * A problem to show the person. It never has the link in it, since the link is a secret.
  */
-export class CalendarError extends Error {}
+export class CalendarError extends RequestError {}
 
 /**
  * Checks a calendar's private link, and tidies it. Apple writes them as webcal://, which is the same as https://.

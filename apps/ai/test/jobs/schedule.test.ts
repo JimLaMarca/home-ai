@@ -6,6 +6,7 @@ import { beforeEach, afterEach, test } from "node:test";
 import { config } from "../../config.ts";
 import { ToolRegistry } from "../../harness/registry.ts";
 import { findDay } from "../../jobs/find-day.ts";
+import { PersonalCalendars } from "../../../../src/calendars/personal-calendars.ts";
 import { startJobs } from "../../jobs/index.ts";
 import { JobStore, PageStore, ProgressStore } from "../../jobs/job-files.ts";
 import type { Job } from "../../jobs/job.ts";
@@ -184,7 +185,11 @@ test("days are worked out the way people say them", () => {
 });
 
 test("a fresh install starts with no jobs", () => {
-  const scheduler = startJobs(new ToolRegistry(), { ...config, jobsFolder: folder, textPeople: "Jim=207-555-0123" });
+  const scheduler = startJobs({
+    tools: new ToolRegistry(),
+    calendars: new PersonalCalendars(path.join(folder, "calendars.json")),
+    config: { ...config, jobsFolder: folder, textPeople: "Jim=207-555-0123" },
+  });
   scheduler?.stop();
   assert.ok(scheduler, "it runs, ready for the first job");
   assert.deepEqual(new JobStore(folder).list(), []);

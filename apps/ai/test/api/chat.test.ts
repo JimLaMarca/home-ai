@@ -5,12 +5,15 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
+import { getRequestListener } from "@hono/node-server";
 import type { Identity } from "../../../../src/auth/auth.ts";
 import { PersonalCalendars } from "../../../../src/calendars/personal-calendars.ts";
 import type { ChatEvent, LogResponse, LogsResponse, Status } from "../../api/protocol.ts";
-import { createAiApi } from "../../api/routes.ts";
+import { type AiApiOptions, createAiApi } from "../../api/ai-api.ts";
 import { config } from "../../config.ts";
 import { type Tool, ToolRegistry } from "../../harness/registry.ts";
+import { serveApi } from "./serve-api.ts";
+import { JobEditor } from "../../jobs/job-editor.ts";
 import { startPretendModel } from "./pretend-model.ts";
 
 const people: Record<string, Identity> = {
@@ -20,6 +23,7 @@ const people: Record<string, Identity> = {
 };
 
 let model: Awaited<ReturnType<typeof startPretendModel>>;
+let options: AiApiOptions;
 let api: ReturnType<typeof createAiApi>;
 let server: http.Server;
 let origin = "";
@@ -49,10 +53,9 @@ const registry = new ToolRegistry().with([
 
 before(async () => {
   model = await startPretendModel();
-  server = http.createServer((request, response) => {
-    const requester = people[String(request.headers["x-test-user"])]!;
-    void api.handleApiRequest({ request, response, path: request.url!, requester });
-  });
+  server = http.createServer(
+    getRequestListener((request, bindings) => serveApi((user) => people[user]!, api.routes).fetch(request, bindings)),
+  );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -63,8 +66,9 @@ after(() => {
 beforeEach(() => {
   changes = 0;
   folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-chat-api-"));
-  api = createAiApi({
+  options = {
     tools: registry,
+    jobEditor: new JobEditor({ folder, peopleNames: [] }),
     calendars: new PersonalCalendars(path.join(folder, "calendars.json")),
     config: {
       ...config,
@@ -72,7 +76,8 @@ beforeEach(() => {
       logDir: path.join(folder, "logs"),
       jobsFolder: folder,
     },
-  });
+  };
+  api = createAiApi(options);
 });
 afterEach(() => {
   api.closeAll();
@@ -252,6 +257,21 @@ test("closing the page before it needs your OK frees the chat too", async () => 
 async function chatUntilClosed(message: string, signal: AbortSignal): Promise<void> {
   await assert.rejects(Array.fromAsync(streamChat("dani", message, signal)), { name: "AbortError" });
 }
+
+test("a chat only ends after a quiet while, and then the next message starts a new one", async () => {
+  api.closeAll();
+  api = createAiApi({ ...options, config: { ...options.config, runCapMs: 150 } });
+  await chat("dani", "hi");
+  const { runId } = await readStatus("dani");
+  for (let message = 0; message < 4; message++) {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await chat("dani", "still here");
+  }
+  assert.equal((await readStatus("dani")).runId, runId, "each message starts the clock over");
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal((await chat("dani", "back again"))[0]!.type, "info");
+  assert.notEqual((await readStatus("dani")).runId, runId);
+});
 
 test("just opening the page doesn't start a chat", async () => {
   assert.equal((await readStatus("dani")).runId, null);

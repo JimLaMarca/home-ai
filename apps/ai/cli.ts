@@ -1,8 +1,10 @@
 // The terminal chat: start the tool server, open a session, then read a line, ask, print.
-// One process = one session = one run (one run ID, one log file, one time cap).
+// One process = one session = one run (one run ID, one log file).
 
 import path from "node:path";
 import readline from "node:readline/promises";
+import { config as homeConfig } from "../../src/config.ts";
+import { readServerStatus } from "../../src/server-status/read-status.ts";
 import { config } from "./config.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
 import type { ApprovalRequest } from "./harness/approval-gate.ts";
@@ -13,6 +15,7 @@ import { startToolServer, type ToolServer } from "./harness/tool-server.ts";
 import { describeCalendarDate } from "./shared/calendar-date.ts";
 import { CalendarReader } from "./shared/calendar-reader.ts";
 import { createCalendarTools } from "./tools/calendar.ts";
+import { createCheckServerTool } from "./tools/check-server.ts";
 
 let toolServer: ToolServer;
 try {
@@ -24,7 +27,8 @@ try {
 startLogCleanup(config.logDir, config.logKeepDays);
 // Nobody signs in here, so it only has the family's calendar.
 const calendarTools = createCalendarTools(new CalendarReader(config.familyHubUrl)).map(toLocalTool);
-const tools = toolServer.registry.with(calendarTools);
+const serverTool = toLocalTool(createCheckServerTool(() => readServerStatus(homeConfig.ollamaUrl, [])));
+const tools = toolServer.registry.with([...calendarTools, serverTool]);
 const session = new ChatSession(tools, config);
 
 /**
@@ -75,7 +79,7 @@ try {
       const signal = AbortSignal.any([session.signal, inputClosed.signal]);
       input = (await terminal.question("you › ", { signal })).trim();
     } catch {
-      break; // input closed or run cap reached
+      break; // input closed, or the chat ended
     }
     if (!input) continue;
     if (input === "/exit") break;

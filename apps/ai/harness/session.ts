@@ -1,9 +1,3 @@
-// A chat session is one "run": one run ID, one log file, one conversation, and one run-wide
-// time cap. The terminal chat has one session per process. The web UI keeps one per signed-in
-// user, and replaces it on "new chat" or when it reaches its cap.
-//
-// This is the piece both front ends share, so the CLI and the web page behave the same way.
-
 import { readFileSync } from "node:fs";
 import { runAgent, type AgentEvents } from "./agent.ts";
 import type { ApprovalAnswer, ApprovalRequest } from "./approval-gate.ts";
@@ -86,15 +80,18 @@ Today is ${describeCalendarDate(toCalendarDate(new Date()))}.`;
   return rules ? `${prompt}\n\nThe user's own rules, which you must follow:\n${rules}` : prompt;
 }
 
+/**
+ * One conversation, with its own log. The terminal chat has one, and on the web everyone has their own. It ends when
+ * it's closed, or after 30 quiet minutes.
+ */
 export class ChatSession {
   readonly logger: Logger;
-  readonly startedAt = new Date();
   #config: Config;
   #registry: ToolRegistry;
   #messages: Message[];
   #budget: ContextBudget;
   #run = new AbortController();
-  #capTimer: NodeJS.Timeout;
+  #quietTimer: NodeJS.Timeout | undefined;
   #busy = false;
   /**
    * Stops the message being worked on; null when there isn't one.
@@ -135,25 +132,33 @@ export class ChatSession {
       toolTimeoutMs: config.toolTimeoutMs,
       runCapMs: config.runCapMs,
     });
-    // Aborting this cancels whatever is in flight: model call, tool call, or waiting for input.
-    this.#capTimer = setTimeout(
-      () => this.#run.abort(new RunEndedError(`Run reached its ${config.runCapMs / 60_000}-minute cap.`)),
-      config.runCapMs,
-    );
-    this.#capTimer.unref(); // don't keep the process alive just for this timer
+    this.#restartQuietTimer();
+  }
+
+  /**
+   * Ends the chat after a while without a message. A message that never finishes gets cancelled by it too.
+   */
+  #restartQuietTimer(): void {
+    clearTimeout(this.#quietTimer);
+    if (this.#closed) return;
+    const minutes = this.#config.runCapMs / 60_000;
+    this.#quietTimer = setTimeout(() => {
+      this.#end(new RunEndedError(`The chat ended after ${minutes} minutes without a message.`), true);
+    }, this.#config.runCapMs);
+    this.#quietTimer.unref(); // don't keep the process alive just for this timer
   }
 
   get runId(): string {
     return this.logger.runId;
   }
   /**
-   * Aborted when the run reaches its cap or is closed.
+   * Aborted when the chat ends.
    */
   get signal(): AbortSignal {
     return this.#run.signal;
   }
   get ended(): boolean {
-    return this.#closed || this.#run.signal.aborted;
+    return this.#closed;
   }
   get busy(): boolean {
     return this.#busy;
@@ -180,6 +185,7 @@ export class ChatSession {
     if (this.ended) throw new RunEndedError("This run has ended. Start a new chat.");
     if (this.#busy) throw new BusyError("Still working on the previous message.");
     this.#busy = true;
+    this.#restartQuietTimer();
     const stopper = new AbortController();
     this.#stopper = stopper;
 
@@ -212,6 +218,7 @@ export class ChatSession {
       throw error;
     } finally {
       this.#busy = false;
+      this.#restartQuietTimer();
       this.#stopper = null;
     }
   }
@@ -281,10 +288,17 @@ export class ChatSession {
   }
 
   close(): void {
+    this.#end(new RunEndedError("Run closed."), false);
+  }
+
+  /**
+   * Cancels whatever is in flight: a model call, a tool, or the wait for an answer.
+   */
+  #end(reason: RunEndedError, wasQuiet: boolean): void {
     if (this.#closed) return;
     this.#closed = true;
-    clearTimeout(this.#capTimer);
-    this.logger.log("run_end", { capReached: this.#run.signal.reason instanceof RunEndedError });
-    if (!this.#run.signal.aborted) this.#run.abort(new RunEndedError("Run closed."));
+    clearTimeout(this.#quietTimer);
+    this.logger.log("run_end", { capReached: wasQuiet });
+    this.#run.abort(reason);
   }
 }

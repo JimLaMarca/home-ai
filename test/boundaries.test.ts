@@ -9,6 +9,7 @@ import { test } from "node:test";
 //   - Apps never import each other.
 const SHARED_WITH_APPS = [
   "src/config.ts",
+  "src/containers/",
   "src/auth/",
   "src/calendars/",
   "src/http/",

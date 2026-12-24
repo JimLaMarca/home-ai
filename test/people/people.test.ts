@@ -5,32 +5,14 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
-import type { AppEntry } from "../../src/apps.ts";
 import type { UserStore } from "../../src/auth/users.ts";
 import { createHomeHandler } from "../../src/home.ts";
-import { sendJson } from "../../src/http/json.ts";
 import type { CreatedLink, PeopleList, ServerStatus } from "../../src/http/protocol.ts";
 import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../../src/people/one-time-links.ts";
+import { makeHomeOptions, makeMountedApp } from "../home-options.ts";
 import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
 const LINK_ORIGIN = "https://mac.local:4321";
-
-function makeApp(id: string): AppEntry {
-  return {
-    id,
-    name: id.toUpperCase(),
-    description: id,
-    href: `/${id}/`,
-    access: { kind: "signed-in", app: id },
-    kind: "mounted",
-    app: {
-      start: async () => {},
-      stop: async () => {},
-      describe: () => id,
-      handleRequest: async ({ response }) => sendJson(response, 200, { app: id }),
-    },
-  };
-}
 
 let handler: http.RequestListener;
 let server: http.Server;
@@ -59,25 +41,21 @@ beforeEach(async () => {
   await users.add("jim", PASSWORD);
   await users.add("dani", PASSWORD, false, ["ai"]);
   cookies = { jim: await testAccounts.signIn("jim"), dani: await testAccounts.signIn("dani") };
-  handler = createHomeHandler({
-    auth: testAccounts.auth,
-    users,
-    calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
-      download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
-    }),
-    invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS, () => clock),
-    passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS, () => clock),
-    linkOrigin: LINK_ORIGIN,
-    apps: [makeApp("ai"), makeApp("kitchen")],
-    unavailableApps: new Set(),
-    loginService: null,
-    readServerStatus: async () => ({}) as ServerStatus,
-    port: Number(new URL(origin).port),
-    allowedHosts: new Set(["127.0.0.1"]),
-    secure: false,
-    caFile: path.join(folder, "ca.crt"),
-    webFolder: folder,
-  });
+  const apps = [makeMountedApp("ai"), makeMountedApp("kitchen")];
+  handler = createHomeHandler(
+    makeHomeOptions(
+      { folder, users, auth: testAccounts.auth, apps, port: Number(new URL(origin).port) },
+      {
+        calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
+          download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
+        }),
+        invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS, () => clock),
+        passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS, () => clock),
+        linkOrigin: LINK_ORIGIN,
+        readServerStatus: async () => ({}) as ServerStatus,
+      },
+    ),
+  );
 });
 
 function send(method: string, urlPath: string, cookie?: string, body: unknown = {}): Promise<Response> {
@@ -356,7 +334,8 @@ test("everyone manages only their own calendar, and its link never comes back", 
     return { status: response.status, body: await response.json() };
   };
   const link = "https://calendar.example/secret.ics";
-  assert.deepEqual(await ask("POST", "dani", { link, isShared: "yes", username: "jim" }), {
+  assert.equal((await ask("POST", "dani", { link, isShared: "yes" })).status, 400);
+  assert.deepEqual(await ask("POST", "dani", { link, isShared: false, username: "jim" }), {
     status: 200,
     body: { isAdded: true, isShared: false, name: "" },
   });
@@ -366,7 +345,7 @@ test("everyone manages only their own calendar, and its link never comes back", 
     isShared: true,
     name: "",
   });
-  assert.equal((await ask("POST", "jim", { link: "http://calendar.example" })).status, 400);
+  assert.equal((await ask("POST", "jim", { link: "http://calendar.example", isShared: false })).status, 400);
   assert.equal((await ask("GET", "nobody")).status, 401);
   assert.deepEqual((await ask("DELETE", "jim")).body, { isAdded: false, isShared: false, name: "" });
   assert.equal((await ask("GET", "dani")).body.isAdded, true, "jim's delete didn't touch it");

@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import type { AppEntry } from "../../src/apps.ts";
+import type { AppEntry } from "../../src/http/app-entry.ts";
 import { SESSION_COOKIE } from "../../src/auth/session-cookie.ts";
 import { OWNER_COOKIE } from "../../src/gateway/cookies.ts";
 import { createGatewayHandler } from "../../src/gateway/gateway.ts";
@@ -69,7 +69,6 @@ before(async () => {
     name: "Kitchen",
     description: "recipes",
     href: `https://mac.local:${gatewayPort}/`,
-    access: { kind: "signed-in", app: "kitchen" },
     kind: "external",
     app: {
       port: gatewayPort,
@@ -97,7 +96,6 @@ before(async () => {
     id: "board",
     name: "Board",
     href: `https://mac.local:${boardPort}/`,
-    access: { kind: "signed-in", app: "board" },
     app: {
       port: boardPort,
       upstreamUrl: `http://127.0.0.1:${appPort}`,

@@ -6,6 +6,7 @@ import { openAccountDatabase } from "../../src/auth/account-database.ts";
 import { getPasswordProblem } from "../../src/auth/account-rules.ts";
 import { Auth } from "../../src/auth/auth.ts";
 import { buildSessionCookie, readCookie, SESSION_COOKIE, SESSION_TTL_MS } from "../../src/auth/session-cookie.ts";
+import { SignInLimits } from "../../src/auth/sign-in-limits.ts";
 import { UserError, UserStore } from "../../src/auth/users.ts";
 import { makeTestAccounts, PASSWORD as PW } from "./test-accounts.ts";
 
@@ -143,17 +144,27 @@ test("a removed user's sessions stop working", async () => {
   assert.equal((await auth.identify(cookie(r.token))).user, null);
 });
 
-test("5 wrong tries lock out that IP, and that username from any IP", async () => {
+test("5 wrong tries lock out that person on that address, and nobody else", async () => {
   const { auth, users } = await setup();
   await users.add("jim", PW);
   await users.add("sam", PW);
-  for (let i = 0; i < 5; i++) assert.equal((await auth.login("9.9.9.9", "jim", "wrong password!")).ok, false);
+  for (let attempt = 0; attempt < 5; attempt++) await auth.login("9.9.9.9", "jim", "wrong password!");
+  const locked = await auth.login("9.9.9.9", "jim", PW);
+  assert.equal(!locked.ok && locked.status, 429);
+  assert.equal((await auth.login("8.8.8.8", "jim", PW)).ok, true, "a stranger can't lock jim out elsewhere");
+  assert.equal((await auth.login("9.9.9.9", "sam", PW)).ok, true, "someone else behind that address");
+});
 
-  const sameIp = await auth.login("9.9.9.9", "sam", PW);
-  assert.equal(!sameIp.ok && sameIp.status, 429);
-  const sameUser = await auth.login("8.8.8.8", "jim", PW);
-  assert.equal(!sameUser.ok && sameUser.status, 429);
-  assert.equal((await auth.login("8.8.8.8", "sam", PW)).ok, true);
+test("one address can't go through many accounts, and many addresses can't gang up on one", async () => {
+  const limits = new SignInLimits();
+  const countAllowed = async (tries: [string, string][]) => {
+    let allowed = 0;
+    for (const [address, username] of tries) if ((await limits.countTry(address, username)) === null) allowed++;
+    return allowed;
+  };
+  const numbers = Array.from({ length: 150 }, (_, index) => String(index));
+  assert.equal(await countAllowed(numbers.map((number) => ["1.1.1.1", `person${number}`])), 30);
+  assert.equal(await countAllowed(numbers.map((number) => [`10.0.0.${number}`, "jim"])), 100);
 });
 
 test("the lockout lifts after 15 minutes", async () => {
