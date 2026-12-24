@@ -15,7 +15,9 @@
 // Passwords are typed at a hidden prompt, never as an argument, so they stay out of your shell
 // history and the process list.
 
+import { normalizeUsername } from "../src/auth/account-rules.ts";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
+import { personalCalendars } from "../src/calendars/index.ts";
 import { apps } from "../src/apps.ts";
 import { config } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
@@ -107,6 +109,7 @@ try {
     }
     case "remove":
       await users.remove(needName());
+      personalCalendars.remove(normalizeUsername(needName()));
       console.log(`Removed ${name}.`);
       break;
     case "list": {

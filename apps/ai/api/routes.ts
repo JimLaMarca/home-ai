@@ -9,6 +9,7 @@
 //   GET  /api/changes             changes you approved (admins: everyone's), newest first
 //   GET  /api/logs/:runId         one run's events
 //   DELETE /api/logs/:runId       delete a finished run's log, for good
+//   /api/jobs                     the Jobs tab, for admins (see ./job-routes.ts)
 //
 // The response shapes are defined once in ./protocol.ts and shared with the browser app.
 
@@ -16,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import type http from "node:http";
 import { canOpenApp } from "../../../src/auth/access.ts";
 import type { Identity } from "../../../src/auth/auth.ts";
+import { personalCalendars } from "../../../src/calendars/index.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../../../src/http/json.ts";
 import type { AppRequest } from "../../../src/http/mounted-app.ts";
 import { config } from "../config.ts";
@@ -24,6 +26,11 @@ import { describeError } from "../harness/logger.ts";
 import { BusyError, StoppedError, ChatSession, type ApprovalReply } from "../harness/session.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
 import type { ToolServer } from "../harness/tool-server.ts";
+import { JobEditor } from "../jobs/job-editor.ts";
+import { readPeople } from "../jobs/people.ts";
+import { handleJobRequest } from "./job-routes.ts";
+import { CalendarReader } from "../shared/calendar-reader.ts";
+import { addPeoplesCalendars } from "../tools/calendar.ts";
 import { deleteLog, getRunOwner, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
 import type { ApprovalDecision, ApprovalOutcome, ChangesResponse, ChatEvent, LogResponse, LogsResponse, Status } from "./protocol.ts";
 
@@ -60,6 +67,8 @@ function parseApprovalReply(decision: string, message: string): { reply: Approva
  * @returns handleApiRequest for everything under /api/, and closeAll to end every conversation
  */
 export function createAiApi(tools: ToolServer) {
+  const jobEditor = new JobEditor({ folder: config.jobsFolder, peopleNames: readPeople(config.textPeople).map((person) => person.name) });
+
   /**
    * Each user's conversation, keyed by username ("" is the one shared conversation when login is
    * off). Each one is created on first use, so a server nobody talks to leaves no empty run logs.
@@ -84,10 +93,16 @@ export function createAiApi(tools: ToolServer) {
    * right away.
    */
   function getToolsFor(requester: Identity): ToolRegistry {
-    return tools.registry.limitToPerson({
+    const personTools = tools.registry.limitToPerson({
       admin: requester.admin,
       canOpenApp: (app) => canOpenApp(requester, { kind: "signed-in", app }),
     });
+    const username = requester.user;
+    if (username) {
+      const readCalendars = () => personalCalendars.readVisibleTo(username);
+      addPeoplesCalendars(personTools, new CalendarReader(config.familyHubUrl, { readCalendars, username }));
+    }
+    return personTools;
   }
 
   /**
@@ -221,7 +236,9 @@ export function createAiApi(tools: ToolServer) {
   /**
    * Routes one API request. See the route list at the top of this file.
    */
-  async function handleApiRequest({ request, response, path, requester }: AppRequest): Promise<void> {
+  async function handleApiRequest(appRequest: AppRequest): Promise<void> {
+    const { request, response, path, requester } = appRequest;
+    if (path === "/api/jobs" || path.startsWith("/api/jobs/")) return handleJobRequest(jobEditor, appRequest);
     const route = `${request.method} ${path}`;
     if (route === "GET /api/status") return sendJson(response, 200, buildStatus(requester, getSessionFor(requester)));
     if (route === "POST /api/chat") return handleChat(requester, request, response);

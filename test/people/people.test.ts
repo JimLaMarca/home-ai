@@ -4,6 +4,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
+import { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
 import type { AppEntry } from "../../src/apps.ts";
 import type { UserStore } from "../../src/auth/users.ts";
 import { createHomeHandler } from "../../src/home.ts";
@@ -61,6 +62,7 @@ beforeEach(async () => {
   handler = createHomeHandler({
     auth: testAccounts.auth,
     users,
+    calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), { download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR" }),
     invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS, () => clock),
     passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS, () => clock),
     linkOrigin: LINK_ORIGIN,
@@ -311,4 +313,22 @@ test("Better Auth's own addresses aren't open to anyone", async () => {
   for (const route of ["/api/auth/update-user", "/api/auth/sign-in/username", "/api/auth/sign-up/email", "/api/auth/list-sessions", "/api/auth/get-session"]) {
     assert.equal((await send("POST", route, cookies.jim, { username: "dani", password: PASSWORD })).status, 404, route);
   }
+});
+
+test("everyone manages only their own calendar, and its link never comes back", async () => {
+  const ask = async (method: string, name: string, body?: object) => {
+    const response = await fetch(`${origin}/api/my-calendar`, { method, headers: { cookie: cookies[name] ?? "", "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: response.status, body: await response.json() };
+  };
+  const link = "https://calendar.example/secret.ics";
+  assert.deepEqual(await ask("POST", "dani", { link, isShared: "yes", username: "jim" }), { status: 200, body: { isAdded: true, isShared: false, name: "" } });
+  assert.deepEqual((await ask("GET", "jim")).body, { isAdded: false, isShared: false, name: "" });
+  assert.deepEqual((await ask("POST", "dani", { link: "", isShared: true })).body, { isAdded: true, isShared: true, name: "" });
+  assert.equal((await ask("POST", "jim", { link: "http://calendar.example" })).status, 400);
+  assert.equal((await ask("GET", "nobody")).status, 401);
+  assert.deepEqual((await ask("DELETE", "jim")).body, { isAdded: false, isShared: false, name: "" });
+  assert.equal((await ask("GET", "dani")).body.isAdded, true, "jim's delete didn't touch it");
+
+  await send("DELETE", "/api/people/dani", cookies.jim);
+  assert.ok(!readFileSync(path.join(folder, "personal-calendars.json"), "utf8").includes("secret"), "gone with the account");
 });

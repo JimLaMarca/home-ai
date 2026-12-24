@@ -1,4 +1,5 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import DevicesIcon from "@mui/icons-material/Devices";
 import LogoutIcon from "@mui/icons-material/Logout";
 import Box from "@mui/material/Box";
@@ -69,6 +70,12 @@ export function AccountMenu({ account }: { account: Account }) {
           </Typography>
         </Box>
         <Divider />
+        <MenuItem component="a" href="/#my-calendar" onClick={closeMenu}>
+          <ListItemIcon>
+            <CalendarMonthIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>My calendar</ListItemText>
+        </MenuItem>
         <MenuItem onClick={signOut}>
           <ListItemIcon>
             <LogoutIcon fontSize="small" />

@@ -1,4 +1,5 @@
-import { describeAirQuality, describeUv, describeWeatherCode, getMoon } from "./weather-words.ts";
+import { describeWeatherCode } from "../../../src/weather/weather-codes.ts";
+import { describeAirQuality, describeUv, getMoon } from "./weather-words.ts";
 
 const HOURS_AROUND_NOW = 12;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -46,7 +47,7 @@ export async function readWeather({ latitude, longitude }: Location): Promise<{ 
       temperature_unit: "fahrenheit",
       wind_speed_unit: "mph",
       past_days: "1", // for the hours behind now on the chart
-      forecast_days: "6",
+      forecast_days: "7",
     }),
     requestJson("https://air-quality-api.open-meteo.com/v1/air-quality", { ...place, current: "us_aqi" }).catch(() => null),
   ]);

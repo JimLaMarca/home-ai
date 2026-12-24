@@ -20,6 +20,7 @@
     "kitchen:connect-ai": "node --env-file-if-exists=.env apps/kitchen/connect-ai.ts",
     "family-hub:up": "node --env-file-if-exists=.env apps/family-hub/compose.ts up",
     "family-hub:down": "node --env-file-if-exists=.env apps/family-hub/compose.ts down",
+    "jobs": "node --env-file-if-exists=.env apps/ai/jobs/cli.ts",
     "user": "node --env-file-if-exists=.env scripts/user.ts",
     "typecheck": "tsc && tsc -p web && tsc -p apps/ai/web",
     "test": "node --test \"test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\""
@@ -36,6 +37,7 @@
     "defuddle": "^0.19.13",
     "google-auth-library": "^11.4.1",
     "http-proxy-3": "^2.0.2",
+    "ical.js": "^2.2.1",
     "linkedom": "^0.18.15",
     "oidc-provider": "^9.16.2",
     "react": "^19.3.1",

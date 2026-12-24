@@ -108,6 +108,23 @@ npm run user -- passwd <name>
 To back up the accounts, stop the server and copy `data/`. Keep the copy private: `auth.db` and
 `auth.key` together are enough to sign in as anyone.
 
+## Your own calendar
+
+Everyone can add their own calendar, next to the family one. Pick **My calendar** in the account menu, or tap the
+calendar icon at the top of Family Hub, and paste its private link. The dialog says where to find it.
+
+- **At first, only you see it:** in your own chat, and in job texts that go to just you.
+- **Turn on "Show on Family Hub"** and everyone who can open Family Hub sees it there, in their chat, and in any
+  job's text. Turning it off works right away.
+- Only you can add, share or remove yours, not even an admin can. Chat logs
+  don't have the AI's answers or your events in them, but they do have what it searched for, like "dentist", and
+  admins can read everyone's logs.
+- A link is for one calendar. If you have several in Google, events on the others don't show up.
+- It's read-only, and checked every 5 minutes while someone uses it. Google itself can take hours to pass on a change.
+
+The links are in `data/personal-calendars.json`. Treat that file like passwords: anyone with a link can read that
+calendar.
+
 ## How it's organized
 
 ```
@@ -123,8 +140,8 @@ data/         accounts, logins, recipes and photos, to-dos (never in git)
 Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
 
 1. The home server uses an app only through that app's `index.ts`.
-2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/http/`, `src/server-status/` and
-   `web/shared/`.
+2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/calendars/`, `src/http/`,
+   `src/server-status/`, `src/weather/` and `web/shared/`.
 3. Apps never use each other.
 
 ## Add a new app

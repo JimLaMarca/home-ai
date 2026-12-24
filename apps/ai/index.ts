@@ -6,6 +6,8 @@ import { serveWebApp } from "../../src/http/static-files.ts";
 import { createAiApi } from "./api/routes.ts";
 import { config } from "./config.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
+import { startJobs } from "./jobs/index.ts";
+import type { Scheduler } from "./jobs/scheduler.ts";
 import { startToolServer, type ToolServer } from "./harness/tool-server.ts";
 
 const WEB_FOLDER = path.join(projectRoot, "dist", "ai");
@@ -15,6 +17,7 @@ const WEB_FOLDER = path.join(projectRoot, "dist", "ai");
  */
 export function createAiApp(): MountedApp {
   let tools: ToolServer | null = null;
+  let jobs: Scheduler | null = null;
   let api: ReturnType<typeof createAiApi> | null = null;
 
   return {
@@ -22,6 +25,7 @@ export function createAiApp(): MountedApp {
       tools = await startToolServer(config);
       api = createAiApi(tools);
       startLogCleanup(config.logDir, config.logKeepDays);
+      jobs = startJobs(tools.registry, config);
     },
 
     async handleRequest(appRequest) {
@@ -37,6 +41,7 @@ export function createAiApp(): MountedApp {
     describe: () => `model ${config.model.name} · tools: ${tools?.registry.listToolNames().join(", ") ?? "none"}`,
 
     async stop() {
+      jobs?.stop();
       api?.closeAll();
       await tools?.close();
     },

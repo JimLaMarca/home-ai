@@ -36,6 +36,11 @@ export type ApprovalRequest = {
    * What exactly would change, for tools that can work it out beforehand
    */
   preview?: string;
+  /**
+   * The link it's about to open, when that's what the question is about. Each link needs its own OK, so
+   * there's no "allow for this chat".
+   */
+  link?: string;
 };
 
 /**
@@ -73,6 +78,10 @@ export type AgentOptions = AgentEvents & {
    * Asks the user before a tool that changes something runs. Without it those tools never run.
    */
   approveToolCall?: ApproveToolCall;
+  /**
+   * Whether the user typed this link or approved it before. Other links need their OK. Without it, all do.
+   */
+  isKnownLink?: (link: string) => boolean;
 };
 
 export class MaxTurnsError extends Error {}
@@ -85,7 +94,7 @@ const RESTART_WAIT_MS = 3_000;
 /**
  * The answer when an approval times out. Written here, not by the model.
  */
-export const NO_ANSWER_REPLY = "I didn't get an answer to that approval, so I stopped there and didn't make that change. Ask again when you're ready.";
+export const NO_ANSWER_REPLY = "I didn't get an answer to that approval, so I stopped there and that wasn't done. Ask again when you're ready.";
 
 /**
  * Milliseconds since `startedAt` (from performance.now()), rounded for the logs.
@@ -149,30 +158,40 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
       // Tools that change something wait here for the user. The model can't skip this: the
       // answer comes from the person, through the front end, never from the model's reply.
       let approval: ApprovalAnswer | undefined;
+      let linkApproval: ApprovalAnswer | undefined;
       let preview: ToolResult | null = null;
       const call = JSON.stringify([name, args]);
-      if (callToChange?.call === call) {
-        // Models sometimes send the same thing again. Don't make the user turn it down twice.
-        approval = { approved: false, reason: "not_changed", message: callToChange.message };
-      } else if (wentUnanswered && registry.needsApproval(name)) {
-        approval = { approved: false, reason: "no_answer" }; // don't make them sit through another wait
-      } else if (registry.needsApproval(name)) {
-        preview = await previewToolCall(name, args, options);
-        if (runSignal.aborted) throw runSignal.reason;
-      }
-      if (!approval && registry.needsApproval(name) && preview?.ok !== false) {
-        const request = { name, title: registry.getTitle(name), args, ...(preview ? { preview: preview.text } : {}) };
-        approval = options.approveToolCall
+      const askUser = async (request: ApprovalRequest): Promise<ApprovalAnswer> => {
+        const answer: ApprovalAnswer = options.approveToolCall
           ? await options.approveToolCall(request, runSignal)
           : { approved: false, reason: "no_answer" };
         if (runSignal.aborted) throw runSignal.reason; // the run ended while waiting
-        callToChange = !approval.approved && approval.reason === "change_requested" ? { call, message: approval.message } : null;
+        callToChange = !answer.approved && answer.reason === "change_requested" ? { call, message: answer.message } : null;
+        return answer;
+      };
+      const link = registry.getLink(name, args);
+      const isNewLink = link !== null && !options.isKnownLink?.(link);
+      if (callToChange?.call === call) {
+        // Models sometimes send the same thing again. Don't make the user turn it down twice.
+        approval = { approved: false, reason: "not_changed", message: callToChange.message };
+      } else if (wentUnanswered && (isNewLink || registry.needsApproval(name))) {
+        approval = { approved: false, reason: "no_answer" }; // don't make them sit through another wait
+      } else {
+        // The link comes first, since a preview may already open it.
+        if (isNewLink) linkApproval = await askUser({ name, title: "Open this link?", args, preview: describeLink(link), link });
+        if (linkApproval && !linkApproval.approved) {
+          approval = linkApproval;
+        } else if (registry.needsApproval(name)) {
+          preview = await previewToolCall(name, args, options);
+          if (runSignal.aborted) throw runSignal.reason;
+          if (preview?.ok !== false) approval = await askUser({ name, title: registry.getTitle(name), args, ...(preview ? { preview: preview.text } : {}) });
+        }
       }
 
       const toolStartedAt = performance.now(); // after approval, so waiting on the user doesn't count
       let result: ToolResult;
       if (approval && !approval.approved) {
-        result = { ok: false, declined: true, text: describeRefusal(approval) };
+        result = { ok: false, declined: true, text: linkApproval ? describeLinkRefusal(approval) : describeRefusal(approval) };
       } else if (preview && !preview.ok) {
         result = preview; // it can't work, so the user wasn't asked and it doesn't run
       } else {
@@ -194,6 +213,7 @@ export async function runAgent(messages: Message[], options: AgentOptions): Prom
         ok: result.ok,
         ms: millisecondsSince(toolStartedAt),
         resultChars: result.text.length,
+        ...(linkApproval ? { linkApproval: linkApproval.approved ? linkApproval.how : linkApproval.reason } : {}),
         ...(approval ? { approval: approval.approved ? approval.how : approval.reason } : {}),
         ...(approval?.approved && result.ok ? { result: result.text.slice(0, 10_000) } : {}), // what the change did, for the Changes tab
         ...(result.ok ? {} : { error: result.text }),
@@ -276,6 +296,13 @@ async function previewToolCall(name: string, args: Record<string, unknown>, opti
 }
 
 /**
+ * The full address a link really goes to, for the user to check.
+ */
+function describeLink(link: string): string {
+  return URL.parse(link)?.href ?? link;
+}
+
+/**
  * What the model hears when the user didn't approve a tool call.
  */
 function describeRefusal(refusal: Refusal): string {
@@ -283,6 +310,15 @@ function describeRefusal(refusal: Refusal): string {
   if (refusal.reason === "not_changed") return "Not done: nothing was changed. These are the same values the user just asked you to change.";
   const why = refusal.reason === "declined" ? "The user pressed Cancel" : "The user didn't answer in time";
   return `Not done: nothing was changed, and nothing is waiting for approval. ${why}. Tell them it wasn't done and ask what they'd like instead. Don't try it again unless they ask.`;
+}
+
+/**
+ * What the model hears when the user didn't let it open a link.
+ */
+function describeLinkRefusal(refusal: Refusal): string {
+  if (refusal.reason === "change_requested") return "The link wasn't opened. The user answered with a change, in their next message.";
+  const why = refusal.reason === "declined" ? "the user chose not to open it" : "the user didn't answer in time";
+  return `The link wasn't opened because ${why}, not because of a problem with the page. Say that in a few words and carry on without it. Don't try it again unless they ask.`;
 }
 
 /**

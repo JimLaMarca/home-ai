@@ -47,6 +47,11 @@ before(async () => {
       response.setHeader("etag", "old");
       return response.end("<body><p>Crème</p></body>");
     }
+    if (request.url!.startsWith("/api/calendar")) {
+      response.setHeader("content-type", "application/json");
+      response.setHeader("etag", "old");
+      return response.end(request.url!.includes("broken") ? "not JSON" : '{"events":["family"]}');
+    }
     if (request.url === "/photo") response.setHeader("content-type", "image/webp");
     response.end("from the app");
   });
@@ -83,7 +88,11 @@ before(async () => {
     name: "Board",
     href: `https://mac.local:${boardPort}/`,
     access: { kind: "signed-in", app: "board" },
-    app: { port: boardPort, upstreamUrl: `http://127.0.0.1:${appPort}` },
+    app: {
+      port: boardPort,
+      upstreamUrl: `http://127.0.0.1:${appPort}`,
+      changedReplies: { paths: ["/api/calendar"], change: async (body, url) => ({ ...(body as object), added: url.searchParams.get("days") }) },
+    },
   };
   const boardHandler = createGatewayHandler({ app: board, auth, allowedHosts: new Set(["mac.local"]), homeOrigin: HOME });
 });
@@ -248,8 +257,19 @@ test("pages get a link back home, and never from an old copy", async () => {
   assert.equal(seen!.headers["accept-encoding"], undefined);
   assert.equal(reply.headers.etag, undefined);
   assert.equal(Number(reply.headers["content-length"]), Buffer.byteLength(reply.body));
-  assert.match(reply.body, /^<body><p>Crème<\/p><script>.*"https:\/\/mac\.local:4321\/", "\.top-bar"\);<\/script><\/body>$/s);
+  assert.match(reply.body, /^<body><p>Crème<\/p><script>.*"href":"https:\/\/mac\.local:4321\/"}\], "\.top-bar"\);<\/script><\/body>$/s);
   assert.ok(!reply.headers["set-cookie"]!.some((value) => value.startsWith(SESSION_COOKIE)), "cookies are still filtered");
+});
+
+test("home can add to an app's replies, for people who may open it", async () => {
+  const askBoard = (path: string, cookie = homeLogin(jim)) => send(path, { port: boardPort, headers: cookie ? { cookie } : {} });
+  const reply = await askBoard("/api/calendar?days=3");
+  assert.deepEqual(JSON.parse(reply.body), { events: ["family"], added: "3" });
+  assert.equal(reply.headers["cache-control"], "no-store");
+  assert.equal(reply.headers.etag, undefined);
+  assert.equal((await askBoard("/api/calendar?broken")).body, "not JSON", "goes through as it is");
+  assert.equal((await askBoard("/api/calendar", homeLogin(guest))).status, 403);
+  assert.equal((await askBoard("/api/calendar", "")).status, 401);
 });
 
 test("photos and background requests aren't touched", async () => {

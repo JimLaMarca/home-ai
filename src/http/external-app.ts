@@ -1,4 +1,10 @@
 /**
+ * @property homePath a page on the home server, like "/#my-calendar"
+ * @property icon the "d" of a 24x24 SVG path
+ */
+export type TopBarLink = { title: string; homePath: string; icon: string };
+
+/**
  * An app that runs as its own server, on an address only this machine can reach. People get to it
  * through a gateway: an HTTPS port here that checks the home login first (src/gateway).
  */
@@ -31,6 +37,21 @@ export type ExternalApp = {
    * Without it, the pages get no link.
    */
   topBarSelector?: string;
+  /**
+   * Adds something to some of the app's JSON replies, like the calendars people share. The app's own server
+   * never gets it.
+   */
+  changedReplies?: {
+    /**
+     * the addresses, like "/api/calendar"
+     */
+    paths: string[];
+    change: (body: unknown, url: URL) => Promise<unknown>;
+  };
+  /**
+   * One more link in the app's top bar, next to the one back home.
+   */
+  topBarLink?: TopBarLink;
   /**
    * Lets people into the app with their home login (src/oidc). Without it, an app with
    * accounts asks for its own username and password.

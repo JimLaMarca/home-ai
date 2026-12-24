@@ -21,6 +21,7 @@ import { normalizeUsername } from "../auth/account-rules.ts";
 import type { Auth, Identity } from "../auth/auth.ts";
 import { buildSessionCookie } from "../auth/session-cookie.ts";
 import { UserError, type UserRecord, type UserStore } from "../auth/users.ts";
+import type { PersonalCalendars } from "../calendars/personal-calendars.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../http/json.ts";
 import type { AuthStatus, CreatedLink, Invite, InviteDetails, PasswordResetDetails, PeopleList, Person, UsernameCheck } from "../http/protocol.ts";
 import type { InviteLink, LinkRecord, LinkStore, PasswordResetLink } from "./one-time-links.ts";
@@ -32,6 +33,7 @@ const DEAD_PASSWORD_RESET = "This link doesn't work anymore. Ask for a new one."
 type PeopleRoutesOptions = {
   auth: Auth;
   users: UserStore;
+  calendars: PersonalCalendars;
   invites: LinkStore<InviteLink>;
   passwordResets: LinkStore<PasswordResetLink>;
   linkOrigin: string | null;
@@ -47,7 +49,7 @@ function describeInvite({ id, note, apps, createdBy, expiresAt }: InviteLink): I
   return { id, note, apps, createdBy, expiresAt: new Date(expiresAt).toISOString() };
 }
 
-export function createPeopleRoutes({ auth, users, invites, passwordResets, linkOrigin, apps, secure }: PeopleRoutesOptions) {
+export function createPeopleRoutes({ auth, users, calendars, invites, passwordResets, linkOrigin, apps, secure }: PeopleRoutesOptions) {
   /**
    * Checks a list of app IDs from a request.
    *
@@ -180,6 +182,7 @@ export function createPeopleRoutes({ auth, users, invites, passwordResets, linkO
   async function removePerson(username: string, admin: string): Promise<void> {
     if (username === admin) throw new UserError("You can't remove your own account. Another admin can do it.");
     await users.remove(username);
+    calendars.remove(username);
     console.log(`[people] ${admin} removed ${username}`);
   }
 

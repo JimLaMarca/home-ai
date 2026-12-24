@@ -4,7 +4,7 @@ import Switch from "@mui/material/Switch";
 import Box from "@mui/material/Box";
 import { useState } from "react";
 import type { ChangePersonRequest, PeopleList, Person } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "./ActionDialog";
+import { ActionDialog } from "../../shared/ActionDialog";
 import { AppChoices } from "./AppChoices";
 
 type EditPersonDialogProps = {

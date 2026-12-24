@@ -11,6 +11,7 @@ import { ViewTabs, type View } from "./ViewTabs";
 type AppHeaderProps = {
   view: View;
   onViewChange: (view: View) => void;
+  showJobs: boolean;
   status: Status | null;
   onNewChat: () => void;
   newChatDisabled: boolean;
@@ -24,12 +25,12 @@ type AppHeaderProps = {
  * The bar across the top: brand and tabs on the left, then run info, the new chat button,
  * and the account menu on the right.
  */
-export function AppHeader({ view, onViewChange, status, onNewChat, newChatDisabled, account }: AppHeaderProps) {
+export function AppHeader({ view, onViewChange, showJobs, status, onNewChat, newChatDisabled, account }: AppHeaderProps) {
   return (
     <AppBar position="static" sx={{ borderBottom: 1, borderColor: "divider" }}>
       <Toolbar variant="dense" sx={{ gap: { xs: 1, sm: 2 }, minHeight: 48, paddingX: { xs: 1.5, sm: 2 } }}>
         <Brand />
-        <ViewTabs view={view} onViewChange={onViewChange} />
+        <ViewTabs view={view} onViewChange={onViewChange} showJobs={showJobs} />
         <Box sx={{ flex: 1 }} />
         {status && <RunInfo status={status} />}
         <NewChatButton onClick={onNewChat} disabled={newChatDisabled} />

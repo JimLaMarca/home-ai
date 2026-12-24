@@ -5,9 +5,9 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { config } from "../../src/config.ts";
+import { config, roundLocation } from "../../src/config.ts";
 import { familyHubConfig } from "./config.ts";
-import { buildHubSettings, roundLocation } from "./hub-settings.ts";
+import { buildHubSettings } from "./hub-settings.ts";
 
 const actions: Record<string, string[]> = {
   // --force-recreate: so it always reads the latest settings. --wait: until it says it's ready.
@@ -27,7 +27,7 @@ const hubDataFolder = path.join(folder, "data");
 
 let weatherLocation = "";
 try {
-  weatherLocation = roundLocation(familyHubConfig.weatherLocation);
+  weatherLocation = roundLocation(config.weatherLocation);
 } catch (error) {
   console.error(`${(error as Error).message} The weather stays off.`);
 }

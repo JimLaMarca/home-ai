@@ -82,7 +82,7 @@ export function registerAddRecipeFromLink(server: McpServer, mealie: Mealie = co
         "sees the recipe and approves it before anything is saved, so call this directly instead of asking first. " +
         "Only use a link the user gave you, exactly as they wrote it. You don't need to read the page yourself. If " +
         "they also want something changed, save it first and then use edit_recipe.",
-      _meta: { ...KITCHEN_TOOL, "home-ai/timeout-ms": TIMEOUT_MS, "home-ai/preview-tool": PREVIEW_TOOL },
+      _meta: { ...KITCHEN_TOOL, "home-ai/timeout-ms": TIMEOUT_MS, "home-ai/preview-tool": PREVIEW_TOOL, "home-ai/link-input": "link" },
       inputSchema: linkSchema,
     },
     async (request) =>

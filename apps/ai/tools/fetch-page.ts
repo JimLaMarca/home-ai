@@ -60,9 +60,11 @@ export function registerFetchPage(server: McpServer): void {
         "page gives about its main subject (like a product, event, article or recipe), then the main text " +
         "as Markdown. The page's text stays in the conversation, so don't fetch the same link again unless " +
         "the user asks you to refresh it. Only open links the user gave you or that came from a tool (like " +
-        "a sheet or another page), never guessed ones. Can't read pages that need a login or JavaScript, " +
+        "a sheet or another page), never guessed ones, and copy them exactly. The user is asked first about links " +
+        "they didn't type, so call this directly instead of asking. Can't read pages that need a login or JavaScript, " +
         "sites that block automated readers, or local network addresses.",
-      annotations: { readOnlyHint: true }, // runs without asking the user
+      annotations: { readOnlyHint: true },
+      _meta: { "home-ai/link-input": "url" }, // asks the user first, unless they typed the link
       inputSchema: { url: z.string().describe("The full link, like 'https://example.com/page'") },
     },
     async ({ url }, { signal }) => {
@@ -129,6 +131,7 @@ async function downloadPage(url: string, signal: AbortSignal): Promise<{ finalUr
  */
 export async function buildPageReport(finalUrl: string, html: string): Promise<string> {
   const { document } = parseHTML(html);
+  keepHeadingLinks(document as unknown as Document);
   // useAsync: false keeps Defuddle from calling outside services (like YouTube's) on its own,
   // which would skip the address check above and send your links to third parties.
   const page = await Defuddle(document as unknown as Document, finalUrl, { markdown: true, removeImages: true, useAsync: false });
@@ -151,9 +154,24 @@ export async function buildPageReport(finalUrl: string, html: string): Promise<s
 }
 
 /**
+ * Defuddle takes the links out of headings, but on a blog's front page those are the posts. So a heading
+ * that's one whole link becomes a normal line with that link. Links to a spot on the same page don't count.
+ */
+function keepHeadingLinks(document: Document): void {
+  for (const heading of document.querySelectorAll("h2, h3, h4")) {
+    const link = heading.querySelector("a[href]");
+    const title = heading.textContent?.trim();
+    if (!link || !title || link.textContent?.trim() !== title || link.getAttribute("href")!.startsWith("#")) continue;
+    const line = document.createElement("p");
+    line.append(link);
+    heading.replaceWith(line);
+  }
+}
+
+/**
  * Takes out what only uses up space: leftover images, and the addresses of links in the middle of
  * a sentence. On a Wikipedia page those can be half of the text. A link on a line of its own, like
- * in a list of recipes, keeps its address so the model can open it.
+ * in a list of recipes or a blog's headings, keeps its address so the model can open it.
  *
  * @param markdown the page's text, as Defuddle returns it
  */
@@ -161,7 +179,7 @@ export function tidyPageText(markdown: string): string {
   const address = String.raw`\((?:\\.|[^()\\]|\([^()]*\))*\)`; // (https://… "title"), which can have brackets in it
   const image = new RegExp(String.raw`!\[[^\]]*\]${address}`, "g");
   const link = new RegExp(String.raw`\[((?:\\.|[^\[\]\\])*)\]${address}`, "g");
-  const onlyLink = new RegExp(String.raw`^\s*(?:[-*+]|\d+\.|#+)?\s*(?!\[\])${link.source}\s*$`);
+  const onlyLink = new RegExp(String.raw`^\s*(?:(?:[-*+]|\d+\.|#+)\s+)*(?!\[\])${link.source}\s*$`);
 
   return markdown
     .replace(image, "")

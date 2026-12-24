@@ -41,19 +41,3 @@ function checkCalendarLink(calendarLink: string): void {
     throw new Error('HOME_AI_FAMILY_CALENDAR_LINK is the wrong Google link. Copy the one called "Secret address in iCal format".');
   }
 }
-
-/**
- * Reads a location like "40.7128, -74.0060" and rounds it to about half a mile. That's plenty for
- * weather, and the weather service doesn't learn your exact address.
- *
- * @returns it as "40.71,-74.01", or "" if there's none
- * @throws if it isn't a latitude and a longitude
- */
-export function roundLocation(location: string): string {
-  if (!location.trim()) return "";
-  const parts = location.split(",").map((part) => (part.trim() ? Number(part) : NaN));
-  const [latitude, longitude] = parts;
-  const isValid = parts.length === 2 && Math.abs(latitude!) <= 90 && Math.abs(longitude!) <= 180;
-  if (!isValid) throw new Error('HOME_AI_WEATHER_LOCATION should be a latitude and longitude, like "40.71, -74.01".');
-  return `${latitude!.toFixed(2)},${longitude!.toFixed(2)}`;
-}

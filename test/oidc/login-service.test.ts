@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import * as openid from "openid-client";
+import { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
 import type { AppEntry } from "../../src/apps.ts";
 import { SESSION_COOKIE } from "../../src/auth/session-cookie.ts";
 import { UserError } from "../../src/auth/users.ts";
@@ -45,6 +46,7 @@ before(async () => {
   const handler = createHomeHandler({
     auth,
     users,
+    calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json")),
     invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS),
     passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS),
     linkOrigin: null,

@@ -150,6 +150,19 @@ test("links inside a sentence lose their address, links on their own line keep i
   );
 });
 
+test("links in a list of headings keep their address, the way blogs list their posts", () => {
+  const text = "- ### [New post](https://example.com/new-post)\n\n  About [caching](https://example.com/caching) and more.";
+  assert.equal(tidyPageText(text), "- ### [New post](https://example.com/new-post)\n\n  About caching and more.");
+});
+
+test("a blog's front page keeps the links to its posts", async () => {
+  const posts = ["one", "two", "three"].map((name) => `<li><h3><a href="/posts/${name}"><span>Post ${name}</span></a></h3><p>What post ${name} is about, in a full sentence.</p></li>`).join("");
+  const page = `<html><head><title>Blog</title></head><body><main><h2><a href="#latest">Latest</a></h2><ul>${posts}</ul></main></body></html>`;
+  const report = await buildPageReport("https://example.com/blog", page);
+  for (const name of ["one", "two", "three"]) assert.ok(report.includes(`[Post ${name}](https://example.com/posts/${name})`), report);
+  assert.doesNotMatch(report, /#latest/);
+});
+
 test("the report cuts long pages down", async () => {
   const longPage = `<html><head><title>Long</title></head><body><article>${"<p>Lots of words in this paragraph. </p>".repeat(3_000)}</article></body></html>`;
   const report = await buildPageReport("https://example.com/long", longPage);

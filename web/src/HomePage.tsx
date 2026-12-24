@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import type { Me } from "../../src/http/protocol.ts";
 import { AccountMenu, type Account } from "../shared/AccountMenu";
 import { requestJson } from "../shared/request";
+import { useOpenedByLink } from "./my-calendar/useOpenedByLink";
+import { MyCalendarDialog } from "./my-calendar/MyCalendarDialog";
 import { AppTileCard } from "./AppTileCard";
 import { ServerStatusPanel } from "./ServerStatusPanel";
 
@@ -18,6 +20,7 @@ import { ServerStatusPanel } from "./ServerStatusPanel";
 export function HomePage({ account }: { account: Account | null }) {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const calendarDialog = useOpenedByLink("#my-calendar");
 
   useEffect(() => {
     requestJson<Me>("/api/me")
@@ -49,6 +52,7 @@ export function HomePage({ account }: { account: Account | null }) {
         ))}
       </Box>
       {me?.admin && <ServerStatusPanel />}
+      {account && calendarDialog.isOpen && <MyCalendarDialog onClose={calendarDialog.close} />}
     </Box>
   );
 }

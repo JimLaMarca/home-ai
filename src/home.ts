@@ -7,6 +7,7 @@
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
 //   GET  /api/me                  you, and the apps you can open                (login required)
 //   GET  /api/server-status       how this computer is doing                    (admins only)
+//   /api/my-calendar              the calendar you added for yourself (src/calendars)
 //   /api/people, /api/invites, /api/password-resets   the admin page, and the links it makes (src/people)
 //   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
 //   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
@@ -30,6 +31,8 @@ import { buildClearedSessionCookie, buildSessionCookie } from "./auth/session-co
 import type { UserStore } from "./auth/users.ts";
 import { canOpenApp } from "./auth/access.ts";
 import type { AppEntry } from "./apps.ts";
+import { handleCalendarRequest } from "./calendars/calendar-routes.ts";
+import type { PersonalCalendars } from "./calendars/personal-calendars.ts";
 import { isAllowedHost } from "./http/hosts.ts";
 import { asString, readJsonBody, sendError, sendJson } from "./http/json.ts";
 import { getSafeNextUrl } from "./http/next-url.ts";
@@ -43,6 +46,7 @@ import { createPeopleRoutes } from "./people/people-routes.ts";
 export type HomeOptions = {
   auth: Auth;
   users: UserStore;
+  calendars: PersonalCalendars;
   invites: LinkStore<InviteLink>;
   passwordResets: LinkStore<PasswordResetLink>;
   /**
@@ -85,10 +89,10 @@ function buildAuthStatus(requester: Identity): AuthStatus {
  * Makes the main port's request handler.
  */
 export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, invites, passwordResets, linkOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
+  const { auth, users, calendars, invites, passwordResets, linkOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
 
-  const peopleRoutes = createPeopleRoutes({ auth, users, invites, passwordResets, linkOrigin, apps, secure });
+  const peopleRoutes = createPeopleRoutes({ auth, users, calendars, invites, passwordResets, linkOrigin, apps, secure });
 
   function buildMe(requester: Identity): Me {
     const tiles = apps
@@ -193,6 +197,7 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
       if (!requester.admin) return sendError(response, 403, "Only admins can see how the server is doing.");
       return sendJson(response, 200, await readServerStatus());
     }
+    if (await handleCalendarRequest(calendars, request, response, route, requester.user)) return;
     if (await peopleRoutes.handleAdminRequest(request, response, url, requester)) return;
     if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
 
