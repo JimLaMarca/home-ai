@@ -35,6 +35,23 @@ function readModelSettings(): ModelSettings {
 }
 
 /**
+ * Claude Haiku, for chats an admin starts with "Use Haiku". It runs at Anthropic, and costs money.
+ *
+ * @returns null without an API key, and then nobody can pick it
+ */
+function readHaikuSettings(): ModelSettings | null {
+  const apiKey = process.env.HOME_AI_ANTHROPIC_KEY?.trim();
+  if (!apiKey) return null;
+  return {
+    api: "anthropic",
+    url: "https://api.anthropic.com",
+    name: "claude-haiku-5-5",
+    apiKey,
+    contextTokens: 100_000, // it can take far more, but anything longer costs five times as much per word
+  };
+}
+
+/**
  * Reads where home is, for the weather. A mistake in it only turns the weather off, not the whole AI.
  */
 function readWeatherLocation(): string {
@@ -56,6 +73,7 @@ function findRulesFile(): string {
 
 const settings = {
   model: readModelSettings(),
+  haiku: readHaikuSettings(),
   docsRoot: path.resolve(process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs")),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   logKeepDays: readPositiveNumber("HOME_AI_LOG_KEEP_DAYS", 30), // older logs, and the changes in them, get deleted

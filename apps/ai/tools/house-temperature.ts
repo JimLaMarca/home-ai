@@ -7,6 +7,7 @@ import { FAMILY_HUB_TOOL, type FamilyHub, type Room } from "./shared/family-hub.
 export function createHouseTemperatureTool(familyHub: FamilyHub): ToolDefinition {
   return defineTool({
     ...FAMILY_HUB_TOOL,
+    haiku: "never",
     name: "read_house_temperature",
     description:
       "Read the temperature and humidity inside the house, for each room with a Govee sensor. For the weather outside, use read_weather.",

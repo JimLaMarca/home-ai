@@ -1,6 +1,8 @@
 // The one place that talks to the model. The agent loop calls callModel() and doesn't know which
-// program runs the model: ollama.ts and openai.ts each translate to what their program expects.
+// program runs the model: ollama.ts, openai.ts and anthropic.ts each translate to what theirs expects.
 
+import type Anthropic from "@anthropic-ai/sdk";
+import { callAnthropic } from "./anthropic.ts";
 import { callOllama } from "./ollama.ts";
 import { callOpenAi } from "./openai.ts";
 
@@ -20,6 +22,10 @@ export type Message = {
    * set on role: "tool" messages
    */
   tool_name?: string;
+  /**
+   * Haiku's reply exactly as it came, with its reasoning. It has to go back unchanged.
+   */
+  haikuReply?: Anthropic.ContentBlock[];
 };
 
 export type ToolSpec = {
@@ -33,14 +39,18 @@ export type ToolSpec = {
 export type ModelSettings = {
   /**
    * "ollama" for Ollama's own API. "openai" for anything that speaks the OpenAI chat format, like
-   * oMLX or LM Studio.
+   * oMLX or LM Studio. "anthropic" is Haiku, which doesn't run on this computer.
    */
-  api: "ollama" | "openai";
+  api: "ollama" | "openai" | "anthropic";
   /**
    * Like "http://127.0.0.1:11434", without a path
    */
   url: string;
   name: string;
+  /**
+   * Only for Haiku
+   */
+  apiKey?: string;
   /**
    * How many tokens the conversation and the answer can take up together
    */
@@ -90,7 +100,14 @@ export class RunnerDownError extends Error {}
  * @throws if it returns any other error, or the signal fires
  */
 export function callModel(request: ModelRequest): Promise<ModelReply> {
-  return request.settings.api === "openai" ? callOpenAi(request) : callOllama(request);
+  switch (request.settings.api) {
+    case "ollama":
+      return callOllama(request);
+    case "openai":
+      return callOpenAi(request);
+    case "anthropic":
+      return callAnthropic(request);
+  }
 }
 
 /**

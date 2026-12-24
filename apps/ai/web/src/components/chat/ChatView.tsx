@@ -1,6 +1,8 @@
 import Box from "@mui/material/Box";
 import { useRef } from "react";
 import type { Chat } from "../../hooks/useChat";
+import type { HaikuSwitch } from "../../../../shared/haiku-switches.ts";
+import { HaikuLabel } from "../haiku/HaikuLabel";
 import { PromptBar } from "./PromptBar";
 import { Transcript } from "./Transcript";
 
@@ -17,6 +19,10 @@ type ChatViewProps = {
    * the server is working on a message this page didn't send, like after a refresh
    */
   serverBusy: boolean;
+  /**
+   * what Haiku can see in this chat, or null when the home model answers
+   */
+  haikuCanSee: HaikuSwitch[] | null;
   onStopped: () => void;
   onNewChat: () => void;
   onShowLogs: () => void;
@@ -25,7 +31,7 @@ type ChatViewProps = {
 /**
  * The terminal-style chat: the transcript on top, the prompt at the bottom, and slash commands.
  */
-export function ChatView({ chat, serverBusy, onStopped, onNewChat, onShowLogs }: ChatViewProps) {
+export function ChatView({ chat, serverBusy, haikuCanSee, onStopped, onNewChat, onShowLogs }: ChatViewProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -54,7 +60,7 @@ export function ChatView({ chat, serverBusy, onStopped, onNewChat, onShowLogs }:
     if (text.startsWith("/")) {
       runSlashCommand(text);
     } else {
-      void chat.sendMessage(text, thinkHarder);
+      void chat.sendMessage({ message: text, thinkHarder, haiku: haikuCanSee !== null });
     }
   };
 
@@ -74,6 +80,7 @@ export function ChatView({ chat, serverBusy, onStopped, onNewChat, onShowLogs }:
           Still working on an earlier message. Stop it to carry on.
         </Box>
       )}
+      {haikuCanSee && <HaikuLabel canSee={haikuCanSee} />}
       <PromptBar
         inputRef={inputRef}
         disabled={running}

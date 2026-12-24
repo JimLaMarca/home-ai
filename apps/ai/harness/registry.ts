@@ -1,3 +1,4 @@
+import type { HaikuAccess, HaikuSwitch } from "../shared/haiku-switches.ts";
 import type { ToolSpec } from "./model-client.ts";
 
 /**
@@ -47,6 +48,10 @@ export interface Tool {
    */
   askEveryTime?: boolean;
   access: ToolAccess;
+  /**
+   * Whether Haiku may use it, and which switch turns it on
+   */
+  haiku: HaikuAccess;
   /**
    * Set on tools that jobs may use too: what to call it in a text when it fails
    */
@@ -106,6 +111,18 @@ export class ToolRegistry {
   limitToJobs(): ToolRegistry {
     const limited = new ToolRegistry();
     for (const tool of this.#tools.values()) if (tool.jobLabel && !tool.needsApproval) limited.register(tool);
+    return limited;
+  }
+
+  /**
+   * The tools a Haiku chat gets: the ones whose switch is on, and a few harmless ones like the time.
+   */
+  limitToHaiku(switchesOn: readonly HaikuSwitch[]): ToolRegistry {
+    const limited = new ToolRegistry();
+    for (const tool of this.#tools.values()) {
+      const { haiku } = tool;
+      if (haiku === "always" || (haiku !== "never" && switchesOn.includes(haiku))) limited.register(tool);
+    }
     return limited;
   }
 

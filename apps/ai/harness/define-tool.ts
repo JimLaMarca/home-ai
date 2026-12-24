@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { HaikuAccess } from "../shared/haiku-switches.ts";
 import { ToolError } from "../shared/tool-error.ts";
 import type { Tool, ToolAccess, ToolResult } from "./registry.ts";
 
@@ -20,6 +21,11 @@ export type ToolDefinition<Input extends z.ZodRawShape = z.ZodRawShape> = {
    * Who gets it. Required, so nobody can forget it.
    */
   access: ToolAccess;
+  /**
+   * Which switch lets Haiku use it, "always", or "never". Haiku doesn't run on this computer, so this decides what
+   * may leave it. Required too.
+   */
+  haiku: HaikuAccess;
   /**
    * Whether it changes something. Those wait for the user's OK.
    */
@@ -95,9 +101,10 @@ export function toLocalTool(definition: ToolDefinition): Tool {
       if (!input.success) return { ok: false, text: `${definition.failure}: ${z.prettifyError(input.error)}` };
       return runTool(definition, action, input.data, signal);
     };
-  const { name, description, title, access, changesThings, askEveryTime, linkInput, timeoutMs, jobLabel } = definition;
+  const { name, description, title, access, haiku, changesThings, askEveryTime, linkInput, timeoutMs, jobLabel } =
+    definition;
   return {
-    ...{ name, description, title, access, askEveryTime, linkInput, timeoutMs, jobLabel },
+    ...{ name, description, title, access, haiku, askEveryTime, linkInput, timeoutMs, jobLabel },
     needsApproval: changesThings,
     inputSchema: z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>,
     ...(definition.preview ? { preview: checkAndRun("preview") } : {}),

@@ -93,6 +93,7 @@ export class JobLinks {
           required: ["url"],
         },
         access: "admin",
+        haiku: "never",
         needsApproval: false,
         call: async ({ url, whole_page: wholePage }, signal) =>
           this.#openPage(String(url ?? ""), wholePage === true, signal),

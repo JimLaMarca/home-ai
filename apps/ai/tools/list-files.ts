@@ -32,6 +32,7 @@ export function createListFilesTool(docsRoot: string): ToolDefinition {
       "Use it to find out what files exist before reading them, rather than asking the user for file " +
       "names. Paths it returns can be passed straight to read_file.",
     access: "admin",
+    haiku: "files",
     changesThings: false,
     failure: "Couldn't list the files",
     input: {

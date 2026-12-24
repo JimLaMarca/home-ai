@@ -40,7 +40,7 @@ export function createGroceryTools(
   reminders: AppleReminders,
   stopAfterMs = STOP_AFTER_MS,
 ): ToolDefinition[] {
-  const groceryTool = { access: "everyone" as const, failure: "Something went wrong" };
+  const groceryTool = { access: "everyone" as const, haiku: "food" as const, failure: "Something went wrong" };
   return [
     defineTool({
       ...groceryTool,

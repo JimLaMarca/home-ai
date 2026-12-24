@@ -13,6 +13,7 @@ export function createGetTimeTool(): ToolDefinition {
       "Get the current date and time. Use it whenever the answer depends on today's date or the " +
       `current time; you do not know them otherwise. Defaults to the user's time zone (${getSystemTimeZone()}).`,
     access: "everyone",
+    haiku: "always",
     changesThings: false,
     failure: "Couldn't get the time",
     input: {

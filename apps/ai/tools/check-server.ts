@@ -19,6 +19,7 @@ export function createCheckServerTool(readServerStatus: () => Promise<ServerStat
       "It knows nothing about the past. Answer in a few plain sentences, and start with the problems if there are any. " +
       "If there are none, say it's doing fine; don't invent concerns.",
     access: "admin",
+    haiku: "never",
     changesThings: false,
     jobLabel: "server check",
     failure: "Couldn't check the server",

@@ -3,6 +3,7 @@ import { runAgent, type AgentEvents } from "./agent.ts";
 import type { ApprovalAnswer, ApprovalRequest } from "./approval-gate.ts";
 import type { Config } from "../config.ts";
 import { describeCalendarDate, toCalendarDate } from "../shared/calendar-date.ts";
+import { describeHaikuSwitches, HAIKU_SWITCH_IDS, type HaikuSwitch } from "../shared/haiku-switches.ts";
 import { ContextBudget } from "./context-budget.ts";
 import { KnownLinks, listTexts } from "./known-links.ts";
 import { Logger } from "./logger.ts";
@@ -81,6 +82,15 @@ Today is ${describeCalendarDate(toCalendarDate(new Date()))}.`;
 }
 
 /**
+ * Tells Haiku what's turned off, so it says so instead of guessing.
+ */
+function describeWhatIsOff(switchesOn: readonly HaikuSwitch[]): string {
+  const switchesOff = HAIKU_SWITCH_IDS.filter((id) => !switchesOn.includes(id));
+  if (switchesOff.length === 0) return "";
+  return `\n\nThe user turned these off for this chat, so you can't see them: ${describeHaikuSwitches(switchesOff)}. If you need one, say so. They can start a new Haiku chat with it on.`;
+}
+
+/**
  * One conversation, with its own log. The terminal chat has one, and on the web everyone has their own. It ends when
  * it's closed, or after 30 quiet minutes.
  */
@@ -118,12 +128,27 @@ export class ChatSession {
    * The signed-in user this run belongs to; null for the terminal chat or open local mode.
    */
   readonly user: string | null;
+  /**
+   * The switches that are on in a Haiku chat, or null when the home model answers. They can't change during a chat.
+   */
+  readonly haikuCanSee: readonly HaikuSwitch[] | null;
 
-  constructor(registry: ToolRegistry, config: Config, user: string | null = null) {
+  /**
+   * @param config.model the model that answers in this chat
+   */
+  constructor(
+    registry: ToolRegistry,
+    config: Config,
+    user: string | null = null,
+    haikuCanSee: readonly HaikuSwitch[] | null = null,
+  ) {
     this.#config = config;
     this.#registry = registry;
     this.user = user;
-    this.#messages = [{ role: "system", content: buildSystemPrompt(readRules(config.rulesFile), user) }];
+    this.haikuCanSee = haikuCanSee;
+    const rules = haikuCanSee && !haikuCanSee.includes("rules") ? "" : readRules(config.rulesFile);
+    const systemPrompt = buildSystemPrompt(rules, user) + (haikuCanSee ? describeWhatIsOff(haikuCanSee) : "");
+    this.#messages = [{ role: "system", content: systemPrompt }];
     this.#budget = new ContextBudget(config.model.contextTokens);
     this.logger = new Logger(config.logDir);
     this.logger.log("run_start", {
@@ -131,6 +156,7 @@ export class ChatSession {
       model: config.model.name,
       contextTokens: config.model.contextTokens,
       tools: registry.listToolNames(),
+      ...(haikuCanSee ? { haikuCanSee } : {}),
       maxTurns: config.maxTurns,
       modelTimeoutMs: config.modelTimeoutMs,
       toolTimeoutMs: config.toolTimeoutMs,

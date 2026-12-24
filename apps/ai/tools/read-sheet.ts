@@ -85,6 +85,7 @@ export function createReadSheetTool(
       "to something offline (like a book and page number), notes, or nothing, so check what a cell actually " +
       "says before acting on it.",
     access: "admin",
+    haiku: "sheets",
     changesThings: false,
     jobLabel: "sheets",
     failure: "Couldn't read the sheet",

@@ -17,6 +17,7 @@ export function createWeatherTools(weather: WeatherReader, getNow = () => new Da
         "Read the weather forecast for home: a summary, then each day with high and low, rain and snow amounts, the chance, the hours it's expected, and strong wind. " +
         `It goes up to ${MAX_FORECAST_DAYS} days ahead. For "when will it rain or snow next", ask for all ${MAX_FORECAST_DAYS}. Severe weather alerts aren't in it.`,
       access: "everyone",
+      haiku: "weather",
       changesThings: false,
       jobLabel: "weather",
       failure: FAILURE,
@@ -30,6 +31,7 @@ export function createWeatherTools(weather: WeatherReader, getNow = () => new Da
       description:
         "Read the official severe weather alerts for home, like flood watches and storm warnings, with their times.",
       access: "everyone",
+      haiku: "weather",
       changesThings: false,
       jobLabel: "severe weather alerts",
       failure: FAILURE,

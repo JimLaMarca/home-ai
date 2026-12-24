@@ -6,8 +6,10 @@ import type { Identity } from "../../../src/auth/auth.ts";
 import { type HomeEnvironment, readBody } from "../../../src/http/api.ts";
 import { RequestError } from "../../../src/http/request-error.ts";
 import type { Config } from "../config.ts";
+import { HaikuError } from "../harness/anthropic.ts";
 import { describeError } from "../harness/logger.ts";
 import { type ApprovalReply, BusyError, type ChatEvents, type ChatSession, StoppedError } from "../harness/session.ts";
+import { HAIKU_SWITCH_IDS } from "../shared/haiku-switches.ts";
 import { Approvals } from "./approvals.ts";
 import type { Chats } from "./chats.ts";
 import type { ApprovalOutcome, ChatEvent, Status } from "./protocol.ts";
@@ -26,7 +28,10 @@ const STILL_WORKING = "Still working on the previous message.";
 const chatSchema = z.object({
   message: z.string().trim().min(1, "Type a message first."),
   thinkHarder: z.boolean().default(false),
+  haiku: z.boolean().default(false),
 });
+
+const haikuSchema = z.object({ canSee: z.array(z.enum(HAIKU_SWITCH_IDS)) });
 
 const approvalSchema = z.discriminatedUnion("decision", [
   z.object({ id: z.string(), decision: z.enum(["approve", "allow_for_chat", "decline"]) }),
@@ -45,9 +50,13 @@ export function createChatRoutes(chats: Chats, config: Config) {
 
   const buildStatus = (requester: Identity): Status => {
     const session = chats.find(requester);
+    const openSession = session?.ended ? null : session; // after one that ended, you're back on the home model
+    const haikuCanSee = openSession?.haikuCanSee ?? null;
     return {
-      model: config.model.name,
-      tools: chats.getToolsFor(requester).listToolNames(),
+      model: haikuCanSee && config.haiku ? config.haiku.name : config.model.name,
+      tools: chats.getToolsFor(requester, openSession).listToolNames(),
+      mayUseHaiku: chats.mayUseHaiku(requester),
+      haikuCanSee: haikuCanSee && [...haikuCanSee],
       runId: session?.runId ?? null,
       busy: session?.busy ?? false,
     };
@@ -57,16 +66,26 @@ export function createChatRoutes(chats: Chats, config: Config) {
     .get("/status", (context) => context.json(buildStatus(context.var.requester)))
     .post("/chat", readBody(chatSchema), (context) => {
       const { requester } = context.var;
-      const { message, thinkHarder } = context.req.valid("json");
+      const { message, thinkHarder, haiku } = context.req.valid("json");
       const earlier = chats.find(requester);
       if (earlier?.busy) throw new RequestError(STILL_WORKING, 409);
+      const isHaikuChat = earlier !== null && !earlier.ended && earlier.haikuCanSee !== null;
+      if (isHaikuChat && !chats.mayUseHaiku(requester)) {
+        chats.end(requester);
+        throw new RequestError("Only admins can use Haiku. Send it again to ask the home model.", 403);
+      }
+      // Like a second tab from before the switch. What you type there shouldn't go to Anthropic.
+      if (isHaikuChat && !haiku) {
+        throw new RequestError("This chat uses Haiku now. If that's OK, send it again. Or click New chat.", 409);
+      }
       const session = earlier && !earlier.ended ? earlier : chats.start(requester);
       // Started before the reply does, so a second message right behind this one finds it busy.
       return streamEvents(context, async (sendEvent, pageClosed) => {
         if (earlier?.ended) sendEvent({ type: "info", text: "Your last chat ended, so this is a new one." });
+        if (haiku && !isHaikuChat) sendEvent({ type: "info", text: "The home model is answering, not Haiku." });
         const events = buildChatEvents(approvals, requester.user, sendEvent, pageClosed);
         await answerMessage(session, sendEvent, () =>
-          session.ask(message, events, chats.getToolsFor(requester), { thinkHarder }),
+          session.ask(message, events, chats.getToolsFor(requester, session), { thinkHarder }),
         );
       });
     })
@@ -86,6 +105,12 @@ export function createChatRoutes(chats: Chats, config: Config) {
       const { requester } = context.var;
       if (chats.find(requester)?.busy) throw new RequestError(STILL_WORKING, 409);
       chats.end(requester); // the next message starts the new one
+      return context.json(buildStatus(requester));
+    })
+    .post("/haiku", readBody(haikuSchema), (context) => {
+      const { requester } = context.var;
+      if (chats.find(requester)?.busy) throw new RequestError(STILL_WORKING, 409);
+      chats.startWithHaiku(requester, context.req.valid("json").canSee);
       return context.json(buildStatus(requester));
     });
 }
@@ -140,6 +165,7 @@ async function answerMessage(session: ChatSession, sendEvent: SendEvent, ask: ()
     sendEvent({ type: "answer", text: answer, links: session.listSafeLinks(answer) });
   } catch (error) {
     if (error instanceof StoppedError) sendEvent({ type: "info", text: error.message });
+    else if (error instanceof HaikuError) sendEvent({ type: "error", message: error.message });
     else sendEvent({ type: "error", message: describeError(error), busy: error instanceof BusyError });
   }
 }
