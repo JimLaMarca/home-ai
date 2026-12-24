@@ -3,7 +3,7 @@
 
 import os from "node:os";
 import path from "node:path";
-import { config as homeConfig, projectRoot, readPositiveNumber } from "../../src/config.ts";
+import { config as homeConfig, projectRoot, readPositiveNumber, roundLocation } from "../../src/config.ts";
 import type { ModelSettings } from "./harness/model-client.ts";
 
 /**
@@ -33,6 +33,18 @@ function readModelSettings(): ModelSettings {
   };
 }
 
+/**
+ * Reads where home is, for the weather. A mistake in it only turns the weather off, not the whole AI.
+ */
+function readWeatherLocation(): string {
+  try {
+    return roundLocation(homeConfig.weatherLocation);
+  } catch (error) {
+    console.error(`[weather] ${(error as Error).message}`);
+    return "";
+  }
+}
+
 export const config = {
   ollamaHost: homeConfig.ollamaUrl, // for the server check; the model itself is below
   model: readModelSettings(),
@@ -52,6 +64,11 @@ export const config = {
   kitchenToken: process.env.HOME_AI_KITCHEN_TOKEN ?? "", // made by `npm run kitchen:connect-ai`
 
   familyHubUrl: homeConfig.familyHubUrl, // the to-do tools
+  weatherLocation: readWeatherLocation(), // rounded, like "40.71,-74.01"
+
+  // Jobs: texts on a schedule, like the weekly briefing
+  jobsFolder: homeConfig.dataDir,
+  textPeople: process.env.HOME_AI_TEXT_PEOPLE ?? "", // "Jim=207-555-0123, Dani=..."; only these people can get a text
 
   maxTurns: readPositiveNumber("HOME_AI_MAX_TURNS", 15), // model calls per question
   modelTimeoutMs: readPositiveNumber("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model

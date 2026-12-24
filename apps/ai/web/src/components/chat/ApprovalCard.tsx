@@ -24,7 +24,7 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 /**
- * A change the model wants to make, waiting for your OK: what it is, and Approve / Allow for this
+ * A change the model wants to make, or a link it wants to open, waiting for your OK: what it is, and Approve / Allow for this
  * chat / Cancel. You can also say what to change, and it comes back with a new version. Nothing
  * happens until you approve.
  */
@@ -51,15 +51,21 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
 
       {entry.preview ? <ChangePreview text={entry.preview} /> : <ToolArguments args={entry.args} />}
 
+      {isOpen && entry.link !== undefined && (
+        <Box sx={{ marginTop: 1, color: "text.secondary" }}>You didn't type this link. Opening it sends the whole address to that site, so check that it has nothing private in it.</Box>
+      )}
+
       {isOpen ? (
         <>
           <Stack direction="row" spacing={1} sx={{ marginTop: 1.5, flexWrap: "wrap", rowGap: 1 }}>
             <Button size="small" variant="contained" color="success" disabled={entry.state === "sending"} onClick={() => answer("approve")}>
               Approve
             </Button>
-            <Button size="small" variant="outlined" disabled={entry.state === "sending"} onClick={() => answer("allow_for_chat")}>
-              Allow for this chat
-            </Button>
+            {entry.link === undefined && (
+              <Button size="small" variant="outlined" disabled={entry.state === "sending"} onClick={() => answer("allow_for_chat")}>
+                Allow for this chat
+              </Button>
+            )}
             <Button size="small" color="inherit" disabled={entry.state === "sending"} onClick={() => answer("decline")}>
               Cancel
             </Button>
@@ -68,7 +74,7 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
         </>
       ) : (
         <Box sx={{ marginTop: 1, color: entry.state === "approved" || entry.state === "allowed_for_chat" ? "success.main" : "text.secondary" }}>
-          {OUTCOME_TEXT[entry.state]}
+          {entry.link !== undefined && entry.state === "declined" ? "✗ Cancelled, the link wasn't opened" : OUTCOME_TEXT[entry.state]}
           {entry.changeRequest && `: "${entry.changeRequest}"`}
         </Box>
       )}

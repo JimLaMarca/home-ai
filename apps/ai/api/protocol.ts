@@ -2,6 +2,8 @@
 // (../web/src/api/client.ts). Types only, no code: both sides import them with `import type`, so
 // changing a shape here makes tsc flag every place on either side that needs updating.
 
+import type { JobDetails } from "../jobs/job.ts";
+
 export type Status = {
   model: string;
   tools: string[];
@@ -17,7 +19,7 @@ export type Status = {
 export type ChatEvent =
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; name: string; ok: boolean; declined?: boolean; error?: string }
-  | { type: "approval_request"; id: string; name: string; title: string; args: Record<string, unknown>; preview?: string }
+  | { type: "approval_request"; id: string; name: string; title: string; args: Record<string, unknown>; preview?: string; link?: string }
   | { type: "approval_result"; id: string; outcome: ApprovalOutcome; message?: string }
   | { type: "answer"; text: string }
   | { type: "info"; text: string; runId?: string }
@@ -77,3 +79,9 @@ export type ChangeEntry = {
   result: string; // what the tool said it did, like "Added: milk"
 };
 export type ChangesResponse = { changes: ChangeEntry[] };
+
+/**
+ * The Jobs tab: every job, and the names it can text (from HOME_AI_TEXT_PEOPLE).
+ */
+export type JobsResponse = { jobs: JobDetails[]; people: string[] };
+export type JobFormBody = Omit<JobDetails, "lastSentAt" | "nextSendAt">;

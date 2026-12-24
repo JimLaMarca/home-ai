@@ -48,13 +48,15 @@ services:
     image: node:26-slim
     container_name: family-hub-feeds
     restart: on-failure
-    command: ["node", "/feeds/server.ts"]
+    command: ["node", "/home-ai/apps/family-hub/feeds/server.ts"]
     user: node
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     volumes:
-      - ./feeds:/feeds:ro
+      # The same folders as in the project, so the imports work. The container sees nothing else.
+      - ./feeds:/home-ai/apps/family-hub/feeds:ro
+      - ../../src/weather:/home-ai/src/weather:ro
     environment:
       WEATHER_LOCATION: ${FAMILY_HUB_WEATHER_LOCATION-}
       GOVEE_KEY: ${FAMILY_HUB_GOVEE_KEY-}

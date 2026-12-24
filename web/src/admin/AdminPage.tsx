@@ -10,7 +10,7 @@ import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { Invite, Person } from "../../../src/http/protocol.ts";
 import { AccountMenu, type Account } from "../../shared/AccountMenu";
-import { ActionDialog } from "./ActionDialog";
+import { ActionDialog } from "../../shared/ActionDialog";
 import { EditPersonDialog } from "./EditPersonDialog";
 import { InviteDialog } from "./InviteDialog";
 import { InviteList } from "./InviteList";

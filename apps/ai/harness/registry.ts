@@ -29,6 +29,11 @@ export interface Tool {
    */
   needsApproval: boolean;
   /**
+   * The input that holds a link the tool opens, like "url". The user has to approve links they didn't
+   * type themselves, even when the tool only reads.
+   */
+  linkInput?: string;
+  /**
    * The app whose data the tool uses, like "kitchen". Only people who can open that app get the
    * tool. Left out for tools everyone may use.
    */
@@ -58,6 +63,14 @@ export class ToolRegistry {
   }
 
   /**
+   * Changes how one tool works. Does nothing if it isn't here, like for someone who may not use it.
+   */
+  replace(name: string, changes: Partial<Pick<Tool, "description" | "call">>): void {
+    const tool = this.#tools.get(name);
+    if (tool) this.#tools.set(name, { ...tool, ...changes });
+  }
+
+  /**
    * The same tools, without the ones this person may not use: admin tools, and tools that belong
    * to apps they can't open.
    *
@@ -73,6 +86,18 @@ export class ToolRegistry {
     return limited;
   }
 
+  /**
+   * Only the tools with these names. Names that don't exist are skipped.
+   */
+  pick(names: string[]): ToolRegistry {
+    const picked = new ToolRegistry();
+    for (const name of names) {
+      const tool = this.#tools.get(name);
+      if (tool) picked.register(tool);
+    }
+    return picked;
+  }
+
   listToolNames(): string[] {
     return [...this.#tools.keys()];
   }
@@ -83,6 +108,16 @@ export class ToolRegistry {
    */
   needsApproval(name: string): boolean {
     return this.#tools.get(name)?.needsApproval ?? false;
+  }
+
+  /**
+   * The link a call would open.
+   *
+   * @returns null if the tool doesn't open links
+   */
+  getLink(name: string, args: Record<string, unknown>): string | null {
+    const linkInput = this.#tools.get(name)?.linkInput;
+    return linkInput === undefined ? null : String(args[linkInput] ?? "");
   }
 
   /**
@@ -159,6 +194,7 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
     const app = mcpTool._meta?.["home-ai/app"];
     const ownTimeoutMs = Number(mcpTool._meta?.["home-ai/timeout-ms"]) || undefined;
     const previewName = getPreviewName(mcpTool);
+    const linkInput = mcpTool._meta?.["home-ai/link-input"];
     registry.register({
       name: mcpTool.name,
       description: mcpTool.description ?? "",
@@ -168,6 +204,7 @@ export async function registerMcpTools(registry: ToolRegistry, client: Client, t
       // is gated even if nobody thought about it. This trusts the server's own marking, which is
       // fine for our server; a third-party server's markings shouldn't be trusted like this.
       needsApproval: mcpTool.annotations?.readOnlyHint !== true,
+      ...(linkInput === undefined ? {} : { linkInput: String(linkInput) }),
       ...(app === undefined ? {} : { app: String(app) }),
       adminOnly: mcpTool._meta?.["home-ai/admin-only"] === true,
       timeoutMs: ownTimeoutMs,

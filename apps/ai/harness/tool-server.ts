@@ -2,6 +2,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { Config } from "../config.ts";
+import { readPeople } from "../jobs/people.ts";
 import { registerMcpTools, ToolRegistry } from "./registry.ts";
 
 export type ToolServer = { registry: ToolRegistry; close(): Promise<void> };
@@ -30,6 +31,9 @@ export async function startToolServer(config: Config): Promise<ToolServer> {
       HOME_AI_MEALIE_URL: config.mealieUrl,
       HOME_AI_KITCHEN_TOKEN: config.kitchenToken,
       HOME_AI_FAMILY_HUB_URL: config.familyHubUrl,
+      HOME_AI_WEATHER_LOCATION: config.weatherLocation,
+      HOME_AI_JOBS_FOLDER: config.jobsFolder,
+      HOME_AI_TEXT_NAMES: readPeople(config.textPeople).map((person) => person.name).join(","), // never the numbers
     },
     stderr: "ignore", // the server's stderr is just diagnostics
   });

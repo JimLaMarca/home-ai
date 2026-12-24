@@ -63,6 +63,13 @@ export type PasswordResetDetails = { username: string };
 export type AcceptPasswordResetRequest = { token: string; password: string };
 
 /**
+ * GET, POST and DELETE /api/my-calendar: whether you added your own calendar, and whether
+ * everyone sees it on Family Hub. The link itself never comes back.
+ */
+export type MyCalendar = { isAdded: boolean; isShared: boolean; name: string };
+export type SaveCalendarRequest = { link: string; isShared: boolean };
+
+/**
  * What every failed API call answers with, in home and in the apps.
  */
 export type ErrorResponse = { error: string };

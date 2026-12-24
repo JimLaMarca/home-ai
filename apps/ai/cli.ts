@@ -22,22 +22,22 @@ startLogCleanup(config.logDir, config.logKeepDays);
 const session = new ChatSession(tools.registry, config);
 
 /**
- * Asks in the terminal whether a tool that changes something may run.
+ * Asks in the terminal whether a tool that changes something may run, or a link may be opened.
  *
  * @param signal gives up (counts as no) when the wait times out or the run ends
  * @returns the user's decision
  */
-async function askForApproval({ title, args, preview }: ApprovalRequest, signal: AbortSignal): Promise<ApprovalReply> {
+async function askForApproval({ title, args, preview, link }: ApprovalRequest, signal: AbortSignal): Promise<ApprovalReply> {
   console.log(`\n  ⚠ ${title}`);
   if (preview) console.log(preview.replace(/^/gm, "    "));
   for (const [key, value] of preview ? [] : Object.entries(args)) {
     const lines = Array.isArray(value) ? value.map((entry) => `      - ${String(entry)}`) : [`      ${describeCalendarDate(String(value))}`];
     console.log(`    ${key}:\n${lines.join("\n")}`);
   }
-  const reply = (await terminal.question("  Approve? y = yes, a = allow for this chat, n = no, or say what to change › ", { signal })).trim();
+  const reply = (await terminal.question(`  Approve? y = yes, ${link === undefined ? "a = allow for this chat, " : ""}n = no, or say what to change › `, { signal })).trim();
   const choice = reply.toLowerCase();
   if (choice === "y" || choice === "yes") return "approve";
-  if (choice === "a") return "allow_for_chat";
+  if (choice === "a" && link === undefined) return "allow_for_chat";
   if (["", "n", "no"].includes(choice)) return "decline";
   return { changeRequest: reply };
 }

@@ -9,6 +9,7 @@ import { apps } from "./apps.ts";
 import { openAccountDatabase } from "./auth/account-database.ts";
 import { Auth } from "./auth/auth.ts";
 import { UserStore } from "./auth/users.ts";
+import { personalCalendars } from "./calendars/index.ts";
 import { config, projectRoot } from "./config.ts";
 import { createGatewayHandler } from "./gateway/gateway.ts";
 import { createHomeHandler } from "./home.ts";
@@ -92,6 +93,7 @@ const server = createListener({
   onRequest: createHomeHandler({
     auth,
     users,
+    calendars: personalCalendars,
     invites: new LinkStore(path.join(config.dataDir, "invites.json"), INVITE_TTL_MS),
     passwordResets: new LinkStore(path.join(config.dataDir, "password-resets.json"), PASSWORD_RESET_TTL_MS),
     linkOrigin: tls && !isLoopback(host) ? homeOrigin : null,

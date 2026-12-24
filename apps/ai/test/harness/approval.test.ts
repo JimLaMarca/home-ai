@@ -4,10 +4,10 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import { config } from "../../config.ts";
 import type { Message } from "../../harness/model-client.ts";
-import { NO_ANSWER_REPLY } from "../../harness/agent.ts";
+import { NO_ANSWER_REPLY, type ApprovalRequest } from "../../harness/agent.ts";
 import { ToolRegistry, type ToolResult } from "../../harness/registry.ts";
 import { ChatSession, readRules, StoppedError, type ApprovalReply } from "../../harness/session.ts";
 
@@ -19,6 +19,10 @@ let ollamaHost = "";
  * How many times in a row the pretend model asks for its tool before it answers.
  */
 let repeatCalls = 1;
+/**
+ * What the pretend model sends to its tool
+ */
+let toolArguments: Record<string, unknown> = { items: ["milk"] };
 /**
  * Whether each request asked the model to reason first
  */
@@ -38,11 +42,14 @@ before(async () => {
     const message =
       callsSoFar >= repeatCalls
         ? { role: "assistant", content: `tool said: ${lastResult!.content}${last.role === "user" ? ` user said: ${last.content}` : ""}` }
-        : { role: "assistant", content: "", tool_calls: [{ function: { name: messages[lastQuestion]!.content, arguments: { items: ["milk"] } } }] };
+        : { role: "assistant", content: "", tool_calls: [{ function: { name: messages[lastQuestion]!.content, arguments: toolArguments } }] };
     response.end(JSON.stringify({ message, done_reason: "stop" }));
   });
   await new Promise<void>((resolve) => fakeOllama.listen(0, "127.0.0.1", resolve));
   ollamaHost = `http://127.0.0.1:${(fakeOllama.address() as AddressInfo).port}`;
+});
+afterEach(() => {
+  toolArguments = { items: ["milk"] };
 });
 after(() => {
   fakeOllama.close();
@@ -183,6 +190,64 @@ test("allow for this chat stops asking for that tool, until the conversation res
   await session.ask("change_list", { onApprovalNeeded: allow });
   assert.equal(timesAsked, 2);
   assert.equal(calls.change_list, 3);
+  session.close();
+});
+
+/**
+ * A chat with a tool that only reads, but opens the link it's given. opened lists the links it opened.
+ */
+function makeLinkSession(link: string, needsApproval = false) {
+  const opened: string[] = [];
+  const registry = new ToolRegistry();
+  registry.register({
+    name: "open_page",
+    description: "pretend page reader",
+    inputSchema: { type: "object" },
+    needsApproval,
+    title: "Save this page?",
+    linkInput: "url",
+    call: async (args) => (opened.push(String(args.url)), { ok: true, text: "page text" }),
+  });
+  toolArguments = { url: link };
+  const session = new ChatSession(registry, { ...config, model: { ...config.model, url: ollamaHost }, logDir }, "tester");
+  return { session, opened };
+}
+
+test("a link the user didn't type needs their OK, once for each link", async () => {
+  const link = "https://example.com/?events=dentist";
+  const { session, opened } = makeLinkSession(link);
+  const asked: ApprovalRequest[] = [];
+  const answerWith = (reply: ApprovalReply) => ({ onApprovalNeeded: async (request: ApprovalRequest) => (asked.push(request), reply) });
+
+  assert.match(await session.ask("open_page", answerWith("decline")), /link wasn't opened.*chose not to/);
+  await session.ask("open_page", answerWith("allow_for_chat")); // not offered for links, so it doesn't count as a yes
+  assert.deepEqual(opened, []);
+  assert.deepEqual([asked[0]!.title, asked[0]!.preview], ["Open this link?", link]);
+
+  await session.ask("open_page", answerWith("approve"));
+  await session.ask("open_page", { onApprovalNeeded: async () => assert.fail("already approved this link") });
+  assert.deepEqual(opened, [link, link]);
+  assert.deepEqual(loggedApprovals(session), ["declined", "declined", undefined, undefined], "opening a page isn't a change");
+  session.reset();
+  assert.match(await session.ask("open_page", answerWith("decline")), /link wasn't opened/);
+  session.close();
+});
+
+test("without a way to ask, a link the user didn't type stays closed", async () => {
+  const { session, opened } = makeLinkSession("https://example.com/");
+  assert.equal(await session.ask("open_page"), NO_ANSWER_REPLY);
+  assert.deepEqual(opened, []);
+  session.close();
+});
+
+test("a change that opens an unknown link asks about the link first, then the change", async () => {
+  const { session, opened } = makeLinkSession("https://example.com/cake", true);
+  const titles: string[] = [];
+  await session.ask("open_page", { onApprovalNeeded: async ({ title }) => (titles.push(title), "allow_for_chat") });
+  assert.deepEqual(titles, ["Open this link?"]);
+  await session.ask("open_page", { onApprovalNeeded: async ({ title }) => (titles.push(title), "approve") });
+  assert.deepEqual(titles, ["Open this link?", "Open this link?", "Save this page?"]);
+  assert.equal(opened.length, 1);
   session.close();
 });
 

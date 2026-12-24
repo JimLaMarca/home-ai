@@ -14,10 +14,16 @@ export const FAMILY_HUB_TOOL = { "home-ai/app": "family-hub" };
  */
 export class FamilyHubError extends Error {}
 
+/**
+ * A room's Govee sensor. stale means the reading is old.
+ */
+export type Room = { name: string; temp_f: number | null; humidity: number | null; stale: boolean };
+
 type Todo = { title: string; done_at: string | null };
 
 /**
- * The few things the AI may do in Family Hub: read the shared to-do list and add to it. There's
+ * The few things the AI may do in Family Hub: read the shared to-do list and add to it, and read
+ * the room temperatures. There's
  * nothing here to check off, change or delete to-dos.
  */
 export class FamilyHub {
@@ -31,18 +37,27 @@ export class FamilyHub {
    * @returns what's still to do, like "Jim: Wash the car", soonest first
    */
   async listTodos(): Promise<string[]> {
-    const { buckets } = await this.#send<{ buckets: Record<"now" | "soon" | "later", Todo[]> }>("GET");
+    const { buckets } = await this.#send<{ buckets: Record<"now" | "soon" | "later", Todo[]> }>("GET", "/api/todos");
     return [...buckets.now, ...buckets.soon, ...buckets.later].filter((todo) => todo.done_at === null).map((todo) => todo.title);
   }
 
   async addTodo(title: string): Promise<void> {
-    await this.#send("POST", { title, bucket: "now" });
+    await this.#send("POST", "/api/todos", { title, bucket: "now" });
   }
 
-  async #send<Reply>(method: string, body?: unknown): Promise<Reply> {
+  /**
+   * @throws FamilyHubError if there are no readings, like without a Govee key
+   */
+  async listRooms(): Promise<Room[]> {
+    const { available, rooms = [] } = await this.#send<{ available: boolean; rooms?: Room[] }>("GET", "/api/tiles/climate");
+    if (!available || rooms.length === 0) throw new FamilyHubError("Family Hub has no room temperatures right now.");
+    return rooms;
+  }
+
+  async #send<Reply>(method: string, path: string, body?: unknown): Promise<Reply> {
     let response: Response;
     try {
-      response = await fetch(new URL("/api/todos", this.#baseUrl), {
+      response = await fetch(new URL(path, this.#baseUrl), {
         method,
         headers: { "content-type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),

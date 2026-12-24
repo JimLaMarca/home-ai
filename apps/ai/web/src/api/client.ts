@@ -6,10 +6,13 @@ import type {
   ChangesResponse,
   ChatEvent,
   ChatRequest,
+  JobFormBody,
+  JobsResponse,
   LogResponse,
   LogsResponse,
   Status,
 } from "../../../api/protocol.ts";
+export type { JobDetails } from "../../../jobs/job.ts";
 import { postAction, requestJson, throwResponseError } from "../../../../../web/shared/request";
 import { readNdjson } from "./ndjson";
 
@@ -18,12 +21,18 @@ export type {
   ApprovalOutcome,
   ChangeEntry,
   ChatEvent,
+  JobFormBody,
+  JobsResponse,
   LogEvent,
   LogResponse,
   LogsResponse,
   LogSummary,
   Status,
 } from "../../../api/protocol.ts";
+
+function getJobUrl(name: string): string {
+  return `/ai/api/jobs/${encodeURIComponent(name)}`;
+}
 
 export const api = {
   getStatus: () => requestJson<Status>("/ai/api/status"),
@@ -39,6 +48,20 @@ export const api = {
     }),
   stopChat: () => postAction<{ ok: true }>("/ai/api/stop"),
   deleteLog: (runId: string) => requestJson<{ deleted: string }>(`/ai/api/logs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
+  listJobs: () => requestJson<JobsResponse>("/ai/api/jobs"),
+  deleteJob: (name: string) => requestJson<JobsResponse>(getJobUrl(name), { method: "DELETE" }),
+  sendJobNow: (name: string) => postAction<JobsResponse>(`${getJobUrl(name)}/send`),
+
+  /**
+   * Adds a job, or saves changes to one.
+   *
+   * @param replacedName the job being changed (its name may change too), or null for a new one
+   */
+  saveJob: (job: JobFormBody, replacedName: string | null) =>
+    requestJson<JobsResponse>(replacedName === null ? "/ai/api/jobs" : getJobUrl(replacedName), {
+      method: replacedName === null ? "POST" : "PUT",
+      body: JSON.stringify(job),
+    }),
 
   /**
    * Sends a chat message and streams back what the agent does.

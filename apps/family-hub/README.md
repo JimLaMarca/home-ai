@@ -23,6 +23,17 @@ This only reads that one calendar, and can't change it. Google can take a while 
 **Treat the address like a password:** anyone who has it can read the calendar. If it gets out, use
 **Reset** next to it in Google Calendar and put the new one in `.env`.
 
+## People's own calendars
+
+Everyone can add their own calendar with the icon next to the house, and choose to show it here (see "Your own
+calendar" in the main README). Those events have the person's name on them. The gateway adds them on the way to the
+browser, so Family Hub never gets the links. It needs a family calendar too, or Family Hub hides its calendar.
+
+## Holidays
+
+US holidays, from Google's public calendar, are on by default here, in chat and in jobs. For another country, set
+`HOME_AI_HOLIDAYS_LINK` in `.env` to that calendar's public iCal address, or to `off` for none. Then restart home-ai.
+
 ## Weather and room temperatures
 
 Both are off until you add them to `.env`. Then restart home-ai.

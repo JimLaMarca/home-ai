@@ -1,4 +1,5 @@
 import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -40,7 +41,8 @@ export function ActionDialog({ title, confirmLabel, isDangerous = false, onConfi
 
   return (
     <Dialog open onClose={working ? undefined : onClose} fullWidth maxWidth="xs">
-      <form onSubmit={confirm}>
+      {/* Only the middle scrolls, so the buttons stay in view when a dialog is tall. */}
+      <Box component="form" onSubmit={confirm} sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
         <DialogTitle>{title}</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -54,7 +56,7 @@ export function ActionDialog({ title, confirmLabel, isDangerous = false, onConfi
             {confirmLabel}
           </Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   );
 }

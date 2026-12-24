@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildHubSettings, roundLocation } from "../hub-settings.ts";
+import { roundLocation } from "../../../src/config.ts";
+import { buildHubSettings } from "../hub-settings.ts";
 
 const LINK = "https://calendar.google.com/calendar/ical/family/private-abc123/basic.ics";
 const nothing = { calendarLink: "", hasWeather: false, hasRooms: false };

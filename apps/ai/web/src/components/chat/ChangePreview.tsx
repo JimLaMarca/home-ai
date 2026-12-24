@@ -7,7 +7,7 @@ export function ChangePreview({ text }: { text: string }) {
   return (
     <Box sx={{ marginTop: 1, maxHeight: 420, overflowY: "auto" }}>
       {text.split("\n").map((line, index) => (
-        <Box key={index} sx={{ color: getLineColor(line), minHeight: "0.8em", paddingLeft: "2ch", textIndent: "-2ch" }}>
+        <Box key={index} sx={{ color: getLineColor(line), minHeight: "0.8em", paddingLeft: "2ch", textIndent: "-2ch", overflowWrap: "anywhere" }}>
           {line}
         </Box>
       ))}
