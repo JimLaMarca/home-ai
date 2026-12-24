@@ -1,11 +1,10 @@
-// The home server's own API shapes, shared with the browser apps. Types only, no code.
+// The shapes of home's answers. Types only, since the web pages import them too.
 
 /**
  * GET /api/auth, and the reply to POST /api/login, /api/logout and /api/logout-everywhere.
  * user is null when signed out, or when login is off (local-only with no accounts).
  */
 export type AuthStatus = { required: boolean; authenticated: boolean; user: string | null; admin: boolean };
-export type LoginRequest = { username: string; password: string };
 
 /**
  * GET /api/login-target?next=...: where to go after signing in, already checked by the server.
@@ -49,25 +48,19 @@ export type CreatedLink = { url: string; expiresAt: string };
 /**
  * POST /api/invites/check, /check-username and /accept, from the page an invite link opens.
  */
-export type CheckInviteRequest = { token: string };
 export type InviteDetails = { invitedBy: string; appNames: string[] };
-export type CheckUsernameRequest = { token: string; username: string };
 export type UsernameCheck = { problem: string | null }; // null when it's free
-export type AcceptInviteRequest = { token: string; username: string; password: string };
 
 /**
  * POST /api/password-resets/check and /accept, from the page a password reset link opens.
  */
-export type CheckPasswordResetRequest = { token: string };
 export type PasswordResetDetails = { username: string };
-export type AcceptPasswordResetRequest = { token: string; password: string };
 
 /**
  * GET, POST and DELETE /api/my-calendar: whether you added your own calendar, and whether
  * everyone sees it on Family Hub. The link itself never comes back.
  */
 export type MyCalendar = { isAdded: boolean; isShared: boolean; name: string };
-export type SaveCalendarRequest = { link: string; isShared: boolean };
 
 /**
  * What every failed API call answers with, in home and in the apps.
@@ -82,9 +75,9 @@ export type ServerStatus = {
   checkedAt: string; // ISO 8601
   uptimeSec: number;
   /**
-   * Plain sentences about anything that needs attention. Empty when all is well.
+   * Anything that needs attention. Empty when all is well.
    */
-  problems: string[];
+  problems: ServerProblem[];
   cpu: {
     busyPercent: number; // of the whole computer, right now
     /**
@@ -111,6 +104,10 @@ export type ServerStatus = {
   topByMemory: AppUsage[];
   topByCpu: AppUsage[];
 };
+/**
+ * @property message a plain sentence for the person
+ */
+export type ServerProblem = { about: "services" | "memory" | "cpu" | "disk" | "battery"; message: string };
 export type MemoryPressure = "normal" | "high" | "critical";
 export type ServiceStatus = { name: string; running: boolean; memoryBytes: number | null };
 export type AppUsage = { name: string; memoryBytes: number; cpuPercent: number };

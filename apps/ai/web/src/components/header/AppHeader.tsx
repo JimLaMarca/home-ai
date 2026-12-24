@@ -1,8 +1,8 @@
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Toolbar from "@mui/material/Toolbar";
-import type { Status } from "../../api/client";
-import { AccountMenu, type Account } from "../../../../../../web/shared/AccountMenu";
+import type { Status } from "../../../../api/protocol.ts";
+import { AccountMenu, type Account } from "#shared/AccountMenu.tsx";
 import { Brand } from "./Brand";
 import { NewChatButton } from "./NewChatButton";
 import { RunInfo } from "./RunInfo";

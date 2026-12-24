@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { AccountGate } from "../shared/AccountGate";
-import { renderPage } from "../shared/renderPage";
+import { AccountGate } from "#shared/AccountGate.tsx";
+import { renderPage } from "#shared/renderPage.tsx";
 import { AdminPage } from "./admin/AdminPage";
 import { HomePage } from "./HomePage";
 import { InvitePage } from "./links/InvitePage";

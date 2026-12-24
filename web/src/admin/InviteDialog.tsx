@@ -3,7 +3,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { CreatedLink, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { AppChoices } from "./AppChoices";
 import { LinkDialog } from "./LinkDialog";
 

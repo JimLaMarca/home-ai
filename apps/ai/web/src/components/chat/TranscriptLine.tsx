@@ -2,7 +2,7 @@ import CancelIcon from "@mui/icons-material/Cancel";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
-import type { ApprovalDecision } from "../../api/client";
+import type { ApprovalAnswer } from "../../../../api/protocol.ts";
 import type { TranscriptEntry } from "../../hooks/useChat";
 import { ApprovalCard } from "./ApprovalCard";
 import { MarkdownMessage } from "./MarkdownMessage";
@@ -17,7 +17,7 @@ export function TranscriptLine({
   onAnswerApproval,
 }: {
   entry: TranscriptEntry;
-  onAnswerApproval: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
+  onAnswerApproval: (approvalId: string, answer: ApprovalAnswer) => void;
 }) {
   switch (entry.kind) {
     case "user":

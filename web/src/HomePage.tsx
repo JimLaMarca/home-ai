@@ -3,10 +3,10 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
-import type { Me } from "../../src/http/protocol.ts";
-import { AccountMenu, type Account } from "../shared/AccountMenu";
-import { requestJson } from "../shared/request";
+import { useQuery } from "@tanstack/react-query";
+import { AccountMenu, type Account } from "#shared/AccountMenu.tsx";
+import { homeApi } from "#shared/home-client.ts";
+import { readSignedInReply } from "#shared/request.ts";
 import { useOpenedByLink } from "./my-calendar/useOpenedByLink";
 import { MyCalendarDialog } from "./my-calendar/MyCalendarDialog";
 import { AppTileCard } from "./AppTileCard";
@@ -18,15 +18,11 @@ import { ServerStatusPanel } from "./ServerStatusPanel";
  * account is null when login is off (local only, no accounts), so there's no account menu.
  */
 export function HomePage({ account }: { account: Account | null }) {
-  const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: me, error } = useQuery({
+    queryKey: ["me"],
+    queryFn: () => readSignedInReply(homeApi.me.$get()),
+  });
   const calendarDialog = useOpenedByLink("#my-calendar");
-
-  useEffect(() => {
-    requestJson<Me>("/api/me")
-      .then(setMe)
-      .catch((requestError: Error) => setError(requestError.message));
-  }, []);
 
   return (
     <Box sx={{ maxWidth: 800, marginX: "auto", padding: { xs: 2, sm: 4 } }}>
@@ -44,7 +40,7 @@ export function HomePage({ account }: { account: Account | null }) {
         </Box>
       </Box>
 
-      {error && <Alert severity="error">Can't load your apps: {error}</Alert>}
+      {error && <Alert severity="error">Can't load your apps: {error.message}</Alert>}
       {me?.apps.length === 0 && (
         <Alert severity="info">Your account can't open any apps yet. Ask whoever runs this server.</Alert>
       )}

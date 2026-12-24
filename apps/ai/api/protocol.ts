@@ -2,6 +2,8 @@
 
 import type { JobDetails } from "../jobs/job.ts";
 
+export type { JobDetails };
+
 export type Status = {
   model: string;
   tools: string[];
@@ -52,8 +54,8 @@ export type ChatRequest = {
  * POST /api/approve: your answer to an approval_request. "change" means not like this: message says
  * what should be different, like "I already have garlic, add the rest".
  */
-export type ApprovalDecision = "approve" | "allow_for_chat" | "decline" | "change";
-export type ApprovalRequestBody = { id: string; decision: ApprovalDecision; message?: string };
+export type ApprovalAnswer =
+  { decision: "approve" | "allow_for_chat" | "decline" } | { decision: "change"; message: string };
 
 /**
  * How an approval ended. no_answer: you didn't answer in time, closed the page, or the run ended.

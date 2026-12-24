@@ -1,4 +1,4 @@
-import type { JobDetails } from "../../api/client";
+import type { JobDetails } from "../../../../api/protocol.ts";
 
 export type Weekday = JobDetails["days"][number];
 

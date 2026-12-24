@@ -1,6 +1,6 @@
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
-import type { ChangeEntry } from "../../api/client";
+import type { ChangeEntry } from "../../../../api/protocol.ts";
 
 /**
  * One approved change: when, who (for admins), which tool, and what it did.

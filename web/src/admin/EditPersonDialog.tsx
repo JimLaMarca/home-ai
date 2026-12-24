@@ -4,14 +4,14 @@ import Switch from "@mui/material/Switch";
 import Box from "@mui/material/Box";
 import { useState } from "react";
 import type { ChangePersonRequest, PeopleList, Person } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { AppChoices } from "./AppChoices";
 
 type EditPersonDialogProps = {
   person: Person;
   isYou: boolean;
   apps: PeopleList["apps"];
-  onSave: (change: ChangePersonRequest) => Promise<void>;
+  onSave: (change: ChangePersonRequest) => Promise<unknown>;
   onClose: () => void;
 };
 

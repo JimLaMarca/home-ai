@@ -5,48 +5,46 @@ import FormHelperText from "@mui/material/FormHelperText";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
-import type { MyCalendar, SaveCalendarRequest } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "../../shared/ActionDialog";
-import { requestJson } from "../../shared/request";
+import { useState } from "react";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
+import { useMyCalendar } from "./useMyCalendar";
 
 /**
  * Adds your own calendar, and picks who sees it.
  */
 export function MyCalendarDialog({ onClose }: { onClose: () => void }) {
-  const [saved, setSaved] = useState<MyCalendar | null>(null);
+  const { calendar, error, save, remove } = useMyCalendar();
   const [link, setLink] = useState("");
-  const [isShared, setIsShared] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [newIsShared, setNewIsShared] = useState<boolean | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const isAdded = calendar?.isAdded ?? false;
+  const isShared = newIsShared ?? calendar?.isShared ?? false;
+  const problem = removeError ?? error?.message;
 
-  useEffect(() => {
-    requestJson<MyCalendar>("/api/my-calendar")
-      .then((calendar) => {
-        setSaved(calendar);
-        setIsShared(calendar.isShared);
-      })
-      .catch((requestError: Error) => setError(requestError.message));
-  }, []);
-
-  const save = async () => {
-    const body: SaveCalendarRequest = { link, isShared };
-    await requestJson<MyCalendar>("/api/my-calendar", { method: "POST", body: JSON.stringify(body) });
+  const saveAndClose = async () => {
+    await save({ link, isShared });
     onClose();
   };
-  const remove = async () => {
+  const removeAndClose = async () => {
     try {
-      await requestJson<MyCalendar>("/api/my-calendar", { method: "DELETE" });
+      await remove();
       onClose();
     } catch (requestError) {
-      setError((requestError as Error).message);
+      setRemoveError((requestError as Error).message);
     }
   };
 
-  const isAdded = saved?.isAdded ?? false;
   return (
-    <ActionDialog title="My calendar" confirmLabel={isAdded ? "Save" : "Add"} onConfirm={save} onClose={onClose}>
-      {error && <Alert severity="error">{error}</Alert>}
-      {isAdded && <Alert severity="success">{saved?.name ? `Added: ${saved.name}` : "Your calendar is added."}</Alert>}
+    <ActionDialog
+      title="My calendar"
+      confirmLabel={isAdded ? "Save" : "Add"}
+      onConfirm={saveAndClose}
+      onClose={onClose}
+    >
+      {problem && <Alert severity="error">{problem}</Alert>}
+      {isAdded && (
+        <Alert severity="success">{calendar?.name ? `Added: ${calendar.name}` : "Your calendar is added."}</Alert>
+      )}
       <Typography variant="body2" color="text.secondary">
         In Google Calendar on a computer, open Settings and pick your calendar on the left. Under "Integrate calendar",
         copy "Secret address in iCal format".
@@ -65,17 +63,17 @@ export function MyCalendarDialog({ onClose }: { onClose: () => void }) {
       />
       <div>
         <FormControlLabel
-          control={<Switch checked={isShared} onChange={(event) => setIsShared(event.target.checked)} />}
+          control={<Switch checked={isShared} onChange={(event) => setNewIsShared(event.target.checked)} />}
           label="Show on Family Hub"
         />
         <FormHelperText>
           {isShared
             ? "Everyone on Family Hub sees your events. They're also in everyone's chat, and in any text from a job."
-            : "Your events are only in your own chat, and in texts that go to just you."}
+            : "Your events are only in your own chat, and in texts that go to just you. Texts are sent from the Messages app on the server, so whoever runs it can read them there."}
         </FormHelperText>
       </div>
       {isAdded && (
-        <Button color="error" onClick={() => void remove()} sx={{ alignSelf: "flex-start" }}>
+        <Button color="error" onClick={() => void removeAndClose()} sx={{ alignSelf: "flex-start" }}>
           Remove my calendar
         </Button>
       )}

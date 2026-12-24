@@ -44,7 +44,7 @@ export function describeStatus(status: ServerStatus): Record<string, unknown> {
   const describeApp = (app: AppUsage) =>
     `${app.name}: ${formatMemory(app.memoryBytes)} of memory, ${app.cpuPercent}% of the CPU`;
   return {
-    problems: status.problems.length > 0 ? status.problems : "none",
+    problems: status.problems.length > 0 ? status.problems.map((problem) => problem.message) : "none",
     cpu: `${cpu.busyPercent}% busy right now (part of that is you answering); ${cpu.load15MinPercent}% of what it can handle over the last 15 minutes`,
     memory: memory
       ? `${formatMemory(memory.usedBytes)} of ${formatMemory(memory.totalBytes)} used, memory pressure is ${memory.pressure}`

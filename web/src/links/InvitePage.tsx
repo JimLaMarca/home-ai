@@ -5,28 +5,13 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useState, type FormEvent } from "react";
 import { getUsernameProblem } from "../../../src/auth/account-rules.ts";
-import type {
-  AcceptInviteRequest,
-  AuthStatus,
-  CheckInviteRequest,
-  CheckUsernameRequest,
-  InviteDetails,
-  UsernameCheck,
-} from "../../../src/http/protocol.ts";
-import { requestJson } from "../../shared/request";
+import type { InviteDetails } from "../../../src/http/protocol.ts";
+import { homeApi } from "#shared/home-client.ts";
+import { readReply } from "#shared/request.ts";
 import { LinkPage, linkToken } from "./LinkPage";
 import { NewPasswordFields } from "./NewPasswordFields";
 
-function sendToServer<Reply>(
-  path: string,
-  body: CheckInviteRequest | CheckUsernameRequest | AcceptInviteRequest,
-): Promise<Reply> {
-  return requestJson<Reply>(path, { method: "POST", body: JSON.stringify(body) });
-}
-
-function checkInvite(): Promise<InviteDetails> {
-  return sendToServer("/api/invites/check", { token: linkToken });
-}
+const checkInvite = () => readReply(homeApi.invites.check.$post({ json: { token: linkToken } }));
 
 /**
  * Where someone picks their username and password. They're signed in as soon as it works.
@@ -46,10 +31,9 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
     const spellingProblem = getUsernameProblem(name);
     if (spellingProblem) return setUsernameProblem(spellingProblem);
     try {
-      const { problem } = await sendToServer<UsernameCheck>("/api/invites/check-username", {
-        token: linkToken,
-        username: name,
-      });
+      const { problem } = await readReply(
+        homeApi.invites["check-username"].$post({ json: { token: linkToken, username: name } }),
+      );
       setUsernameProblem(problem);
     } catch (checkError) {
       setError((checkError as Error).message);
@@ -62,7 +46,7 @@ function CreateAccountForm({ invite }: { invite: InviteDetails }) {
     setSubmitting(true);
     setError(null);
     try {
-      await sendToServer<AuthStatus>("/api/invites/accept", { token: linkToken, username, password });
+      await readReply(homeApi.invites.accept.$post({ json: { token: linkToken, username, password } }));
       window.location.replace("/");
     } catch (acceptError) {
       setError((acceptError as Error).message);

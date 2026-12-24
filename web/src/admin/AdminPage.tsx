@@ -9,8 +9,8 @@ import List from "@mui/material/List";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { Invite, Person } from "../../../src/http/protocol.ts";
-import { AccountMenu, type Account } from "../../shared/AccountMenu";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { AccountMenu, type Account } from "#shared/AccountMenu.tsx";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { EditPersonDialog } from "./EditPersonDialog";
 import { InviteDialog } from "./InviteDialog";
 import { InviteList } from "./InviteList";
@@ -29,7 +29,7 @@ export function AdminPage({ account }: { account: Account }) {
   const { list, error, actions } = usePeople();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const closeDialog = () => setDialog(null);
-  const runThenClose = (action: () => Promise<void>) => async () => {
+  const runThenClose = (action: () => Promise<unknown>) => async () => {
     await action();
     closeDialog();
   };
@@ -51,7 +51,7 @@ export function AdminPage({ account }: { account: Account }) {
         <AccountMenu account={account} />
       </Box>
 
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && <Alert severity="error">{error.message}</Alert>}
       {!list && !error && <CircularProgress />}
       <List disablePadding>
         {list?.people.map((person) => (

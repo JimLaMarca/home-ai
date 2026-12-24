@@ -1,8 +1,8 @@
 import TextField from "@mui/material/TextField";
 import { useState } from "react";
-import type { JobDetails, JobFormBody } from "../../api/client";
-import { ActionDialog } from "../../../../../../web/shared/ActionDialog";
-import { CheckboxGroup } from "./CheckboxGroup";
+import type { JobDetails, JobFormBody } from "../../../../api/protocol.ts";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
+import { CheckboxGroup } from "#shared/CheckboxGroup.tsx";
 import { SchedulePicker } from "./SchedulePicker";
 
 type JobDialogProps = {
@@ -11,7 +11,7 @@ type JobDialogProps = {
    */
   job: JobDetails | null;
   people: string[];
-  onSave: (job: JobFormBody, replacedName: string | null) => Promise<void>;
+  onSave: (job: JobFormBody, replacedName: string | null) => Promise<unknown>;
   onClose: () => void;
 };
 

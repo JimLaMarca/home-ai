@@ -3,11 +3,14 @@ import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
+import { useQuery } from "@tanstack/react-query";
 import type { ServerStatus } from "../../src/http/protocol.ts";
 import { formatDisk, formatMemory, formatUptime } from "../../src/server-status/format.ts";
+import { homeApi } from "#shared/home-client.ts";
+import { readSignedInReply } from "#shared/request.ts";
 import { StatusMeter } from "./StatusMeter";
-import { useServerStatus } from "./useServerStatus";
 
+const REFRESH_MS = 30_000;
 const PRESSURE_NOTES = { normal: "", high: ", getting tight", critical: ", nearly full" };
 
 /**
@@ -36,7 +39,7 @@ function StatusMeters({ status }: { status: ServerStatus }) {
           label="Disk"
           percent={(1 - disk.freeBytes / disk.totalBytes) * 100}
           detail={`${formatDisk(disk.freeBytes)} free`}
-          isWarning={status.problems.some((problem) => problem.startsWith("The disk"))}
+          isWarning={status.problems.some((problem) => problem.about === "disk")}
         />
       )}
       {battery && (
@@ -64,7 +67,12 @@ function describeServices(status: ServerStatus): string {
  * How the server is doing. Only for admins; the server refuses everyone else too.
  */
 export function ServerStatusPanel() {
-  const { status, error } = useServerStatus();
+  // This pauses while the page is in the background.
+  const { data: status, error } = useQuery({
+    queryKey: ["server-status"],
+    queryFn: () => readSignedInReply(homeApi["server-status"].$get()),
+    refetchInterval: REFRESH_MS,
+  });
   return (
     <Box component="section" sx={{ marginTop: 4 }}>
       <Typography component="h2" variant="subtitle2" color="text.secondary" sx={{ marginBottom: 1 }}>
@@ -72,12 +80,12 @@ export function ServerStatusPanel() {
       </Typography>
       {error && (
         <Alert severity="error" sx={{ marginBottom: 1 }}>
-          Can't check the server: {error}
+          Can't check the server: {error.message}
         </Alert>
       )}
       {status?.problems.map((problem) => (
-        <Alert key={problem} severity="warning" sx={{ marginBottom: 1 }}>
-          {problem}
+        <Alert key={problem.message} severity="warning" sx={{ marginBottom: 1 }}>
+          {problem.message}
         </Alert>
       ))}
       {!error && (

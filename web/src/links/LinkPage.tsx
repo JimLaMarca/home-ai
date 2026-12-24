@@ -4,9 +4,9 @@ import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState, type ReactNode } from "react";
-import type { AuthStatus } from "../../../src/http/protocol.ts";
-import { requestJson } from "../../shared/request";
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { authQuery } from "#shared/useAccount.ts";
 
 /**
  * The secret from the link that opened this page.
@@ -30,18 +30,12 @@ type LinkPageProps<Details> = {
  * nothing.
  */
 export function LinkPage<Details>({ title, checkLink, children }: LinkPageProps<Details>) {
-  const [details, setDetails] = useState<Details | null>(null);
-  const [signedInAs, setSignedInAs] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    checkLink()
-      .then(setDetails)
-      .catch((requestError: Error) => setError(requestError.message));
-    requestJson<AuthStatus>("/api/auth")
-      .then((status) => setSignedInAs(status.user))
-      .catch(() => {}); // only used for a warning
-  }, [checkLink]);
+  const { data: details, error } = useQuery({
+    queryKey: ["link", title],
+    queryFn: checkLink,
+    refetchOnWindowFocus: false, // a form is open, and checking again can't help
+  });
+  const { data: auth } = useQuery(authQuery); // only used for a warning
 
   return (
     <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 2 }}>
@@ -55,9 +49,9 @@ export function LinkPage<Details>({ title, checkLink, children }: LinkPageProps<
             {title}
           </Typography>
         </Box>
-        {error && <Alert severity="error">{error}</Alert>}
+        {error && <Alert severity="error">{error.message}</Alert>}
         {!details && !error && <CircularProgress sx={{ marginX: "auto" }} />}
-        {details && children(details, signedInAs)}
+        {details && children(details, auth?.user ?? null)}
       </Paper>
     </Box>
   );

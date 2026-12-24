@@ -2,7 +2,7 @@ import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import type { JobDetails } from "../../api/client";
+import type { JobDetails } from "../../../../api/protocol.ts";
 import { WEEKDAYS, type Weekday } from "./schedule";
 
 export type Schedule = Pick<JobDetails, "days" | "date" | "time">;

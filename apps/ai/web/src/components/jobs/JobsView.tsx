@@ -5,8 +5,8 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useJobs } from "../../hooks/useJobs";
-import type { JobDetails } from "../../api/client";
-import { ActionDialog } from "../../../../../../web/shared/ActionDialog";
+import type { JobDetails } from "../../../../api/protocol.ts";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { JobCard } from "./JobCard";
 import { JobDialog } from "./JobDialog";
 
@@ -22,7 +22,7 @@ export function JobsView({ tabIsShowing }: { tabIsShowing: boolean }) {
   const { data, error, saveJob, deleteJob, sendJobNow } = useJobs(tabIsShowing);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const closeDialog = () => setDialog(null);
-  const canText = data !== null && data.people.length > 0;
+  const canText = data !== undefined && data.people.length > 0;
 
   return (
     <Box sx={{ height: "100%", overflowY: "auto", padding: 2 }}>
@@ -41,7 +41,7 @@ export function JobsView({ tabIsShowing }: { tabIsShowing: boolean }) {
             Add job
           </Button>
         </Box>
-        {error && <Alert severity="error">{error}</Alert>}
+        {error && <Alert severity="error">{error.message}</Alert>}
         {data && !canText && (
           <Alert severity="info">
             Nobody is set up to get texts yet. Add <code>HOME_AI_TEXT_PEOPLE=Jim=207-555-0123</code> to the .env file,

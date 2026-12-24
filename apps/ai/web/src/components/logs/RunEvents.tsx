@@ -2,8 +2,8 @@ import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useRef } from "react";
-import type { LogEvent } from "../../api/client";
-import { monoFont } from "../../../../../../web/shared/theme";
+import type { LogEvent } from "../../../../api/protocol.ts";
+import { monoFont } from "#shared/theme.ts";
 import { DeleteRunButton } from "./DeleteRunButton";
 import { LogEventRow } from "./LogEventRow";
 
@@ -14,7 +14,7 @@ type RunEventsProps = {
   /**
    * set when you may delete this run; shows the delete button
    */
-  onDelete?: (runId: string) => Promise<void>;
+  onDelete?: (runId: string) => Promise<unknown>;
 };
 
 /**

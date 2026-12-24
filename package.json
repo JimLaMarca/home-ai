@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=23.6"
   },
+  "imports": {
+    "#shared/*": "./web/shared/*"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env scripts/start.ts",
     "start-low": "HOME_AI_MODEL=gpt-oss:20b npm start",

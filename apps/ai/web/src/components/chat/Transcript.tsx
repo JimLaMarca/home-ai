@@ -1,8 +1,8 @@
 import Box from "@mui/material/Box";
 import { useEffect, useRef, type UIEvent } from "react";
-import type { ApprovalDecision } from "../../api/client";
+import type { ApprovalAnswer } from "../../../../api/protocol.ts";
 import type { TranscriptEntry } from "../../hooks/useChat";
-import { monoFont } from "../../../../../../web/shared/theme";
+import { monoFont } from "#shared/theme.ts";
 import { ThinkingIndicator } from "./ThinkingIndicator";
 import { TranscriptLine } from "./TranscriptLine";
 
@@ -17,7 +17,7 @@ type TranscriptProps = {
    * shows the thinking dots
    */
   busy: boolean;
-  onAnswerApproval: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
+  onAnswerApproval: (approvalId: string, answer: ApprovalAnswer) => void;
   onBackgroundClick?: () => void;
 };
 

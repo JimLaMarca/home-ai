@@ -1,7 +1,7 @@
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { CreatedLink } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { LinkDialog } from "./LinkDialog";
 
 type ResetPasswordDialogProps = {

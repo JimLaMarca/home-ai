@@ -4,9 +4,9 @@ import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
 import Typography from "@mui/material/Typography";
-import type { LogSummary } from "../../api/client";
+import type { LogSummary } from "../../../../api/protocol.ts";
 import { formatDateTime, pluralize } from "../../format";
-import { monoFont } from "../../../../../../web/shared/theme";
+import { monoFont } from "#shared/theme.ts";
 import { DeleteRunButton } from "./DeleteRunButton";
 
 type RunListProps = {
@@ -22,7 +22,7 @@ type RunListProps = {
   /**
    * deletes a run; runs you may delete get a red trash can in their top right corner
    */
-  onDeleteRun: (runId: string) => Promise<void>;
+  onDeleteRun: (runId: string) => Promise<unknown>;
 };
 
 /**

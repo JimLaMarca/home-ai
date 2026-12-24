@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { api, type ApprovalDecision, type ApprovalOutcome, type ChatEvent } from "../api/client";
+import { readSignedInReply } from "#shared/request.ts";
+import type { ApprovalAnswer, ApprovalOutcome, ChatEvent } from "../../../api/protocol.ts";
+import { aiApi, sendChatMessage } from "../api/client";
 
 /**
  * One line in the chat.
@@ -145,7 +147,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
       const controller = new AbortController();
       stream.current = controller;
       try {
-        await api.sendChatMessage({ message, thinkHarder }, handleChatEvent, controller.signal);
+        await sendChatMessage({ message, thinkHarder }, handleChatEvent, controller.signal);
       } catch (error) {
         if (!controller.signal.aborted) addEntry({ kind: "error", text: (error as Error).message });
       } finally {
@@ -163,7 +165,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
   const stopMessage = useCallback(async () => {
     const controller = stream.current;
     try {
-      await api.stopChat();
+      await readSignedInReply(aiApi.stop.$post());
     } catch (error) {
       addEntry({ kind: "error", text: (error as Error).message });
       return;
@@ -176,10 +178,10 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
    * confirms it (the approval_result event).
    */
   const answerApproval = useCallback(
-    async (approvalId: string, decision: ApprovalDecision, message?: string) => {
+    async (approvalId: string, answer: ApprovalAnswer) => {
       setApprovalState(approvalId, "sending");
       try {
-        await api.answerApproval(approvalId, decision, message);
+        await readSignedInReply(aiApi.approve.$post({ json: { id: approvalId, ...answer } }));
       } catch (error) {
         setApprovalState(approvalId, "waiting");
         addEntry({ kind: "error", text: (error as Error).message });

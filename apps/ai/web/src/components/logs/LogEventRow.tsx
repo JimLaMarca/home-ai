@@ -1,5 +1,5 @@
 import Box from "@mui/material/Box";
-import type { LogEvent } from "../../api/client";
+import type { LogEvent } from "../../../../api/protocol.ts";
 import { formatTimeWithMs } from "../../format";
 
 /**

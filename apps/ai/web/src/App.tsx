@@ -1,26 +1,30 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "./api/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { readSignedInReply } from "#shared/request.ts";
+import { aiApi } from "./api/client";
 import { ChangesView } from "./components/changes/ChangesView";
 import { ChatView } from "./components/chat/ChatView";
-import type { Account } from "../../../../web/shared/AccountMenu";
+import type { Account } from "#shared/AccountMenu.tsx";
 import { AppHeader } from "./components/header/AppHeader";
 import type { View } from "./components/header/ViewTabs";
 import { JobsView } from "./components/jobs/JobsView";
 import { LogsView } from "./components/logs/LogsView";
 import { useChat } from "./hooks/useChat";
-import { useStatus } from "./hooks/useStatus";
+import { statusQuery, useStatus } from "./hooks/useStatus";
 
 /**
- * The app once you're signed in: the header and its views. App holds the state both
- * views need (the server status and the chat) and passes it down.
+ * The app once you're signed in: the header and its views. App holds what they
+ * share (the server status and the chat) and passes it down.
  *
  * account is null when login is off (local only, no accounts), so there's no account menu.
  */
 export function App({ account }: { account: Account | null }) {
   const [view, setView] = useState<View>("chat");
-  const { status, setStatus, error, refreshStatus } = useStatus();
+  const queryClient = useQueryClient();
+  const { data: status, error } = useStatus();
+  const refreshStatus = useCallback(() => void queryClient.invalidateQueries(statusQuery), [queryClient]);
   const chat = useChat({ onSettled: refreshStatus });
 
   // Print a welcome line once the server's status first comes in.
@@ -34,13 +38,12 @@ export function App({ account }: { account: Account | null }) {
 
   const startNewChat = useCallback(async () => {
     try {
-      const newStatus = await api.startNewRun();
-      setStatus(newStatus);
-      chat.addInfo(`— new run ${newStatus.runId} —`);
+      queryClient.setQueryData(statusQuery.queryKey, await readSignedInReply(aiApi.new.$post()));
+      chat.addInfo("— new chat —");
     } catch (error) {
       chat.addError((error as Error).message);
     }
-  }, [chat, setStatus]);
+  }, [chat, queryClient]);
 
   // With login off, whoever is at this computer counts as an admin.
   const isAdmin = !account || account.admin;
@@ -51,19 +54,19 @@ export function App({ account }: { account: Account | null }) {
         view={view}
         onViewChange={setView}
         showJobs={isAdmin}
-        status={status}
+        status={status ?? null}
         onNewChat={startNewChat}
         newChatDisabled={chat.busy || (status?.busy ?? false)}
         account={account}
       />
-      {error && <Alert severity="error">Can't reach the server: {error}</Alert>}
+      {error && <Alert severity="error">Can't reach the server: {error.message}</Alert>}
 
-      {/* Both views stay mounted, so the chat keeps its place while you look at the logs. */}
+      {/* The views stay mounted, so the chat keeps its place while you look at the logs. */}
       <Box sx={{ flex: 1, minHeight: 0, display: view === "chat" ? "block" : "none" }}>
         <ChatView
           chat={chat}
           serverBusy={status?.busy ?? false}
-          onStopped={() => void refreshStatus()}
+          onStopped={refreshStatus}
           onNewChat={startNewChat}
           onShowLogs={() => setView("logs")}
         />

@@ -5,7 +5,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
-import type { JobDetails } from "../../api/client";
+import type { JobDetails } from "../../../../api/protocol.ts";
 import { describeSchedule } from "./schedule";
 
 type JobCardProps = {

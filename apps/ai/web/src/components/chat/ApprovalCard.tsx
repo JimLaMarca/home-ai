@@ -2,8 +2,8 @@ import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
-import { describeCalendarDate } from "../../../../shared/calendar-date";
-import type { ApprovalDecision } from "../../api/client";
+import { describeCalendarDate } from "../../../../shared/calendar-date.ts";
+import type { ApprovalAnswer } from "../../../../api/protocol.ts";
 import type { TranscriptEntry } from "../../hooks/useChat";
 import { ChangePreview } from "./ChangePreview";
 import { ChangeRequestField } from "./ChangeRequestField";
@@ -12,7 +12,7 @@ type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
 
 type ApprovalCardProps = {
   entry: ApprovalEntry;
-  onAnswer: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
+  onAnswer: (approvalId: string, answer: ApprovalAnswer) => void;
 };
 
 const OUTCOME_TEXT: Record<string, string> = {
@@ -30,7 +30,7 @@ const OUTCOME_TEXT: Record<string, string> = {
  */
 export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
   const isOpen = entry.state === "waiting" || entry.state === "sending";
-  const answer = (decision: ApprovalDecision) => onAnswer(entry.approvalId, decision);
+  const send = (answer: ApprovalAnswer) => onAnswer(entry.approvalId, answer);
 
   return (
     <Box
@@ -66,7 +66,7 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
               variant="contained"
               color="success"
               disabled={entry.state === "sending"}
-              onClick={() => answer("approve")}
+              onClick={() => send({ decision: "approve" })}
             >
               Approve
             </Button>
@@ -75,18 +75,23 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
                 size="small"
                 variant="outlined"
                 disabled={entry.state === "sending"}
-                onClick={() => answer("allow_for_chat")}
+                onClick={() => send({ decision: "allow_for_chat" })}
               >
                 Allow for this chat
               </Button>
             )}
-            <Button size="small" color="inherit" disabled={entry.state === "sending"} onClick={() => answer("decline")}>
+            <Button
+              size="small"
+              color="inherit"
+              disabled={entry.state === "sending"}
+              onClick={() => send({ decision: "decline" })}
+            >
               Cancel
             </Button>
           </Stack>
           <ChangeRequestField
             disabled={entry.state === "sending"}
-            onSend={(message) => onAnswer(entry.approvalId, "change", message)}
+            onSend={(message) => send({ decision: "change", message })}
           />
         </>
       ) : (

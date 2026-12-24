@@ -3,26 +3,13 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useState, type FormEvent } from "react";
-import type {
-  AcceptPasswordResetRequest,
-  AuthStatus,
-  CheckPasswordResetRequest,
-  PasswordResetDetails,
-} from "../../../src/http/protocol.ts";
-import { requestJson } from "../../shared/request";
+import type { PasswordResetDetails } from "../../../src/http/protocol.ts";
+import { homeApi } from "#shared/home-client.ts";
+import { readReply } from "#shared/request.ts";
 import { LinkPage, linkToken } from "./LinkPage";
 import { NewPasswordFields } from "./NewPasswordFields";
 
-function sendToServer<Reply>(
-  path: string,
-  body: CheckPasswordResetRequest | AcceptPasswordResetRequest,
-): Promise<Reply> {
-  return requestJson<Reply>(path, { method: "POST", body: JSON.stringify(body) });
-}
-
-function checkPasswordReset(): Promise<PasswordResetDetails> {
-  return sendToServer("/api/password-resets/check", { token: linkToken });
-}
+const checkPasswordReset = () => readReply(homeApi["password-resets"].check.$post({ json: { token: linkToken } }));
 
 /**
  * Where someone picks a new password. They're signed in as soon as it works.
@@ -38,7 +25,7 @@ function NewPasswordForm({ username }: PasswordResetDetails) {
     setSubmitting(true);
     setError(null);
     try {
-      await sendToServer<AuthStatus>("/api/password-resets/accept", { token: linkToken, password });
+      await readReply(homeApi["password-resets"].accept.$post({ json: { token: linkToken, password } }));
       window.location.replace("/");
     } catch (acceptError) {
       setError((acceptError as Error).message);

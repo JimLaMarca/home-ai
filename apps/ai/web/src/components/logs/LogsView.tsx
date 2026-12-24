@@ -60,7 +60,7 @@ export function LogsView({ tabIsShowing, showRunOwners }: LogsViewProps) {
         )}
         {logs.error && (
           <Alert severity="error" sx={{ margin: 1 }}>
-            {logs.error}
+            {logs.error.message}
           </Alert>
         )}
         <RunList

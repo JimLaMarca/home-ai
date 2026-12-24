@@ -3,7 +3,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import InputBase from "@mui/material/InputBase";
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { monoFont } from "../../../../../../web/shared/theme";
+import { monoFont } from "#shared/theme.ts";
 import { ThinkHarderButton } from "./ThinkHarderButton";
 
 type PromptBarProps = {
