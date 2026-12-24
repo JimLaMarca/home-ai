@@ -102,7 +102,7 @@ test("adds a new note after the ones already there", () => {
   });
   assert.deepEqual(fields.notes!.slice(0, -1), butterChicken.notes ?? []);
   assert.deepEqual(fields.notes!.at(-1), { title: "Cooking time", text: "Takes 10 minutes longer.\nCheck it early." });
-  assert.match(summary, /New note, Cooking time\n\+ Takes 10 minutes longer\.[^]*\+ Check it early\./);
+  assert.match(summary, /New note, Cooking time\n\+ Takes 10 minutes longer\.[\s\S]*\+ Check it early\./);
   assert.deepEqual(fields.recipeIngredient, butterChicken.recipeIngredient);
 });
 
@@ -121,7 +121,7 @@ test("adds and removes steps by the numbers read_recipe shows", () => {
   );
   assert.match(
     summary,
-    /New step, first\n\+ Start\.[^]*Step 2, removed\n- Two\.[^]*New step, after step 2\n\+ Instead of two\.[^]*New step, at the end\n\+ End\./,
+    /New step, first\n\+ Start\.[\s\S]*Step 2, removed\n- Two\.[\s\S]*New step, after step 2\n\+ Instead of two\.[\s\S]*New step, at the end\n\+ End\./,
   );
   assert.throws(() => planRecipeEdit(recipe, { removeSteps: [4] }), /no step 4\. It has 3/);
   assert.throws(() => planRecipeEdit(recipe, { addSteps: [{ text: "x", afterStep: 9 }] }), /no step 9/);

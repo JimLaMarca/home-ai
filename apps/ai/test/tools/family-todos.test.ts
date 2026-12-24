@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ToolRegistry, registerMcpTools } from "../../harness/registry.ts";
-import { buildTitle, registerFamilyTodos } from "../../tools/family-todos.ts";
-import { FamilyHub } from "../../tools/shared/family-hub.ts";
+import { buildTitle, createFamilyTodoTools } from "../../tools/family-todos.ts";
+import { FamilyHub, type Todo } from "../../tools/shared/family-hub.ts";
+import { connectTools } from "./connect-tools.ts";
 
 /**
  * A pretend Family Hub that keeps its to-dos in memory.
@@ -16,30 +13,19 @@ class FakeFamilyHub extends FamilyHub {
     super("http://127.0.0.1:1");
     this.titles = titles;
   }
-  override async listTodos(): Promise<string[]> {
-    return [...this.titles];
+  override async listTodos(): Promise<Todo[]> {
+    return this.titles.map((title) => ({ title, when: title.startsWith("Later") ? "later" : "now" }));
   }
   override async addTodo(title: string): Promise<void> {
     this.titles.push(title);
   }
 }
 
-async function connectRegistry(familyHub: FamilyHub): Promise<ToolRegistry> {
-  const server = new McpServer({ name: "test", version: "0" });
-  registerFamilyTodos(server, familyHub);
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "test", version: "0" });
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  const registry = new ToolRegistry();
-  await registerMcpTools(registry, client, 5000);
-  return registry;
-}
-
 const signal = new AbortController().signal;
 
 test("the card shows exactly what gets added, and showing it adds nothing", async () => {
   const hub = new FakeFamilyHub();
-  const registry = await connectRegistry(hub);
+  const registry = await connectTools(createFamilyTodoTools(hub));
   const request = {
     todos: [
       { person: "jim", task: "wash the car" },
@@ -59,7 +45,7 @@ test("the card shows exactly what gets added, and showing it adds nothing", asyn
 
 test("to-dos already on the list are skipped, and nothing new means nothing to approve", async () => {
   const hub = new FakeFamilyHub(["Jim: Wash the car"]);
-  const registry = await connectRegistry(hub);
+  const registry = await connectTools(createFamilyTodoTools(hub));
   const again = { person: "Jim", task: "wash the car" };
   assert.equal((await registry.previewTool("add_family_todos", { todos: [again] }, signal))!.ok, false);
   const reply = await registry.callTool(
@@ -77,19 +63,21 @@ test("a to-do has to be one short line with a person and a task", () => {
   assert.throws(() => buildTitle({ person: "Jim", task: "x".repeat(120) }), /one short line/);
 });
 
-test("only people who can open Family Hub get the tools", async () => {
-  const registry = await connectRegistry(new FakeFamilyHub());
-  const limited = registry.limitToPerson({ admin: true, canOpenApp: (app) => app !== "family-hub" });
-  assert.deepEqual(limited.listToolNames(), []);
-  assert.deepEqual(
-    registry.listToolNames(),
-    ["read_family_todos", "add_family_todos"],
-    "the preview isn't a tool of its own",
+test("reads what's left, for everyone or one person, and names what it found without whose it is", async () => {
+  const registry = await connectTools(
+    createFamilyTodoTools(new FakeFamilyHub(["Jim: Wash the car", "Later: Paint", "Clean up"])),
   );
+  assert.deepEqual(await registry.callTool("read_family_todos", {}, signal), {
+    ok: true,
+    text: "- Jim: Wash the car\n- Later: Paint (later)\n- Clean up",
+    found: ["Wash the car", "Paint", "Clean up"],
+  });
+  assert.equal((await registry.callTool("read_family_todos", { search: "JIM" }, signal)).text, "- Jim: Wash the car");
+  assert.match((await registry.callTool("read_family_todos", { search: "dani" }, signal)).text, /nothing on.*"dani"/);
 });
 
 test("when Family Hub is off, the reply says so", async () => {
-  const registry = await connectRegistry(new FamilyHub("http://127.0.0.1:1"));
+  const registry = await connectTools(createFamilyTodoTools(new FamilyHub("http://127.0.0.1:1")));
   const reply = await registry.callTool("read_family_todos", {}, signal);
   assert.equal(reply.ok, false);
   assert.match(reply.text, /isn't running/);

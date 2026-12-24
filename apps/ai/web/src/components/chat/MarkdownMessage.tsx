@@ -1,13 +1,8 @@
 import Box from "@mui/material/Box";
+import { useMemo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-
-/**
- * Links open in a new tab, so following one doesn't leave the chat.
- */
-const components: Components = {
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
-};
+import { AnswerLink } from "./AnswerLink";
 
 /**
  * Shows the model's reply as formatted Markdown: bold, lists, headings, tables, code.
@@ -17,8 +12,19 @@ const components: Components = {
  * that site you're here.
  *
  * @param text the model's reply, in Markdown
+ * @param safeLinks the full addresses that may be clickable. Any other link shows as plain text.
  */
-export function MarkdownMessage({ text }: { text: string }) {
+export function MarkdownMessage({ text, safeLinks }: { text: string; safeLinks: string[] }) {
+  const components = useMemo<Components>(
+    () => ({
+      a: ({ href, children }) => (
+        <AnswerLink href={href} safeLinks={safeLinks}>
+          {children}
+        </AnswerLink>
+      ),
+    }),
+    [safeLinks],
+  );
   return (
     <Box
       sx={{

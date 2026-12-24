@@ -24,6 +24,19 @@ const WHOLE_PAGE_HINT =
  */
 const PUNCTUATION_AFTER = /[.,;:!?)\]}'"*]+$/;
 
+function getJobText(job: Job): string {
+  return [job.instructions, ...job.nextTimeOnly.map((note) => note.text)].join("\n");
+}
+
+/**
+ * The web addresses in a job's instructions, which are the ones it may open.
+ */
+export function listAddresses(job: Job): string[] {
+  const text = getJobText(job);
+  const found = [...(text.match(LINK_IN_TEXT) ?? []), ...(text.match(PLAIN_SITE) ?? [])];
+  return [...new Set(found.map((address) => address.replace(PUNCTUATION_AFTER, "")))];
+}
+
 /**
  * The web pages a job may open: only the addresses in its own instructions. Nobody is there to approve
  * another one, and a page or an event could have hidden words that try to get your calendar sent to a website.
@@ -50,19 +63,17 @@ export class JobLinks {
     this.#tools = tools;
     this.#earlierPages = earlierPages;
     this.#now = now;
-    const text = [job.instructions, ...job.nextTimeOnly.map((note) => note.text)].join("\n");
+    const text = getJobText(job);
     this.#mayOpen.addFromMessage(text);
     this.#mayShow.addFromMessage(text);
-    const found = [...(text.match(LINK_IN_TEXT) ?? []), ...(text.match(PLAIN_SITE) ?? [])];
-    this.#addresses = [...new Set(found.map((address) => address.replace(PUNCTUATION_AFTER, "")))];
+    this.#addresses = listAddresses(job);
   }
 
   /**
    * fetch_page for this job, or nothing when its instructions have no links.
    */
   listTools(): Tool[] {
-    const [fetchPage] = this.#tools.pick(["fetch_page"]).getToolSpecs();
-    if (!fetchPage || this.#mayOpen.isEmpty) return [];
+    if (!this.#tools.has("fetch_page") || this.#mayOpen.isEmpty) return [];
     return [
       {
         name: "fetch_page",
@@ -81,6 +92,7 @@ export class JobLinks {
           },
           required: ["url"],
         },
+        access: "admin",
         needsApproval: false,
         call: async ({ url, whole_page: wholePage }, signal) =>
           this.#openPage(String(url ?? ""), wholePage === true, signal),

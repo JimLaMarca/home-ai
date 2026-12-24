@@ -119,7 +119,7 @@ export class LinkStore<Link extends LinkRecord<object>> {
   #save(links: Link[]): void {
     mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const temporaryFile = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporaryFile, JSON.stringify(links, null, 2) + "\n", { mode: 0o600 });
+    writeFileSync(temporaryFile, `${JSON.stringify(links, null, 2)}\n`, { mode: 0o600 });
     renameSync(temporaryFile, this.file);
     this.#links = links;
   }

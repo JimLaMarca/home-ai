@@ -1,17 +1,26 @@
-// The tool registry: the one place that knows which tools exist and how to run them.
-//
-// The agent loop only ever asks it two things: "give me the specs to send to the model" and
-// "run tool X with these args". It doesn't know or care that read_file lives in an MCP server.
-// Adding a second MCP server, or a plain local function as a tool, means registering it here,
-// and the loop doesn't change.
-
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { ToolSpec } from "./model-client.ts";
 
 /**
  * What a tool call returned. declined means the user said no, so the tool never ran.
  */
-export type ToolResult = { ok: boolean; text: string; declined?: boolean };
+export type ToolResult = {
+  ok: boolean;
+  text: string;
+  declined?: boolean;
+  /**
+   * The names of what it found, like events and to-dos, so a job can check that its text has them all
+   */
+  found?: string[];
+  /**
+   * What it couldn't check while the rest worked, like "Dani's calendar"
+   */
+  unchecked?: string[];
+};
+
+/**
+ * Who may use a tool: everyone who can open the AI, only admins, or people who can open the app it belongs to.
+ */
+export type ToolAccess = "everyone" | "admin" | { app: string };
 
 export interface Tool {
   name: string;
@@ -34,14 +43,14 @@ export interface Tool {
    */
   linkInput?: string;
   /**
-   * The app whose data the tool uses, like "kitchen". Only people who can open that app get the
-   * tool. Left out for tools everyone may use.
+   * Leaves out "allow for this chat", so the user sees every single call
    */
-  app?: string;
+  askEveryTime?: boolean;
+  access: ToolAccess;
   /**
-   * Only for admins, like the server check
+   * Set on tools that jobs may use too: what to call it in a text when it fails
    */
-  adminOnly?: boolean;
+  jobLabel?: string;
   /**
    * For a slow tool that needs longer than the usual limit
    */
@@ -54,6 +63,10 @@ export interface Tool {
   call(args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
 }
 
+/**
+ * The one place that knows which tools exist and how to run them. The agent loop doesn't know or care whether
+ * a tool lives in the tool server or right here.
+ */
 export class ToolRegistry {
   #tools = new Map<string, Tool>();
 
@@ -63,11 +76,12 @@ export class ToolRegistry {
   }
 
   /**
-   * Changes how one tool works. Does nothing if it isn't here, like for someone who may not use it.
+   * These tools and some more, as a new registry.
    */
-  replace(name: string, changes: Partial<Pick<Tool, "description" | "call">>): void {
-    const tool = this.#tools.get(name);
-    if (tool) this.#tools.set(name, { ...tool, ...changes });
+  with(tools: Tool[]): ToolRegistry {
+    const combined = new ToolRegistry();
+    for (const tool of [...this.#tools.values(), ...tools]) combined.register(tool);
+    return combined;
   }
 
   /**
@@ -79,23 +93,31 @@ export class ToolRegistry {
   limitToPerson(person: { admin: boolean; canOpenApp: (appId: string) => boolean }): ToolRegistry {
     const limited = new ToolRegistry();
     for (const tool of this.#tools.values()) {
-      if (tool.adminOnly && !person.admin) continue;
-      if (tool.app !== undefined && !person.canOpenApp(tool.app)) continue;
-      limited.register(tool);
+      const { access } = tool;
+      const mayUse = access === "everyone" || (access === "admin" ? person.admin : person.canOpenApp(access.app));
+      if (mayUse) limited.register(tool);
     }
     return limited;
   }
 
   /**
-   * Only the tools with these names. Names that don't exist are skipped.
+   * The tools a job may use by itself: ones that say so, and only read.
    */
-  pick(names: string[]): ToolRegistry {
-    const picked = new ToolRegistry();
-    for (const name of names) {
-      const tool = this.#tools.get(name);
-      if (tool) picked.register(tool);
-    }
-    return picked;
+  limitToJobs(): ToolRegistry {
+    const limited = new ToolRegistry();
+    for (const tool of this.#tools.values()) if (tool.jobLabel && !tool.needsApproval) limited.register(tool);
+    return limited;
+  }
+
+  has(name: string): boolean {
+    return this.#tools.has(name);
+  }
+
+  /**
+   * What to call a lookup in a text when it fails, like "to-dos".
+   */
+  getJobLabel(name: string): string | undefined {
+    return this.#tools.get(name)?.jobLabel;
   }
 
   listToolNames(): string[] {
@@ -108,6 +130,13 @@ export class ToolRegistry {
    */
   needsApproval(name: string): boolean {
     return this.#tools.get(name)?.needsApproval ?? false;
+  }
+
+  /**
+   * Whether the user has to see every call, so there's no "allow for this chat".
+   */
+  asksEveryTime(name: string): boolean {
+    return this.#tools.get(name)?.askEveryTime ?? false;
   }
 
   /**
@@ -165,58 +194,5 @@ export class ToolRegistry {
     // Models sometimes make up tool names. Tell it so it can pick a real one.
     if (!tool) return { ok: false, text: `Unknown tool "${name}". Available: ${this.listToolNames().join(", ")}` };
     return tool.call(args, signal);
-  }
-}
-
-/**
- * Asks an MCP server for its tools (tools/list) and registers each one, so calling it forwards
- * the call to the server (tools/call).
- *
- * @param timeoutMs how long each tool call gets before it's cancelled, unless the tool asks for longer
- */
-export async function registerMcpTools(registry: ToolRegistry, client: Client, timeoutMs: number): Promise<void> {
-  const { tools } = await client.listTools();
-  const callMcpTool = async (
-    name: string,
-    args: Record<string, unknown>,
-    signal: AbortSignal,
-    timeout: number,
-  ): Promise<ToolResult> => {
-    // The MCP SDK has its own 60 s default request timeout, so pass ours in explicitly too.
-    const result = await client.callTool({ name, arguments: args }, undefined, { signal, timeout });
-    const contentParts = (result.content ?? []) as Array<{ type: string; text?: string }>;
-    const text = contentParts
-      .map((part) => (part.type === "text" ? part.text : `[${part.type} content omitted]`))
-      .join("\n");
-    return { ok: !result.isError, text };
-  };
-
-  // Previews are for the approval card, so the model doesn't get them as tools of their own.
-  const getPreviewName = (tool: (typeof tools)[number]) => tool._meta?.["home-ai/preview-tool"];
-  const previewNames = new Set(tools.map(getPreviewName).filter((name) => name !== undefined));
-  for (const mcpTool of tools) {
-    if (previewNames.has(mcpTool.name)) continue;
-    const app = mcpTool._meta?.["home-ai/app"];
-    const ownTimeoutMs = Number(mcpTool._meta?.["home-ai/timeout-ms"]) || undefined;
-    const previewName = getPreviewName(mcpTool);
-    const linkInput = mcpTool._meta?.["home-ai/link-input"];
-    registry.register({
-      name: mcpTool.name,
-      description: mcpTool.description ?? "",
-      ...(mcpTool.title ? { title: mcpTool.title } : {}),
-      inputSchema: mcpTool.inputSchema,
-      // Fails closed: anything not marked read-only needs the user's OK, so a new tool that writes
-      // is gated even if nobody thought about it. This trusts the server's own marking, which is
-      // fine for our server; a third-party server's markings shouldn't be trusted like this.
-      needsApproval: mcpTool.annotations?.readOnlyHint !== true,
-      ...(linkInput === undefined ? {} : { linkInput: String(linkInput) }),
-      ...(app === undefined ? {} : { app: String(app) }),
-      adminOnly: mcpTool._meta?.["home-ai/admin-only"] === true,
-      timeoutMs: ownTimeoutMs,
-      ...(previewName === undefined
-        ? {}
-        : { preview: (args, signal) => callMcpTool(String(previewName), args, signal, ownTimeoutMs ?? timeoutMs) }),
-      call: (args, signal) => callMcpTool(mcpTool.name, args, signal, ownTimeoutMs ?? timeoutMs),
-    });
   }
 }

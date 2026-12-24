@@ -29,6 +29,7 @@ export function Transcript({ entries, busy, onAnswerApproval, onBackgroundClick 
   const scrollBoxRef = useRef<HTMLDivElement>(null);
   const isAtBottom = useRef(true);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it has to scroll whenever something new shows up
   useEffect(() => {
     const scrollBox = scrollBoxRef.current;
     if (scrollBox && isAtBottom.current) scrollBox.scrollTop = scrollBox.scrollHeight;

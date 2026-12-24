@@ -1,4 +1,4 @@
-import http from "node:http";
+import type http from "node:http";
 import type { TopBarLink } from "../http/external-app.ts";
 
 type PageLink = { title: string; href: string; icon: string };

@@ -1,15 +1,13 @@
-// A standalone MCP server that offers every tool in this folder.
-//
-// The harness starts this as a child process and talks to it over stdio (JSON-RPC on
-// stdin/stdout). Because stdout IS the protocol channel, nothing here may console.log:
-// anything diagnostic goes to stderr.
+// The program that runs the AI's tools, apart from home-ai itself. home-ai starts it and talks to it over
+// stdin and stdout, so nothing in here may console.log. Errors go to stderr.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { allTools } from "./index.ts";
+import type { ToolSettings } from "../config.ts";
+import { serveTools } from "../harness/mcp-tools.ts";
+import { createTools } from "./index.ts";
 
-const server = new McpServer({ name: "home-ai-tools", version: "0.2.0" });
-for (const register of allTools) register(server);
-
+const settings = JSON.parse(process.env.HOME_AI_TOOL_SETTINGS ?? "{}") as ToolSettings;
+const server = new McpServer({ name: "home-ai-tools", version: "0.3.0" });
+serveTools(server, createTools(settings));
 await server.connect(new StdioServerTransport());
-console.error(`[tools-server] ready with ${allTools.length} tools`);

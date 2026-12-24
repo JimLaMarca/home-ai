@@ -5,21 +5,27 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { config } from "./config.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
-import type { ApprovalRequest } from "./harness/agent.ts";
+import type { ApprovalRequest } from "./harness/approval-gate.ts";
+import { toLocalTool } from "./harness/define-tool.ts";
 import { describeError } from "./harness/logger.ts";
 import { ChatSession, type ApprovalReply } from "./harness/session.ts";
-import { startToolServer } from "./harness/tool-server.ts";
+import { startToolServer, type ToolServer } from "./harness/tool-server.ts";
 import { describeCalendarDate } from "./shared/calendar-date.ts";
+import { CalendarReader } from "./shared/calendar-reader.ts";
+import { createCalendarTools } from "./tools/calendar.ts";
 
-let tools;
+let toolServer: ToolServer;
 try {
-  tools = await startToolServer(config);
+  toolServer = await startToolServer(config);
 } catch (error) {
   console.error(`[fatal] could not start the tool server: ${describeError(error)}`);
   process.exit(1);
 }
 startLogCleanup(config.logDir, config.logKeepDays);
-const session = new ChatSession(tools.registry, config);
+// Nobody signs in here, so it only has the family's calendar.
+const calendarTools = createCalendarTools(new CalendarReader(config.familyHubUrl)).map(toLocalTool);
+const tools = toolServer.registry.with(calendarTools);
+const session = new ChatSession(tools, config);
 
 /**
  * Asks in the terminal whether a tool that changes something may run, or a link may be opened.
@@ -28,7 +34,7 @@ const session = new ChatSession(tools.registry, config);
  * @returns the user's decision
  */
 async function askForApproval(
-  { title, args, preview, link }: ApprovalRequest,
+  { title, args, preview, link, askEveryTime }: ApprovalRequest,
   signal: AbortSignal,
 ): Promise<ApprovalReply> {
   console.log(`\n  ⚠ ${title}`);
@@ -39,15 +45,16 @@ async function askForApproval(
       : [`      ${describeCalendarDate(String(value))}`];
     console.log(`    ${key}:\n${lines.join("\n")}`);
   }
+  const mayAllowForChat = link === undefined && !askEveryTime;
   const reply = (
     await terminal.question(
-      `  Approve? y = yes, ${link === undefined ? "a = allow for this chat, " : ""}n = no, or say what to change › `,
+      `  Approve? y = yes, ${mayAllowForChat ? "a = allow for this chat, " : ""}n = no, or say what to change › `,
       { signal },
     )
   ).trim();
   const choice = reply.toLowerCase();
   if (choice === "y" || choice === "yes") return "approve";
-  if (choice === "a" && link === undefined) return "allow_for_chat";
+  if (choice === "a" && mayAllowForChat) return "allow_for_chat";
   if (["", "n", "no"].includes(choice)) return "decline";
   return { changeRequest: reply };
 }
@@ -57,7 +64,7 @@ const inputClosed = new AbortController();
 terminal.on("close", () => inputClosed.abort()); // Ctrl+D
 terminal.on("SIGINT", () => terminal.close()); // Ctrl+C
 
-console.log(`home-ai · ${config.model.name} · tools: ${tools.registry.listToolNames().join(", ")}`);
+console.log(`home-ai · ${config.model.name} · tools: ${tools.listToolNames().join(", ")}`);
 console.log(`run ${session.runId} · log: ${path.relative(process.cwd(), session.logger.file)}`);
 console.log(`Type a question. /think <question> thinks harder, /reset clears the conversation, /exit quits.\n`);
 
@@ -87,7 +94,7 @@ try {
           onToolCall: (name, args) => console.log(`  ↳ ${name} ${JSON.stringify(args)}`),
           onApprovalNeeded: (request, signal) => askForApproval(request, signal),
         },
-        tools.registry,
+        tools,
         { thinkHarder },
       );
       console.log(`\nai › ${answer}\n`);
@@ -100,5 +107,5 @@ try {
   if (session.signal.aborted) console.log(`[stopped] ${describeError(session.signal.reason)}`);
   session.close();
   terminal.close();
-  await tools.close();
+  await toolServer.close();
 }

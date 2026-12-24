@@ -21,7 +21,8 @@ import { personalCalendars } from "../../../src/calendars/index.ts";
 import { asString, readJsonBody, sendError, sendJson } from "../../../src/http/json.ts";
 import type { AppRequest } from "../../../src/http/mounted-app.ts";
 import { config } from "../config.ts";
-import type { ApprovalRequest } from "../harness/agent.ts";
+import type { ApprovalRequest } from "../harness/approval-gate.ts";
+import { toLocalTool } from "../harness/define-tool.ts";
 import { describeError } from "../harness/logger.ts";
 import { BusyError, StoppedError, ChatSession, type ApprovalReply } from "../harness/session.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
@@ -30,7 +31,7 @@ import { JobEditor } from "../jobs/job-editor.ts";
 import { readPeople } from "../jobs/people.ts";
 import { handleJobRequest } from "./job-routes.ts";
 import { CalendarReader } from "../shared/calendar-reader.ts";
-import { addPeoplesCalendars } from "../tools/calendar.ts";
+import { createCalendarTools } from "../tools/calendar.ts";
 import { deleteLog, getRunOwner, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "./logs.ts";
 import type {
   ApprovalDecision,
@@ -107,16 +108,13 @@ export function createAiApi(tools: ToolServer) {
    * right away.
    */
   function getToolsFor(requester: Identity): ToolRegistry {
-    const personTools = tools.registry.limitToPerson({
+    const username = requester.user;
+    const people = username ? { readCalendars: () => personalCalendars.readVisibleTo(username), username } : null;
+    const calendarTools = createCalendarTools(new CalendarReader(config.familyHubUrl, people)).map(toLocalTool);
+    return tools.registry.with(calendarTools).limitToPerson({
       admin: requester.admin,
       canOpenApp: (app) => canOpenApp(requester, { kind: "signed-in", app }),
     });
-    const username = requester.user;
-    if (username) {
-      const readCalendars = () => personalCalendars.readVisibleTo(username);
-      addPeoplesCalendars(personTools, new CalendarReader(config.familyHubUrl, { readCalendars, username }));
-    }
-    return personTools;
   }
 
   /**
@@ -232,7 +230,7 @@ export function createAiApi(tools: ToolServer) {
     if (session.busy) return sendError(response, 409, "Still working on the previous message.");
 
     response.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
-    const sendEvent = (event: ChatEvent) => response.write(JSON.stringify(event) + "\n");
+    const sendEvent = (event: ChatEvent) => response.write(`${JSON.stringify(event)}\n`);
 
     if (session.ended) {
       // The last run hit its time cap; start a fresh one rather than refusing.
@@ -259,7 +257,7 @@ export function createAiApi(tools: ToolServer) {
         getToolsFor(requester),
         { thinkHarder: body.thinkHarder === true },
       );
-      sendEvent({ type: "answer", text: answer });
+      sendEvent({ type: "answer", text: answer, links: session.listSafeLinks(answer) });
     } catch (error) {
       if (error instanceof StoppedError) sendEvent({ type: "info", text: error.message });
       else sendEvent({ type: "error", message: describeError(error), busy: error instanceof BusyError });

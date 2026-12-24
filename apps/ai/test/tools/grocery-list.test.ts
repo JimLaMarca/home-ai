@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AppleReminders, type Reminder, type RunReminders } from "../../tools/shared/apple-reminders.ts";
-import { cleanItems, registerGroceryList } from "../../tools/grocery-list.ts";
+import { cleanItems, createGroceryTools } from "../../tools/grocery-list.ts";
+import * as mcp from "./connect-tools.ts";
 
 /**
  * A pretend Reminders list that understands the reminders-cli commands the tools use, and
@@ -36,21 +34,9 @@ function makeFakeReminders(titles: string[]) {
   return { items, commands, runReminders };
 }
 
-/**
- * Calls one of the grocery tools over MCP, the way the harness does.
- */
-async function callTool(runReminders: RunReminders, name: string, args: Record<string, unknown>) {
-  const server = new McpServer({ name: "test", version: "0" });
-  registerGroceryList(server, new AppleReminders(["Groceries"], runReminders));
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "test", version: "0" });
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  try {
-    const result = await client.callTool({ name, arguments: args });
-    return { text: (result.content as Array<{ text: string }>)[0]!.text, isError: Boolean(result.isError) };
-  } finally {
-    await client.close();
-  }
+async function callTool(runReminders: RunReminders, name: string, args: Record<string, unknown>, stopAfterMs?: number) {
+  const reminders = new AppleReminders(["Groceries"], runReminders);
+  return mcp.callTool(createGroceryTools("Groceries", reminders, stopAfterMs), name, args);
 }
 
 test("reads the list, leaving out checked-off items unless asked", async () => {
@@ -95,7 +81,7 @@ test("refuses items that don't look like one grocery item", async () => {
   assert.throws(() => cleanItems(["x".repeat(200)]), /one grocery item/);
   const fake = makeFakeReminders([]);
   const result = await callTool(fake.runReminders, "add_grocery_items", { items: ["   "] });
-  assert.equal(result.isError, true);
+  assert.equal(result.ok, false);
   assert.equal(fake.commands.filter((args) => args[0] === "add").length, 0);
 });
 
@@ -104,8 +90,27 @@ test("passes on a clear message when Reminders fails", async () => {
     throw new Error("boom");
   };
   const result = await callTool(failing, "read_grocery_list", {});
-  assert.equal(result.isError, true);
+  assert.equal(result.ok, false);
   assert.match(result.text, /boom/);
+});
+
+test("when an item fails halfway, or time runs out, it says what was added", async () => {
+  const fake = makeFakeReminders([]);
+  const failOnEggs: RunReminders = async (args) => {
+    if (args.includes("eggs")) throw new Error("boom");
+    return fake.runReminders(args);
+  };
+  const items = ["milk", "eggs", "bread"];
+  const failed = await callTool(failOnEggs, "add_grocery_items", { items });
+  assert.match(failed.text, /^Added: milk\nNot added, because .*boom.*: eggs, bread$/);
+
+  const slowReminders: RunReminders = async (args) => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return fake.runReminders(args);
+  };
+  const late = await callTool(slowReminders, "add_grocery_items", { items: ["ham", "rice"] }, 30);
+  assert.match(late.text, /^Added: ham\nNot added, because Reminders is taking too long: rice$/);
+  assert.equal((await callTool(failOnEggs, "add_grocery_items", { items: ["eggs"] })).ok, false);
 });
 
 test("Apple Reminders refuses lists that aren't allowed, and odd titles and IDs", async () => {

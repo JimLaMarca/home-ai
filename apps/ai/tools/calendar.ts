@@ -1,98 +1,82 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { ToolRegistry, ToolResult } from "../harness/registry.ts";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
 import { describeCalendarDate, toCalendarDate } from "../shared/calendar-date.ts";
-import {
-  CALENDAR_DESCRIPTION,
-  CalendarReader,
-  CONFLICTS_DESCRIPTION,
-  MAX_CALENDAR_DAYS,
-  SEARCH_DESCRIPTION,
-} from "../shared/calendar-reader.ts";
-import { FAMILY_HUB_TOOL } from "./shared/family-hub.ts";
+import { MAX_CALENDAR_DAYS, type CalendarReader } from "../shared/calendar-reader.ts";
 
 const DEFAULT_DAYS = 7;
-const daysSchema = z.number().int().min(1).max(MAX_CALENDAR_DAYS).optional();
 
-const readInput = {
-  days: daysSchema.describe(
-    `How many days, starting with today. If you leave it out: ${DEFAULT_DAYS}, or all ${MAX_CALENDAR_DAYS} with a search`,
-  ),
-  search: z.string().default("").describe(SEARCH_DESCRIPTION),
+/**
+ * What both calendar tools have in common.
+ */
+const CALENDAR_TOOL = {
+  access: { app: "family-hub" },
+  changesThings: false,
+  failure: "Couldn't read the calendar",
 };
-const conflictsInput = {
-  days: daysSchema.describe(`How many days, starting with today. ${DEFAULT_DAYS} if you leave it out`),
+
+export type CalendarToolOptions = {
+  /**
+   * How far to look when the model searches without saying how many days
+   */
+  searchDays?: number;
+  getNow?: () => Date;
 };
 
 /**
- * read_calendar and find_calendar_conflicts: what's on the family calendar in Family Hub. Read-only. Someone
- * who's signed in gets people's own calendars too (see addPeoplesCalendars).
+ * read_calendar and find_calendar_conflicts, for one person or one job. They run inside home-ai instead of in the
+ * tool server, since it matters who's asking: people see their own calendar, and the ones others share.
  *
  * Events can come from other people, so one could have words in it meant to trick the model. What keeps
  * the calendar from ending up on a website is that every link you didn't type needs your OK (see
  * harness/known-links.ts).
- *
- * @param server the MCP server to add the tools to
- * @param calendar where the events come from (tests pass a pretend one)
  */
-export function registerCalendar(
-  server: McpServer,
-  calendar = new CalendarReader(process.env.HOME_AI_FAMILY_HUB_URL ?? "http://127.0.0.1:8137"),
-): void {
-  const readOnly = { annotations: { readOnlyHint: true }, _meta: FAMILY_HUB_TOOL };
-  server.registerTool(
-    "read_calendar",
-    { description: CALENDAR_DESCRIPTION, ...readOnly, inputSchema: readInput },
-    async (input, { signal }) => toMcpResult(await readCalendar(calendar, input, signal)),
-  );
-  server.registerTool(
-    "find_calendar_conflicts",
-    { description: CONFLICTS_DESCRIPTION, ...readOnly, inputSchema: conflictsInput },
-    async (input, { signal }) => toMcpResult(await findCalendarConflicts(calendar, input, signal)),
-  );
-}
-
-/**
- * Makes one person's calendar tools include the calendars they may see: their own, and the ones others share.
- * These run here instead of in the tool server, which doesn't know who's asking.
- *
- * @param tools that person's own set of tools
- */
-export function addPeoplesCalendars(tools: ToolRegistry, calendar: CalendarReader): void {
-  tools.replace("read_calendar", {
-    description: `${CALENDAR_DESCRIPTION} It also has the user's own calendar if they added one, ones that others share, and holidays. Those events say whose calendar they're on.`,
-    call: (input, signal) => readCalendar(calendar, input, signal),
-  });
-  tools.replace("find_calendar_conflicts", { call: (input, signal) => findCalendarConflicts(calendar, input, signal) });
-}
-
-function readCalendar(calendar: CalendarReader, input: unknown, signal: AbortSignal): Promise<ToolResult> {
-  return respond(async (now) => {
-    const { search, days = search.trim() ? MAX_CALENDAR_DAYS : DEFAULT_DAYS } = z.object(readInput).parse(input);
-    return (await calendar.readEvents({ days, search }, now, signal)).text;
-  });
-}
-
-function findCalendarConflicts(calendar: CalendarReader, input: unknown, signal: AbortSignal): Promise<ToolResult> {
-  return respond((now) => {
-    const { days = DEFAULT_DAYS } = z.object(conflictsInput).parse(input);
-    return calendar.readConflicts(days, now, signal);
-  });
-}
-
-/**
- * Runs a lookup and starts its answer with today's date, so the model knows what "tomorrow" is.
- */
-async function respond(read: (now: Date) => Promise<string>): Promise<ToolResult> {
-  const now = new Date();
-  try {
-    return { ok: true, text: `Today is ${describeCalendarDate(toCalendarDate(now))}.\n${await read(now)}` };
-  } catch (error) {
-    const reason = error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message;
-    return { ok: false, text: `Couldn't read the calendar: ${reason}.` };
-  }
-}
-
-function toMcpResult({ ok, text }: ToolResult) {
-  return { content: [{ type: "text" as const, text }], ...(ok ? {} : { isError: true }) };
+export function createCalendarTools(
+  calendar: CalendarReader,
+  { searchDays = MAX_CALENDAR_DAYS, getNow = () => new Date() }: CalendarToolOptions = {},
+): ToolDefinition[] {
+  const daysSchema = z.number().int().min(1).max(MAX_CALENDAR_DAYS).optional();
+  const searchHint = searchDays === DEFAULT_DAYS ? "" : `, or all ${searchDays} with a search`;
+  // The date goes first, so the model knows what "tomorrow" is.
+  const addDate = (text: string, now: Date) => `Today is ${describeCalendarDate(toCalendarDate(now))}.\n${text}`;
+  return [
+    defineTool({
+      ...CALENDAR_TOOL,
+      name: "read_calendar",
+      description:
+        "Read the family calendar: the events coming up, with their days and times. " +
+        `It goes up to ${MAX_CALENDAR_DAYS} days ahead. For "when is the next dentist appointment", search for "dentist" with all ${MAX_CALENDAR_DAYS}. ` +
+        "It also has the user's own calendar if they added one, ones that others share, and holidays. Those events say whose calendar they're on.",
+      jobLabel: "calendar",
+      input: {
+        days: daysSchema.describe(
+          `How many days, starting with today. If you leave it out: ${DEFAULT_DAYS}${searchHint}`,
+        ),
+        search: z
+          .string()
+          .default("")
+          .describe(
+            'Only the ones with this word in their name, like "Dani". Use it when you were asked about one person or one thing, and leave it out for everything',
+          ),
+      },
+      async run({ search, days = search.trim() ? searchDays : DEFAULT_DAYS }, signal) {
+        const now = getNow();
+        const { text, names, unchecked } = await calendar.readEvents({ days, search }, now, signal);
+        return { text: addDate(text, now), found: names, unchecked };
+      },
+    }),
+    defineTool({
+      ...CALENDAR_TOOL,
+      name: "find_calendar_conflicts",
+      description:
+        "Find calendar events that overlap. Always use this for conflicts, and never compare the times yourself. " +
+        "Back-to-back events, all-day events and ones of 6 hours or more don't count.",
+      jobLabel: "conflicts",
+      input: { days: daysSchema.describe(`How many days, starting with today. ${DEFAULT_DAYS} if you leave it out`) },
+      async run({ days = DEFAULT_DAYS }, signal) {
+        const now = getNow();
+        const { text, unchecked } = await calendar.readConflicts(days, now, signal);
+        return { text: addDate(text, now), unchecked };
+      },
+    }),
+  ];
 }

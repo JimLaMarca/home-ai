@@ -7,7 +7,8 @@ import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
 import { config } from "../../config.ts";
 import type { Message } from "../../harness/model-client.ts";
-import { NO_ANSWER_REPLY, type ApprovalRequest } from "../../harness/agent.ts";
+import { NO_ANSWER_REPLY } from "../../harness/agent.ts";
+import type { ApprovalRequest } from "../../harness/approval-gate.ts";
 import { ToolRegistry, type ToolResult } from "../../harness/registry.ts";
 import { ChatSession, readRules, StoppedError, type ApprovalReply } from "../../harness/session.ts";
 
@@ -67,7 +68,7 @@ after(() => {
  * A chat with two pretend tools: change_list (needs approval) and read_list (read-only).
  * calls counts how many times each actually ran.
  */
-function makeSession(preview?: ToolResult) {
+function makeSession({ preview, askEveryTime }: { preview?: ToolResult; askEveryTime?: boolean } = {}) {
   const calls = { change_list: 0, read_list: 0 };
   const registry = new ToolRegistry();
   for (const [name, needsApproval] of [
@@ -78,7 +79,9 @@ function makeSession(preview?: ToolResult) {
       name,
       description: `pretend ${name}`,
       inputSchema: { type: "object" },
+      access: "everyone",
       needsApproval,
+      askEveryTime,
       title: "Change the list?",
       ...(preview ? { preview: async () => preview } : {}),
       async call() {
@@ -163,7 +166,7 @@ test("sending the same thing again after a change request doesn't ask the user t
 });
 
 test("shows the preview, and doesn't ask about a call that can't work", async () => {
-  const { session, calls } = makeSession({ ok: true, text: "- old\n+ new" });
+  const { session, calls } = makeSession({ preview: { ok: true, text: "- old\n+ new" } });
   const shown: (string | undefined)[] = [];
   await session.ask("change_list", {
     onApprovalNeeded: async (request) => (shown.push(request.title, request.preview), "approve"),
@@ -172,7 +175,7 @@ test("shows the preview, and doesn't ask about a call that can't work", async ()
   assert.equal(calls.change_list, 1);
   session.close();
 
-  const broken = makeSession({ ok: false, text: "no such recipe" });
+  const broken = makeSession({ preview: { ok: false, text: "no such recipe" } });
   const answer = await broken.session.ask("change_list", {
     onApprovalNeeded: async () => assert.fail("shouldn't ask"),
   });
@@ -213,6 +216,34 @@ test("allow for this chat stops asking for that tool, until the conversation res
   session.close();
 });
 
+test("a tool that asks every time can't be allowed for the whole chat", async () => {
+  const { session, calls } = makeSession({ askEveryTime: true });
+  const requests: ApprovalRequest[] = [];
+  const reply = (answer: ApprovalReply) => ({
+    onApprovalNeeded: async (request: ApprovalRequest) => (requests.push(request), answer),
+  });
+  await session.ask("change_list", reply("allow_for_chat")); // the page doesn't offer it, so it isn't a yes
+  assert.equal(calls.change_list, 0);
+  await session.ask("change_list", reply("approve"));
+  await session.ask("change_list", reply("approve"));
+  assert.equal(calls.change_list, 2);
+  assert.deepEqual(
+    requests.map((request) => request.askEveryTime),
+    [true, true, true],
+  );
+  session.close();
+});
+
+test("only links you typed or a tool returned are clickable in an answer", async () => {
+  const { session } = makeLinkSession("https://example.com/");
+  await session.ask("open_page", { onApprovalNeeded: async () => "approve" });
+  const answer = "See https://example.com/post, https://evil.com/?q=dentist and https://example.com/post#dentist";
+  assert.deepEqual(session.listSafeLinks(answer), ["https://example.com/post"]);
+  session.reset();
+  assert.deepEqual(session.listSafeLinks(answer), []);
+  session.close();
+});
+
 /**
  * A chat with a tool that only reads, but opens the link it's given. opened lists the links it opened.
  */
@@ -223,10 +254,11 @@ function makeLinkSession(link: string, needsApproval = false) {
     name: "open_page",
     description: "pretend page reader",
     inputSchema: { type: "object" },
+    access: "everyone",
     needsApproval,
     title: "Save this page?",
     linkInput: "url",
-    call: async (args) => (opened.push(String(args.url)), { ok: true, text: "page text" }),
+    call: async (args) => (opened.push(String(args.url)), { ok: true, text: "page text, https://example.com/post" }),
   });
   toolArguments = { url: link };
   const session = new ChatSession(

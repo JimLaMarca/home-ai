@@ -1,8 +1,9 @@
 import { personalCalendars } from "../../../src/calendars/index.ts";
 import type { Config } from "../config.ts";
+import { toLocalTool } from "../harness/define-tool.ts";
 import type { ToolRegistry } from "../harness/registry.ts";
-import type { PeopleOptions } from "../shared/calendar-reader.ts";
-import { WeatherReader } from "../shared/weather-reader.ts";
+import { CalendarReader, type PeopleOptions } from "../shared/calendar-reader.ts";
+import { createCalendarTools } from "../tools/calendar.ts";
 import { JobStore, PageStore, ProgressStore } from "./job-files.ts";
 import type { Job } from "./job.ts";
 import { readPeople } from "./people.ts";
@@ -14,18 +15,11 @@ import { writeMessage, type WrittenMessage } from "./write-message.ts";
  * Writes a job's message with the real calendar, to-dos and weather, without sending it.
  */
 export function writeRealMessage(job: Job, tools: ToolRegistry, config: Config): Promise<WrittenMessage> {
+  const calendar = new CalendarReader(config.familyHubUrl, choosePeoplesCalendars(job));
+  // A search only covers the coming week here, unless the instructions ask for more.
+  const calendarTools = createCalendarTools(calendar, { searchDays: 7 }).map(toLocalTool);
   const earlierPages = new PageStore(config.jobsFolder).get(job.name);
-  return writeMessage(
-    job,
-    tools,
-    config,
-    {
-      familyHubUrl: config.familyHubUrl,
-      people: choosePeoplesCalendars(job),
-      weather: new WeatherReader({ location: config.weatherLocation }),
-    },
-    earlierPages,
-  );
+  return writeMessage(job, tools.with(calendarTools), config, { earlierPages });
 }
 
 /**

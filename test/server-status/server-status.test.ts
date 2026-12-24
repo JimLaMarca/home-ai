@@ -105,7 +105,7 @@ test("problems are only what needs attention", () => {
   assert.equal(problems.length, 5);
   assert.match(
     problems.join("\n"),
-    /Kitchen isn't running[^]*nearly full[^]*15 minutes[^]*9 GB left[^]*battery, at 12%\. Plug it in soon/,
+    /Kitchen isn't running[\s\S]*nearly full[\s\S]*15 minutes[\s\S]*9 GB left[\s\S]*battery, at 12%\. Plug it in soon/,
   );
 });
 

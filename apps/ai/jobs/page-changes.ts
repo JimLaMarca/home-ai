@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { diffArrays } from "diff";
 
 /**
  * What a job remembers about a page it read: a short code for each line, not the text. That's a few KB a page.
@@ -65,34 +66,12 @@ function getLineCode(line: string): string {
  * @returns the positions of the added lines, with ones right after each other in a group
  */
 function groupAddedLines(before: string[], after: string[]): number[][] {
-  // matches[row][column] is how many lines the rest of both lists have in common, in order.
-  const matches = Array.from({ length: before.length + 1 }, () => new Uint16Array(after.length + 1));
-  for (let row = before.length - 1; row >= 0; row--) {
-    for (let column = after.length - 1; column >= 0; column--) {
-      matches[row]![column] =
-        before[row] === after[column]
-          ? matches[row + 1]![column + 1]! + 1
-          : Math.max(matches[row + 1]![column]!, matches[row]![column + 1]!);
-    }
-  }
-
+  let position = 0;
   const groups: number[][] = [];
-  let row = 0;
-  for (let column = 0; column < after.length; column++) {
-    while (
-      row < before.length &&
-      before[row] !== after[column] &&
-      matches[row + 1]![column]! >= matches[row]![column + 1]!
-    )
-      row++;
-    const isKept = row < before.length && before[row] === after[column];
-    if (isKept) {
-      row++;
-      continue;
-    }
-    const group = groups.at(-1);
-    if (group && group.at(-1) === column - 1) group.push(column);
-    else groups.push([column]);
+  for (const { added, removed, count } of diffArrays(before, after)) {
+    if (removed) continue;
+    if (added) groups.push(Array.from({ length: count }, (_, offset) => position + offset));
+    position += count;
   }
   return groups;
 }

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { config as homeConfig, projectRoot, readPositiveNumber, roundLocation } from "../../src/config.ts";
 import type { ModelSettings } from "./harness/model-client.ts";
+import { readPeople } from "./jobs/people.ts";
 
 /**
  * Reads a setting that has to be one of a few words.
@@ -45,10 +46,10 @@ function readWeatherLocation(): string {
   }
 }
 
-export const config = {
+const settings = {
   ollamaHost: homeConfig.ollamaUrl, // for the server check; the model itself is below
   model: readModelSettings(),
-  docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
+  docsRoot: path.resolve(process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs")),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   logKeepDays: readPositiveNumber("HOME_AI_LOG_KEEP_DAYS", 30), // older logs, and the changes in them, get deleted
   rulesFile: process.env.HOME_AI_RULES ?? path.join(import.meta.dirname, "rules.md"), // your own instructions for the model
@@ -77,5 +78,41 @@ export const config = {
   toolTimeoutMs: readPositiveNumber("HOME_AI_TOOL_TIMEOUT_MS", 15_000),
   runCapMs: readPositiveNumber("HOME_AI_RUN_CAP_MS", 30 * 60_000), // whole chat session
 };
+
+/**
+ * The settings the tools need, and nothing else. They go to the tool server in one piece.
+ */
+export type ToolSettings = Pick<
+  typeof settings,
+  | "docsRoot"
+  | "sheets"
+  | "googleCredentials"
+  | "groceryList"
+  | "remindersLists"
+  | "maxResultCharacters"
+  | "ollamaHost"
+  | "mealieUrl"
+  | "kitchenToken"
+  | "familyHubUrl"
+  | "weatherLocation"
+  | "jobsFolder"
+> & {
+  /**
+   * Who can get texts. Only the names, never the numbers.
+   */
+  textNames: string[];
+};
+
+function pickToolSettings(): ToolSettings {
+  const { docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters } = settings;
+  const { ollamaHost, mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder } = settings;
+  return {
+    ...{ docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters },
+    ...{ ollamaHost, mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder },
+    textNames: readPeople(settings.textPeople).map((person) => person.name),
+  };
+}
+
+export const config = { ...settings, tools: pickToolSettings() };
 
 export type Config = typeof config;

@@ -70,7 +70,7 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
             >
               Approve
             </Button>
-            {entry.link === undefined && (
+            {entry.link === undefined && !entry.askEveryTime && (
               <Button
                 size="small"
                 variant="outlined"

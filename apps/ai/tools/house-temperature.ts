@@ -1,36 +1,20 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { connectToFamilyHub, FAMILY_HUB_TOOL, FamilyHubError, type FamilyHub, type Room } from "./shared/family-hub.ts";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
+import { FAMILY_HUB_TOOL, type FamilyHub, type Room } from "./shared/family-hub.ts";
 
 /**
  * read_house_temperature: the temperature and humidity in each room, from the Govee sensors on Family Hub.
- *
- * @param server the MCP server to add the tool to
- * @param familyHub the app with the readings (tests pass a pretend one)
  */
-export function registerHouseTemperature(server: McpServer, familyHub: FamilyHub = connectToFamilyHub()): void {
-  server.registerTool(
-    "read_house_temperature",
-    {
-      description:
-        "Read the temperature and humidity inside the house, for each room with a Govee sensor. For the weather outside, use read_weather.",
-      annotations: { readOnlyHint: true },
-      _meta: FAMILY_HUB_TOOL,
-      inputSchema: {},
-    },
-    async () => {
-      try {
-        return {
-          content: [{ type: "text" as const, text: (await familyHub.listRooms()).map(describeRoom).join("\n") }],
-        };
-      } catch (error) {
-        const message =
-          error instanceof FamilyHubError
-            ? error.message
-            : `Something went wrong with Family Hub: ${(error as Error).message}`;
-        return { content: [{ type: "text" as const, text: message }], isError: true };
-      }
-    },
-  );
+export function createHouseTemperatureTool(familyHub: FamilyHub): ToolDefinition {
+  return defineTool({
+    ...FAMILY_HUB_TOOL,
+    name: "read_house_temperature",
+    description:
+      "Read the temperature and humidity inside the house, for each room with a Govee sensor. For the weather outside, use read_weather.",
+    changesThings: false,
+    jobLabel: "house temperatures",
+    input: {},
+    run: async () => (await familyHub.listRooms()).map(describeRoom).join("\n"),
+  });
 }
 
 /**

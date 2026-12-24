@@ -1,5 +1,5 @@
 import axios from "axios";
-import { globalHttpsAgent } from "request-filtering-agent";
+import { downloadPublicText } from "../http/public-download.ts";
 
 const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
@@ -33,9 +33,7 @@ export function cleanCalendarLink(link: string): string {
  */
 export async function downloadCalendar(link: string): Promise<string> {
   try {
-    const response = await axios.get<string>(link, {
-      httpsAgent: globalHttpsAgent,
-      proxy: false, // a proxy would skip the address check
+    const response = await downloadPublicText(link, {
       timeout: DOWNLOAD_TIMEOUT_MS,
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       maxRedirects: 3,
@@ -43,7 +41,6 @@ export async function downloadCalendar(link: string): Promise<string> {
         if (protocol !== "https:") throw new Error("not https");
       },
       maxContentLength: MAX_DOWNLOAD_BYTES,
-      responseType: "text",
       headers: { "user-agent": "home-ai", accept: "text/calendar, */*;q=0.1" },
     });
     return response.data;

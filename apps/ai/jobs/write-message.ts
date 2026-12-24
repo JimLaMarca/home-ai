@@ -1,44 +1,11 @@
 import type { Config } from "../config.ts";
 import type { ToolRegistry, ToolResult } from "../harness/registry.ts";
 import { ChatSession } from "../harness/session.ts";
-import { DataTools, type DataSources } from "./data-tools.ts";
 import { JobLinks, readSite } from "./job-links.ts";
 import { isSameName, type Job } from "./job.ts";
 import type { RememberedPage } from "./page-changes.ts";
 
 const MAX_MESSAGE_LENGTH = 1500;
-
-/**
- * The AI's other tools that a job may use. They only read. Web pages aren't here on purpose, since a job may
- * only open the ones in its instructions (see job-links.ts).
- */
-const OTHER_TOOLS = [
-  "read_meal_plan",
-  "search_recipes",
-  "read_recipe",
-  "read_grocery_list",
-  "read_sheet",
-  "read_house_temperature",
-  "check_server",
-];
-
-/**
- * What to call each lookup when it fails
- */
-const LOOKUP_NAMES: Record<string, string> = {
-  read_calendar: "calendar",
-  find_calendar_conflicts: "conflicts",
-  read_todos: "to-dos",
-  read_weather: "weather",
-  read_weather_alerts: "severe weather alerts",
-  read_meal_plan: "meal plan",
-  search_recipes: "recipes",
-  read_recipe: "recipes",
-  read_grocery_list: "grocery list",
-  read_sheet: "sheets",
-  read_house_temperature: "house temperatures",
-  check_server: "server check",
-};
 
 /**
  * A finished text, and the web pages it read for it. Save those once it's sent, so the next one only has what's
@@ -47,47 +14,86 @@ const LOOKUP_NAMES: Record<string, string> = {
 export type WrittenMessage = { text: string; pages: Record<string, RememberedPage> };
 
 /**
+ * Keeps track of what a job looked up, to check the text against. The model sometimes forgets some of it, like a
+ * whole to-do list.
+ */
+class LookupRecord {
+  #tools: ToolRegistry;
+  #failed = new Set<string>();
+  #foundNames = new Set<string>();
+  #unchecked = new Map<string, string[]>();
+
+  constructor(tools: ToolRegistry) {
+    this.#tools = tools;
+  }
+
+  add(toolName: string, { ok, found = [], unchecked = [] }: ToolResult): void {
+    this.#unchecked.set(toolName, unchecked);
+    for (const name of found) this.#foundNames.add(name);
+    if (ok)
+      this.#failed.delete(toolName); // it worked on a second try
+    else this.#failed.add(toolName);
+  }
+
+  /**
+   * Names of events, to-dos and alerts that were looked up but aren't in the message
+   */
+  findMissing(message: string): string[] {
+    const simplify = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+    const simpleMessage = simplify(message);
+    return [...this.#foundNames].filter((name) => !simpleMessage.includes(simplify(name)));
+  }
+
+  /**
+   * What couldn't be checked, like "to-dos" or "Dani's calendar"
+   */
+  listProblems(): string[] {
+    const labels = [...this.#failed].map((toolName) => this.#tools.getJobLabel(toolName));
+    return [...labels.filter((label) => label !== undefined), ...[...this.#unchecked.values()].flat()];
+  }
+}
+
+export type WriteOptions = {
+  /**
+   * what this job's web pages said when its last text went out
+   */
+  earlierPages?: Record<string, RememberedPage>;
+  now?: Date;
+};
+
+/**
  * Has the model follow a job's instructions: it looks up what it needs and writes the text.
  *
- * @param earlierPages what this job's web pages said when its last text went out
+ * @param tools the AI's tools, with the calendars this job may use. Jobs only get the ones that say so.
  * @throws if the model can't write it, like when Ollama isn't running
  */
 export async function writeMessage(
   job: Job,
   tools: ToolRegistry,
   config: Config,
-  sources: DataSources,
-  earlierPages: Record<string, RememberedPage> = {},
-  now = new Date(),
+  { earlierPages = {}, now = new Date() }: WriteOptions = {},
 ): Promise<WrittenMessage> {
-  const dataTools = new DataTools(sources, now);
-  const jobTools = tools.pick(OTHER_TOOLS);
   const links = new JobLinks(job, tools, earlierPages, now);
-  for (const tool of [...dataTools.tools, ...links.listTools()]) jobTools.register(tool);
-
-  const failedLookups = new Set<string>();
-  const onToolResult = (toolName: string, { ok }: ToolResult) => {
-    if (ok)
-      failedLookups.delete(toolName); // it worked on a second try
-    else failedLookups.add(toolName);
-  };
+  const jobTools = tools.limitToJobs().with(links.listTools());
+  const lookups = new LookupRecord(jobTools);
+  const onToolResult = (toolName: string, result: ToolResult) => lookups.add(toolName, result);
 
   // Nobody is there to approve anything, so tools that change something can't run in here either way.
-  const session = new ChatSession(tools, config);
+  const session = new ChatSession(jobTools, config);
   try {
     const askModel = async (prompt: string) =>
-      removeTitle(cleanMessage(await session.ask(prompt, { onToolResult }, jobTools)), job.name);
+      removeTitle(cleanMessage(await session.ask(prompt, { onToolResult })), job.name);
     let message = await askModel(buildPrompt(job, now));
-    const unopened = tools.pick(["fetch_page"]).listToolNames().length > 0 ? links.listUnopened() : [];
+    const unopened = tools.has("fetch_page") ? links.listUnopened() : [];
     if (unopened.length > 0) message = (await askModel(buildUnopenedPrompt(unopened))) || message;
-    const reviewPrompt = buildReviewPrompt(job, message, dataTools.findMissing(message));
+    const reviewPrompt = buildReviewPrompt(job, message, lookups.findMissing(message));
     if (reviewPrompt) message = (await askModel(reviewPrompt)) || message;
     if (!message) throw new Error("The model's answer was empty.");
     // The texts come from your own number, so the first line says that home-ai wrote it.
     const text = [
       `🏠 ${job.name}`,
       shorten(links.removeUnknownLinks(message)),
-      ...listProblems(failedLookups, [...dataTools.listUncheckedCalendars(), ...links.listFailedSites()]),
+      ...describeProblems([...lookups.listProblems(), ...links.listFailedSites()]),
       ...listUnread(links.listUnopened()),
     ].join("\n\n");
     return { text, pages: links.readPages };
@@ -150,10 +156,8 @@ export function buildReviewPrompt(job: Job, message: string, missingNames: strin
 /**
  * Says what couldn't be checked, so a missing part never looks like a quiet week.
  */
-function listProblems(failedLookups: Set<string>, others: string[]): string[] {
-  const lookupNames = [...failedLookups].map((toolName) => LOOKUP_NAMES[toolName]).filter((name) => name !== undefined);
-  const names = new Set([...lookupNames, ...others]);
-  return names.size > 0 ? [`(Couldn't check: ${[...names].join(", ")})`] : [];
+function describeProblems(problems: string[]): string[] {
+  return problems.length > 0 ? [`(Couldn't check: ${[...new Set(problems)].join(", ")})`] : [];
 }
 
 /**

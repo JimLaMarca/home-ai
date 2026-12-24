@@ -27,7 +27,7 @@ export class Logger {
   log(event: string, data: Record<string, unknown> = {}): void {
     const line = { ts: new Date().toISOString(), runId: this.runId, event, ...data };
     // Synchronous on purpose: lines land in order, and they're on disk even if the process dies.
-    appendFileSync(this.file, JSON.stringify(line) + "\n");
+    appendFileSync(this.file, `${JSON.stringify(line)}\n`);
   }
 }
 

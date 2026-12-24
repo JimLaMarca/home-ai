@@ -6,7 +6,7 @@ import { api, type ApprovalDecision, type ApprovalOutcome, type ChatEvent } from
  */
 export type TranscriptEntry =
   | { id: number; kind: "user"; text: string }
-  | { id: number; kind: "ai"; text: string }
+  | { id: number; kind: "ai"; text: string; links: string[] }
   | {
       id: number;
       kind: "tool";
@@ -24,6 +24,7 @@ export type TranscriptEntry =
       args: Record<string, unknown>;
       preview?: string; // exactly what would change, when the tool can say
       link?: string; // the link it wants to open, when that's the question
+      askEveryTime?: boolean; // no "allow for this chat"
       state: "waiting" | "sending" | ApprovalOutcome;
       changeRequest?: string; // what you asked to change, once you have
     }
@@ -111,6 +112,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
             args: event.args,
             preview: event.preview,
             link: event.link,
+            askEveryTime: event.askEveryTime,
             state: "waiting",
           });
           break;
@@ -118,7 +120,7 @@ export function useChat({ onSettled }: { onSettled?: () => void } = {}) {
           setApprovalState(event.id, event.outcome, event.message);
           break;
         case "answer":
-          addEntry({ kind: "ai", text: event.text });
+          addEntry({ kind: "ai", text: event.text, links: event.links });
           break;
         case "info":
           addEntry({ kind: "info", text: event.text });

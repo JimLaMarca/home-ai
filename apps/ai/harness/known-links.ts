@@ -1,4 +1,14 @@
 /**
+ * Anything that looks like a web address, with or without "https://".
+ */
+const ANY_LINK = /https?:\/\/[^\s<>"]+|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?::\d+)?(?:[/?#][^\s<>"]*)?/giu;
+
+/**
+ * How many ways a link may end, so a page full of ")" can't keep us busy.
+ */
+const MAX_ENDINGS = 10;
+
+/**
  * The links the AI may open without asking: the ones you typed in this chat, and the ones you've
  * approved since.
  *
@@ -7,26 +17,41 @@
  */
 export class KnownLinks {
   #links = new Set<string>();
+  /**
+   * Links with their "#section", for the ones that have one
+   */
+  #sections = new Set<string>();
 
   /**
    * Remembers every link in something you typed, with or without "https://".
    */
   addFromMessage(message: string): void {
-    const links =
-      message.match(/https?:\/\/[^\s<>"]+|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?::\d+)?(?:[/?#][^\s<>"]*)?/giu) ?? [];
-    for (const link of links) {
-      this.add(link);
-      // "Read (example.com/page)." could end before the ")." or after it, so both count.
-      for (let shorter = link; /[^\p{L}\d/]$/u.test(shorter); ) {
-        shorter = shorter.slice(0, -1);
-        this.add(shorter);
-      }
-    }
+    for (const link of findLinks(message)) this.add(link);
+  }
+
+  /**
+   * The links in an answer that may be clickable: only ones that are in here, down to the "#section". A page could
+   * have hidden text that gets the AI to write a link with your data in it, and one click would send it.
+   *
+   * @returns their full addresses, the way a browser writes them
+   */
+  listSafeLinks(answer: string): string[] {
+    const safeLinks = findLinks(answer).filter((link) => {
+      const section = readSection(link);
+      return this.has(link) && (!section || this.#sections.has(`${simplifyAddress(link)}${section}`));
+    });
+    const addresses = safeLinks.flatMap((link) =>
+      /^https?:/i.test(link) ? [link] : [`https://${link}`, `http://${link}`],
+    );
+    return [...new Set(addresses.map((address) => URL.parse(address)!.href))];
   }
 
   add(link: string): void {
     const address = simplifyAddress(link);
-    if (address) this.#links.add(address);
+    if (!address) return;
+    this.#links.add(address);
+    const section = readSection(link);
+    if (section) this.#sections.add(address + section);
   }
 
   has(link: string): boolean {
@@ -40,7 +65,29 @@ export class KnownLinks {
 
   clear(): void {
     this.#links.clear();
+    this.#sections.clear();
   }
+}
+
+/**
+ * Finds everything that could be a link. "Read (example.com/page)." could end before the ")." or after it, so
+ * both count.
+ */
+function findLinks(text: string): string[] {
+  return (text.match(ANY_LINK) ?? []).flatMap((link) => {
+    const versions = [link];
+    let shorter = link;
+    while (versions.length < MAX_ENDINGS && /[^\p{L}\d/]$/u.test(shorter)) {
+      shorter = shorter.slice(0, -1);
+      versions.push(shorter);
+    }
+    return versions;
+  });
+}
+
+function readSection(link: string): string {
+  const start = link.indexOf("#");
+  return start === -1 ? "" : link.slice(start);
 }
 
 /**

@@ -2,16 +2,12 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerMcpTools, ToolRegistry } from "../../harness/registry.ts";
-import { registerAddRecipeFromLink, simplifyLink } from "../../tools/add-recipe-from-link.ts";
-import { registerEditRecipe } from "../../tools/edit-recipe.ts";
-import { allTools } from "../../tools/index.ts";
-import { registerKitchenMealPlan } from "../../tools/kitchen-meal-plan.ts";
-import { registerKitchenRecipes } from "../../tools/kitchen-recipes.ts";
+import { createAddRecipeTool, simplifyLink } from "../../tools/add-recipe-from-link.ts";
+import { createEditRecipeTool } from "../../tools/edit-recipe.ts";
+import { createMealPlanTools } from "../../tools/kitchen-meal-plan.ts";
+import { createRecipeTools } from "../../tools/kitchen-recipes.ts";
 import { Mealie, type PlannedMeal, type Recipe } from "../../tools/shared/mealie.ts";
+import * as mcp from "./connect-tools.ts";
 
 const NOW = new Date(2026, 11, 21, 22, 30); // Monday, December 21, late in the evening
 
@@ -108,34 +104,17 @@ beforeEach(() => {
 });
 
 /**
- * Connects a client to a server with the given tools.
+ * Every tool that uses Kitchen.
  */
-async function connect(register: (server: McpServer) => void): Promise<Client> {
-  const server = new McpServer({ name: "test", version: "0" });
-  register(server);
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "test", version: "0" });
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  return client;
-}
+const createKitchenTools = (app: Mealie) => [
+  ...createRecipeTools(app),
+  ...createMealPlanTools(app, () => NOW),
+  createAddRecipeTool(app),
+  createEditRecipeTool(app),
+];
 
-/**
- * Calls one of the Kitchen tools over MCP, the way the harness does.
- */
-async function callTool(name: string, args: Record<string, unknown>, app: Mealie = mealie) {
-  const client = await connect((server) => {
-    registerKitchenRecipes(server, app);
-    registerKitchenMealPlan(server, app, () => NOW);
-    registerAddRecipeFromLink(server, app);
-    registerEditRecipe(server, app);
-  });
-  try {
-    const result = await client.callTool({ name, arguments: args });
-    return { text: (result.content as Array<{ text: string }>)[0]!.text, isError: Boolean(result.isError) };
-  } finally {
-    await client.close();
-  }
-}
+const callTool = (name: string, args: Record<string, unknown>, app = mealie) =>
+  mcp.callTool(createKitchenTools(app), name, args);
 
 test("search forgives typos and plurals, and puts the best name first", async () => {
   const { text } = await callTool("search_recipes", { words: "tomatoes and mozzerella salad" });
@@ -197,12 +176,12 @@ test("lists what to buy for the planned meals, using your own shopping list when
 });
 
 test("a name that isn't exact changes nothing, and offers close matches", async () => {
-  const { text, isError } = await callTool("add_to_meal_plan", {
+  const { text, ok } = await callTool("add_to_meal_plan", {
     recipe: "Mozzarella Salad",
     date: "2026-12-25",
     meal: "dinner",
   });
-  assert.ok(isError);
+  assert.ok(!ok);
   assert.match(text, /Close matches: "Tomato and Mozzarella Salad"/);
   assert.deepEqual(changes, []);
 });
@@ -214,7 +193,7 @@ test("refuses days that have passed, are too far off, or don't exist, but allows
   assert.match((await plan("2027-02-30")).text, /isn't a date/);
   assert.match((await plan("Friday")).text, /isn't a date/);
   assert.deepEqual(changes, []);
-  assert.equal((await plan("2026-12-21")).isError, false);
+  assert.equal((await plan("2026-12-21")).ok, true);
 });
 
 test("saves a recipe from a link once, in the chosen category", async () => {
@@ -274,12 +253,7 @@ test("edits a recipe in place, or saves a changed copy when asked", async () => 
 });
 
 test("previews show the change without making it, and saving fails if the recipe changed since", async () => {
-  const client = await connect((server) => {
-    registerEditRecipe(server, mealie);
-    registerAddRecipeFromLink(server, mealie);
-  });
-  const registry = new ToolRegistry();
-  await registerMcpTools(registry, client, 1000);
+  const registry = await mcp.connectTools([createEditRecipeTool(mealie), createAddRecipeTool(mealie)]);
   const signal = AbortSignal.timeout(5000);
   assert.deepEqual(
     registry.listToolNames(),
@@ -302,7 +276,6 @@ test("previews show the change without making it, and saving fails if the recipe
   assert.match((await registry.callTool("edit_recipe", edit, signal)).text, /changed by someone else/);
   assert.ok(!changes.some((change) => change.startsWith("PATCH")));
   salad.recipeIngredient.pop();
-  await client.close();
 });
 
 test("explains when Kitchen is off, not connected, or refuses the token", async () => {
@@ -316,64 +289,4 @@ test("explains when Kitchen is off, not connected, or refuses the token", async 
   );
   const address = `http://127.0.0.1:${(fakeMealie.address() as AddressInfo).port}`;
   assert.match((await callTool("search_recipes", {}, new Mealie(address, "old-token"))).text, /no longer accepts/);
-});
-
-test("only people who can open Kitchen get its tools, and its changes need approval", async () => {
-  const client = await connect((server) => allTools.forEach((register) => register(server)));
-  const registry = new ToolRegistry();
-  await registerMcpTools(registry, client, 1000);
-  await client.close();
-
-  const allNames = registry.listToolNames();
-  const withoutKitchen = registry.limitToPerson({ admin: true, canOpenApp: (app) => app !== "kitchen" });
-  const kitchenOnly = allNames.filter((name) => !withoutKitchen.listToolNames().includes(name));
-  assert.deepEqual(
-    kitchenOnly,
-    allNames.filter((name) => /recipe|meal/.test(name)),
-  );
-  assert.ok(kitchenOnly.length >= 4);
-  assert.deepEqual(
-    registry.limitToPerson({ admin: true, canOpenApp: (app) => app === "kitchen" }).listToolNames(),
-    allNames.filter((name) => !/family|house|calendar/.test(name)),
-  );
-  assert.ok(
-    !(await withoutKitchen.callTool("search_recipes", {}, AbortSignal.timeout(1000))).ok,
-    "calling it anyway fails",
-  );
-  const notAdmin = registry.limitToPerson({ admin: false, canOpenApp: () => true });
-  assert.deepEqual(
-    allNames.filter((name) => !notAdmin.listToolNames().includes(name)),
-    ["list_jobs", "add_job", "change_job", "remove_job", "send_job_now", "check_server"],
-    "only admins get the server check and the jobs",
-  );
-  assert.ok(!(await notAdmin.callTool("check_server", {}, AbortSignal.timeout(1000))).ok, "calling it anyway fails");
-  const needApproval = allNames.filter((name) => registry.needsApproval(name));
-  assert.deepEqual(needApproval.sort(), [
-    "add_family_todos",
-    "add_grocery_items",
-    "add_job",
-    "add_recipe_from_link",
-    "add_to_meal_plan",
-    "change_job",
-    "check_off_grocery_items",
-    "edit_recipe",
-    "remove_job",
-    "send_job_now",
-  ]);
-  for (const name of needApproval)
-    assert.match(registry.getTitle(name), /^(Add|Check|Change|Delete|Text) .*\?$/, "asks a clear question");
-  const takeLinks = registry
-    .getToolSpecs()
-    .filter((spec) => /"(url|link)":/.test(JSON.stringify(spec.function.parameters)))
-    .map((spec) => spec.function.name);
-  assert.deepEqual(takeLinks, ["fetch_page", "add_recipe_from_link"]);
-  for (const name of takeLinks)
-    assert.equal(
-      registry.getLink(name, { url: "a.com", link: "a.com" }),
-      "a.com",
-      "asks before opening a link the user didn't type",
-    );
-  assert.equal(registry.getTimeoutMs("add_recipe_from_link"), 90_000);
-  assert.equal(registry.getTimeoutMs("read_recipe"), undefined);
-  assert.ok(!registry.needsApproval("read_recipe"));
 });

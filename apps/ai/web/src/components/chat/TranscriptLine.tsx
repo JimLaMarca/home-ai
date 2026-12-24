@@ -33,7 +33,7 @@ export function TranscriptLine({
       return (
         <Box sx={{ marginTop: 1 }}>
           <Box sx={{ color: "secondary.main" }}>ai ›</Box>
-          <MarkdownMessage text={entry.text} />
+          <MarkdownMessage text={entry.text} safeLinks={entry.links} />
         </Box>
       );
     case "tool":

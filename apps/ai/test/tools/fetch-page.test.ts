@@ -2,39 +2,16 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  buildPageReport,
-  describeRefusal,
-  registerFetchPage,
-  tidyPageText,
-  trimStructuredData,
-} from "../../tools/fetch-page.ts";
+import { createFetchPageTool, describeRefusal, readInWorker } from "../../tools/fetch-page.ts";
+import { buildPageReport, tidyPageText, trimStructuredData } from "../../tools/shared/page-report.ts";
+import { callTool } from "./connect-tools.ts";
 
-/**
- * Calls fetch_page the way the harness does, over MCP, and returns its text and whether it failed.
- */
-async function callFetchPage(url: string): Promise<{ text: string; isError: boolean }> {
-  const server = new McpServer({ name: "test", version: "0" });
-  registerFetchPage(server);
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "test", version: "0" });
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  try {
-    const result = await client.callTool({ name: "fetch_page", arguments: { url } });
-    const content = result.content as Array<{ text: string }>;
-    return { text: content[0]!.text, isError: Boolean(result.isError) };
-  } finally {
-    await client.close();
-  }
-}
+const callFetchPage = (url: string) => callTool([createFetchPageTool(24_000)], "fetch_page", { url });
 
 test("refuses links that aren't http or https", async () => {
   for (const link of ["file:///etc/passwd", "ftp://example.com/file", "not a link"]) {
     const result = await callFetchPage(link);
-    assert.equal(result.isError, true, link);
+    assert.equal(result.ok, false, link);
     assert.match(result.text, /Only http and https/);
   }
 });
@@ -61,7 +38,7 @@ test("never connects to this machine or the home network, by IP or by name", asy
       "http://[fd12:3456::1]/",
     ]) {
       const result = await callFetchPage(link);
-      assert.equal(result.isError, true, link);
+      assert.equal(result.ok, false, link);
       assert.match(result.text, /private network/, link);
     }
     assert.equal(requestsReceived, 0);
@@ -220,4 +197,16 @@ test("tells the model not to get around sites that block automated readers", () 
   assert.match(describeRefusal(403), /blocks automated readers/);
   assert.match(describeRefusal(404), /no page at that link/);
   assert.match(describeRefusal(500), /HTTP 500/);
+});
+
+test("a page is read on its own thread, and stopped if it takes too long", async () => {
+  const page = { finalUrl: "https://example.com/", html: productPage, maxCharacters: 24_000 };
+  assert.match(await readInWorker(page), /Trail Shoe/);
+  await assert.rejects(readInWorker(page, 1), /too complicated/);
+});
+
+test("text made to keep the link search busy is still quick", () => {
+  const startedAt = performance.now();
+  for (const text of ["[".repeat(50_000), "[a](".repeat(20_000), "![".repeat(50_000)]) tidyPageText(text);
+  assert.ok(performance.now() - startedAt < 3000, `took ${performance.now() - startedAt} ms`);
 });

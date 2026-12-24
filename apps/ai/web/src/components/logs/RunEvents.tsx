@@ -23,6 +23,7 @@ type RunEventsProps = {
 export function RunEvents({ runId, live, events, onDelete }: RunEventsProps) {
   const scrollBoxRef = useRef<HTMLDivElement>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it has to scroll whenever a new event comes in
   useEffect(() => {
     const scrollBox = scrollBoxRef.current;
     if (live && scrollBox) scrollBox.scrollTop = scrollBox.scrollHeight;

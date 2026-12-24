@@ -18,7 +18,7 @@ async function nextPipedLine(): Promise<string> {
 export async function promptHidden(question: string): Promise<string> {
   const stdin = process.stdin;
   if (!stdin.isTTY) {
-    process.stdout.write(question + "\n");
+    process.stdout.write(`${question}\n`);
     return nextPipedLine();
   }
   process.stdout.write(question);

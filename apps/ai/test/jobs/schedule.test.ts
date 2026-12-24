@@ -16,7 +16,6 @@ const people = [
   { name: "Jim", address: "+12075550123" },
   { name: "Dani", address: "+12075550124" },
 ];
-const MINUTE_MS = 60_000;
 /**
  * A time on Monday, December 28, 2026
  */

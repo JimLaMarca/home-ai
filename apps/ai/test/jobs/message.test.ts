@@ -6,11 +6,15 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { config } from "../../config.ts";
-import { ToolRegistry, type ToolResult } from "../../harness/registry.ts";
-import { DataTools } from "../../jobs/data-tools.ts";
+import { ToolRegistry, type Tool, type ToolResult } from "../../harness/registry.ts";
+import { toLocalTool } from "../../harness/define-tool.ts";
+import { CalendarReader, type PeopleOptions } from "../../shared/calendar-reader.ts";
 import { WeatherReader } from "../../shared/weather-reader.ts";
+import { createCalendarTools } from "../../tools/calendar.ts";
+import { createFamilyTodoTools } from "../../tools/family-todos.ts";
+import { FamilyHub } from "../../tools/shared/family-hub.ts";
+import { createWeatherTools } from "../../tools/weather.ts";
 import type { Job } from "../../jobs/job.ts";
-import type { PeopleOptions } from "../../shared/calendar-reader.ts";
 import type { RememberedPage } from "../../jobs/page-changes.ts";
 import { parsePeople } from "../../jobs/people.ts";
 import { cleanMessage, removeTitle, writeMessage } from "../../jobs/write-message.ts";
@@ -134,32 +138,34 @@ let modelAnswers: string[] = [];
 let modelMessages: string[] = [];
 
 /**
+ * The tools a job looks things up with, reading from the pretend services.
+ */
+function createLookups(hubUrl: string, people?: PeopleOptions): Tool[] {
+  const weather = new WeatherReader({
+    location: "40.71,-74.01",
+    forecastUrl: `${hubUrl}/forecast`,
+    alertsUrl: `${hubUrl}/alerts`,
+  });
+  const getNow = () => now;
+  return [
+    ...createCalendarTools(new CalendarReader(hubUrl, people), { searchDays: 7, getNow }),
+    ...createFamilyTodoTools(new FamilyHub(hubUrl)),
+    ...createWeatherTools(weather, getNow),
+  ].map(toLocalTool);
+}
+
+type WriteTestOptions = { hubUrl?: string; extraTools?: Tool[]; people?: PeopleOptions };
+
+/**
  * Has the pretend model write a job's text.
  */
 async function writeTestMessage(
   changes: Partial<Job> = {},
-  hubUrl = url,
-  tools = new ToolRegistry(),
-  people?: PeopleOptions,
+  { hubUrl = url, extraTools = [], people }: WriteTestOptions = {},
 ): Promise<string> {
   const testConfig = { ...config, logDir, model: { ...config.model, api: "ollama" as const, url } };
-  const job = buildSampleJob(changes);
-  const { text, pages } = await writeMessage(
-    job,
-    tools,
-    testConfig,
-    {
-      familyHubUrl: hubUrl,
-      people,
-      weather: new WeatherReader({
-        location: "40.71,-74.01",
-        forecastUrl: `${hubUrl}/forecast`,
-        alertsUrl: `${hubUrl}/alerts`,
-      }),
-    },
-    earlierPages,
-    now,
-  );
+  const tools = new ToolRegistry().with([...createLookups(hubUrl, people), ...extraTools]);
+  const { text, pages } = await writeMessage(buildSampleJob(changes), tools, testConfig, { earlierPages, now });
   earlierPages = pages;
   return text;
 }
@@ -168,18 +174,9 @@ async function writeTestMessage(
  * Runs one of a job's lookups.
  */
 async function lookUp(toolName: string, hubUrl = url, input = {}): Promise<string> {
-  const { tools } = new DataTools(
-    {
-      familyHubUrl: hubUrl,
-      weather: new WeatherReader({
-        location: "40.71,-74.01",
-        forecastUrl: `${hubUrl}/forecast`,
-        alertsUrl: `${hubUrl}/alerts`,
-      }),
-    },
-    now,
-  );
-  return (await tools.find((tool) => tool.name === toolName)!.call(input, AbortSignal.timeout(5000))).text;
+  const tools = new ToolRegistry().with(createLookups(hubUrl));
+  const { text } = await tools.callTool(toolName, input, AbortSignal.timeout(5000));
+  return text.replace("Today is Monday, December 28, 2026.\n", "");
 }
 
 test("the lookups leave out what's over and what's done", async () => {
@@ -188,7 +185,7 @@ test("the lookups leave out what's over and what's done", async () => {
     "- Tue and Thu, 3 PM-4 PM: Dentist (at 12 Main St)\n- Wed to Fri, all day: Trip",
   );
   assert.equal(await lookUp("find_calendar_conflicts"), "No conflicts in the next 7 days.");
-  assert.equal(await lookUp("read_todos"), "- Jim: Wash the car\n- Paint (later)");
+  assert.equal(await lookUp("read_family_todos"), "- Jim: Wash the car\n- Paint (later)");
   assert.equal(
     await lookUp("read_weather"),
     "Snow today (4.5 in). Highs 28 to 30, lows 12 to 15.\nEach day:\n" +
@@ -197,8 +194,8 @@ test("the lookups leave out what's over and what's done", async () => {
   );
   assert.equal(await lookUp("read_weather_alerts"), "- Winter Storm Watch: Tue 7 PM to Wed 1 PM");
   assert.equal(await lookUp("read_calendar", url, { search: "Trip" }), "- Wed to Fri, all day: Trip");
-  assert.equal(await lookUp("read_todos", url, { search: "jim" }), "- Jim: Wash the car");
-  assert.match(await lookUp("read_todos", `${url}/wrong`), /^Couldn't look that up/);
+  assert.equal(await lookUp("read_family_todos", url, { search: "jim" }), "- Jim: Wash the car");
+  assert.match(await lookUp("read_family_todos", "http://127.0.0.1:1"), /isn't running/);
 });
 
 test("the model gets the instructions, and only tools that read", async () => {
@@ -216,7 +213,7 @@ test("the model gets the instructions, and only tools that read", async () => {
 
 test("the model gets a second look when it forgot something", async () => {
   [modelTools, modelAnswers] = [
-    ["read_calendar", "read_todos"],
+    ["read_calendar", "read_family_todos"],
     ["Dentist Tue 3 PM. wash the car (Jim)", "Dentist, Trip, wash the car"],
   ];
   assert.match(await writeTestMessage(), /Dentist, Trip, wash the car$/);
@@ -229,7 +226,7 @@ test("the model gets a second look when it forgot something", async () => {
 test("a lookup that fails is called out, whatever the model says", async () => {
   [modelTools, modelAnswers] = [["read_calendar", "read_weather_alerts"], ["A quiet week"]];
   assert.match(
-    await writeTestMessage({}, `${url}/wrong`),
+    await writeTestMessage({}, { hubUrl: `${url}/wrong` }),
     /A quiet week\n\n\(Couldn't check: calendar, severe weather alerts\)$/,
   );
 });
@@ -244,18 +241,18 @@ async function writeFromPages(
   page: ToolResult = { ok: true, text: "Post: https://blog.example.com/new-post" },
 ) {
   const opened: unknown[] = [];
-  const tools = new ToolRegistry();
-  tools.register({
+  const fetchPage: Tool = {
     name: "fetch_page",
+    access: "everyone",
     description: "",
     inputSchema: {},
     needsApproval: false,
     linkInput: "url",
     call: async ({ url: link }) => (opened.push(link), page),
-  });
+  };
   [modelTools, modelLinks, modelAnswers, jobMayReadPages] = [[], links, [answer, answer], true];
   try {
-    return { opened, message: await writeTestMessage({ instructions }, url, tools) };
+    return { opened, message: await writeTestMessage({ instructions }, { extraTools: [fetchPage] }) };
   } finally {
     [modelLinks, jobMayReadPages] = [[], false];
   }
@@ -359,7 +356,7 @@ test("a calendar that couldn't be checked is called out, even when others could"
   const jim = { username: "jim", isShared: false, isBehind: false, events: [] };
   const people = { readCalendars: async () => [jim, { ...jim, username: "dani", isBehind: true }], username: "jim" };
   assert.match(
-    await writeTestMessage({}, `${url}/wrong`, new ToolRegistry(), people),
+    await writeTestMessage({}, { hubUrl: `${url}/wrong`, people }),
     /\(Couldn't check: the family calendar, Dani's calendar\)$/,
   );
 });

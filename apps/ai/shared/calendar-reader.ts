@@ -11,15 +11,6 @@ const MAX_LISTED_DAYS = 6;
 const MAX_LISTED_EVENTS = 100;
 const REPLY_TIMEOUT_MS = 10_000;
 
-export const CALENDAR_DESCRIPTION =
-  "Read the family calendar: the events coming up, with their days and times. " +
-  `It goes up to ${MAX_CALENDAR_DAYS} days ahead. For "when is the next dentist appointment", search for "dentist" with all ${MAX_CALENDAR_DAYS}.`;
-export const CONFLICTS_DESCRIPTION =
-  "Find calendar events that overlap. Always use this for conflicts, and never compare the times yourself. " +
-  "Back-to-back events, all-day events and ones of 6 hours or more don't count.";
-export const SEARCH_DESCRIPTION =
-  'Only the ones with this word in their name, like "Dani". Use it when you were asked about one person or one thing, and leave it out for everything';
-
 type CalendarEvent = { title: string; start_ts: string; end_ts: string; all_day: number; location: string | null };
 
 /**
@@ -42,10 +33,6 @@ export type PeopleOptions = {
  * Reads the family calendar from Family Hub, and the ones people added. Chats and jobs both use it. It can't change anything.
  */
 export class CalendarReader {
-  /**
-   * Calendars the last lookup couldn't check, like "Dani's calendar", when it did have others to go by
-   */
-  uncheckedCalendars: string[] = [];
   #familyHubUrl: string;
   #people: PeopleOptions | null;
 
@@ -57,33 +44,38 @@ export class CalendarReader {
   /**
    * @param days how many days, starting with today
    * @param search only events with this in their name; "" for all
-   * @returns the events' names, and all of them written out for the model
+   * @returns the events' names, all of them written out for the model, and calendars that couldn't be checked
    */
   async readEvents(
     { days, search }: { days: number; search: string },
     now: Date,
     signal: AbortSignal,
-  ): Promise<{ names: string[]; text: string }> {
+  ): Promise<{ names: string[]; text: string; unchecked: string[] }> {
     const wanted = search.trim().toLowerCase();
-    const { events: allEvents, note } = await this.#listEvents(days, now, signal);
+    const { events: allEvents, unchecked } = await this.#listEvents(days, now, signal);
     const events = allEvents.filter((event) => event.title.toLowerCase().includes(wanted));
     if (events.length === 0)
       return {
         names: [],
-        text: `Nothing on the calendar${wanted && ` with "${wanted}"`} for the next ${days} days.${note}`,
+        text: `Nothing on the calendar${wanted && ` with "${wanted}"`} for the next ${days} days.${describeUnchecked(unchecked)}`,
+        unchecked,
       };
     const lines = describeEvents(events, days > 7).map((line) => `- ${line}`);
     const hiddenCount = lines.length - MAX_LISTED_EVENTS;
     if (hiddenCount > 0)
       lines.splice(MAX_LISTED_EVENTS, hiddenCount, `(${hiddenCount} more. Ask for fewer days, or search for a word.)`);
-    return { names: events.map(({ title }) => title), text: lines.join("\n") + note };
+    return {
+      names: events.map(({ title }) => title),
+      text: lines.join("\n") + describeUnchecked(unchecked),
+      unchecked,
+    };
   }
 
   /**
-   * @returns the events that overlap, written out for the model
+   * @returns the events that overlap, written out for the model, and calendars that couldn't be checked
    */
-  async readConflicts(days: number, now: Date, signal: AbortSignal): Promise<string> {
-    const { events: allEvents, note } = await this.#listEvents(days, now, signal);
+  async readConflicts(days: number, now: Date, signal: AbortSignal): Promise<{ text: string; unchecked: string[] }> {
+    const { events: allEvents, unchecked } = await this.#listEvents(days, now, signal);
     const events = allEvents.filter((event) => !event.all_day);
     const conflicts = findConflicts(
       events.map(({ title, owner, start_ts, end_ts }) => ({
@@ -93,19 +85,23 @@ export class CalendarReader {
       })),
       days > 7,
     );
-    return (
-      (conflicts.length > 0
+    const text =
+      conflicts.length > 0
         ? conflicts.map((conflict) => `- ${conflict}`).join("\n")
-        : `No conflicts in the next ${days} days.`) + note
-    );
+        : `No conflicts in the next ${days} days.`;
+    return { text: text + describeUnchecked(unchecked), unchecked };
   }
 
   /**
    * The events that aren't over yet, in order.
    *
-   * @returns them, and a note for the model when someone's calendar couldn't be checked
+   * @returns them, and the calendars that couldn't be checked, like "Dani's calendar"
    */
-  async #listEvents(days: number, now: Date, signal: AbortSignal): Promise<{ events: ListedEvent[]; note: string }> {
+  async #listEvents(
+    days: number,
+    now: Date,
+    signal: AbortSignal,
+  ): Promise<{ events: ListedEvent[]; unchecked: string[] }> {
     const unchecked: string[] = [];
     const people = (await this.#people?.readCalendars()) ?? [];
     const familyEvents = await this.#fetchFamilyEvents(days, signal).catch((error: Error) => {
@@ -123,12 +119,11 @@ export class CalendarReader {
       );
       if (isBehind) unchecked.push(`${owner} calendar`);
     }
-    this.uncheckedCalendars = unchecked;
     return {
       events: events
         .filter((event) => (event.all_day ? event.end_ts.slice(0, 10) > today : new Date(event.end_ts) > now))
         .sort((first, second) => first.start_ts.localeCompare(second.start_ts)),
-      note: unchecked.map((name) => `\n(Couldn't check ${name}, so events on it may be missing.)`).join(""),
+      unchecked,
     };
   }
 
@@ -155,6 +150,10 @@ export class CalendarReader {
     if (!status.ok) throw new Error("the calendar isn't updating");
     return events;
   }
+}
+
+function describeUnchecked(names: string[]): string {
+  return names.map((name) => `\n(Couldn't check ${name}, so events on it may be missing.)`).join("");
 }
 
 /**

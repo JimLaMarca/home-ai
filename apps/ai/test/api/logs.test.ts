@@ -14,7 +14,7 @@ import {
 } from "../../api/logs.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
-const line = (o: object) => JSON.stringify(o) + "\n";
+const line = (o: object) => `${JSON.stringify(o)}\n`;
 writeFileSync(
   path.join(dir, "2026-01-01T10-00-00-000Z-aaaa1111.jsonl"),
   line({ ts: "2026-01-01T10:00:00.000Z", event: "run_start" }) +
@@ -24,7 +24,7 @@ writeFileSync(
 );
 writeFileSync(
   path.join(dir, "2026-01-02T10-00-00-000Z-bbbb2222.jsonl"),
-  line({ ts: "2026-01-02T10:00:00.000Z", event: "run_start" }) + '{"ts":"half a li',
+  `${line({ ts: "2026-01-02T10:00:00.000Z", event: "run_start" })}{"ts":"half a li`,
 );
 writeFileSync(path.join(dir, "notes.txt"), "not a log");
 writeFileSync(path.join(dir, "bad name!.jsonl"), "{}");

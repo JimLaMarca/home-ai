@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { ToolError } from "../../shared/tool-error.ts";
 
 // Apple Reminders, through reminders-cli. This is plumbing, never a tool: the model can't call
 // it. Tools like grocery-list wrap it with their own rules, and this file adds one more that no
@@ -22,7 +23,7 @@ export type RunReminders = (args: string[]) => Promise<string>;
 /**
  * A failure with a message that's fine to pass on to the model.
  */
-export class RemindersError extends Error {}
+export class RemindersError extends ToolError {}
 
 /**
  * The lists home-ai may touch, from HOME_AI_REMINDERS_LISTS ("Groceries, Hardware store").

@@ -1,4 +1,5 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolSettings } from "../config.ts";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
 import type { AppUsage, ServerStatus } from "../../../src/http/protocol.ts";
 import { formatDisk, formatMemory, formatUptime } from "../../../src/server-status/format.ts";
 import { readServerStatus } from "../../../src/server-status/read-status.ts";
@@ -8,29 +9,27 @@ import { readServerStatus } from "../../../src/server-status/read-status.ts";
  * commands it runs are fixed, so the model can't use it to run anything else. Admins only, since
  * it names the apps that are open.
  */
-export function registerCheckServer(server: McpServer): void {
-  server.registerTool(
-    "check_server",
-    {
-      description:
-        "Check how the server (the computer you run on) is doing right now: CPU, memory, disk space, battery, uptime, " +
-        "whether Ollama, Kitchen and Family Hub are running, and which apps use the most. Use it for questions like " +
-        "'how is the server doing?', 'why is it slow?' or 'is it plugged in?'. It only looks and can't fix or close anything. " +
-        "It knows nothing about the past. Answer in a few plain sentences, and start with the problems if there are any. " +
-        "If there are none, say it's doing fine; don't invent concerns.",
-      annotations: { readOnlyHint: true },
-      _meta: { "home-ai/admin-only": true },
-      inputSchema: {},
+export function createCheckServerTool(
+  settings: Pick<ToolSettings, "ollamaHost" | "mealieUrl" | "familyHubUrl">,
+): ToolDefinition {
+  return defineTool({
+    name: "check_server",
+    description:
+      "Check how the server (the computer you run on) is doing right now: CPU, memory, disk space, battery, uptime, " +
+      "whether Ollama, Kitchen and Family Hub are running, and which apps use the most. Use it for questions like " +
+      "'how is the server doing?', 'why is it slow?' or 'is it plugged in?'. It only looks and can't fix or close anything. " +
+      "It knows nothing about the past. Answer in a few plain sentences, and start with the problems if there are any. " +
+      "If there are none, say it's doing fine; don't invent concerns.",
+    access: "admin",
+    changesThings: false,
+    jobLabel: "server check",
+    failure: "Couldn't check the server",
+    input: {},
+    async run() {
+      const { ollamaHost: ollamaUrl, mealieUrl: kitchenUrl, familyHubUrl } = settings;
+      return JSON.stringify(describeStatus(await readServerStatus({ ollamaUrl, kitchenUrl, familyHubUrl })), null, 1);
     },
-    async () => {
-      const status = await readServerStatus({
-        ollamaUrl: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
-        kitchenUrl: process.env.HOME_AI_MEALIE_URL ?? "http://127.0.0.1:9000",
-        familyHubUrl: process.env.HOME_AI_FAMILY_HUB_URL ?? "http://127.0.0.1:8137",
-      });
-      return { content: [{ type: "text", text: JSON.stringify(describeStatus(status), null, 1) }] };
-    },
-  );
+  });
 }
 
 /**

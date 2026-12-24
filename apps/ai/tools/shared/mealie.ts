@@ -1,3 +1,5 @@
+import { ToolError } from "../../shared/tool-error.ts";
+
 /**
  * How long Mealie gets to read a web page.
  */
@@ -42,13 +44,12 @@ export type PlannedMeal = {
 /**
  * A Kitchen problem the model can pass on to the user, in plain words.
  */
-export class KitchenError extends Error {}
+export class KitchenError extends ToolError {}
 
 /**
- * Marks a tool as part of Kitchen, so only people who can open Kitchen get it (see
- * harness/registry.ts). Every tool that uses Mealie needs this.
+ * What every tool that uses Mealie has in common. Only people who can open Kitchen get it.
  */
-export const KITCHEN_TOOL = { "home-ai/app": "kitchen" };
+export const KITCHEN_TOOL = { access: { app: "kitchen" }, failure: "Something went wrong with Kitchen" };
 
 /**
  * The few things the AI may do in Mealie, through its own account. There's nothing here to
@@ -200,24 +201,4 @@ export function getIngredientLines(recipe: Recipe): string[] {
 
 export function getIngredientText(ingredient: Ingredient): string {
   return (ingredient.display || ingredient.note || "").trim();
-}
-
-/**
- * Mealie, using the address and token the harness passes to the tool server.
- */
-export function connectToMealie(): Mealie {
-  return new Mealie(process.env.HOME_AI_MEALIE_URL ?? "http://127.0.0.1:9000", process.env.HOME_AI_KITCHEN_TOKEN ?? "");
-}
-
-/**
- * Runs a Kitchen tool's work and turns the result, or the failure, into an MCP reply.
- */
-export async function replyFromKitchen(work: () => Promise<string>) {
-  try {
-    return { content: [{ type: "text" as const, text: await work() }] };
-  } catch (error) {
-    const message =
-      error instanceof KitchenError ? error.message : `Something went wrong with Kitchen: ${(error as Error).message}`;
-    return { content: [{ type: "text" as const, text: message }], isError: true };
-  }
 }

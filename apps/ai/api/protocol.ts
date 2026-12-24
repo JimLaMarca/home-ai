@@ -27,9 +27,20 @@ export type ChatEvent =
       args: Record<string, unknown>;
       preview?: string;
       link?: string;
+      /**
+       * no "allow for this chat", because every single call needs its own OK
+       */
+      askEveryTime?: boolean;
     }
   | { type: "approval_result"; id: string; outcome: ApprovalOutcome; message?: string }
-  | { type: "answer"; text: string }
+  | {
+      type: "answer";
+      text: string;
+      /**
+       * the links in it that may be clickable: ones you typed, or a tool returned
+       */
+      links: string[];
+    }
   | { type: "info"; text: string; runId?: string }
   | { type: "error"; message: string; busy?: boolean };
 

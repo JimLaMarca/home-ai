@@ -1,3 +1,4 @@
+import { ToolError } from "../shared/tool-error.ts";
 import { z } from "zod";
 import { dropUsedNotes, JobStore, ProgressStore } from "./job-files.ts";
 import { dateSchema, describeJob, isSameName, timeSchema, WEEKDAYS, type Job, type JobDetails } from "./job.ts";
@@ -11,7 +12,7 @@ export const jobNameSchema = z.string().trim().min(1).max(60);
 /**
  * A job problem in plain words, for the user or for the model to pass on.
  */
-export class JobError extends Error {}
+export class JobError extends ToolError {}
 
 export type AddInput = {
   name: string;
@@ -119,16 +120,19 @@ export class JobEditor {
 
   /**
    * Shows only the lines that change, for the approval card.
+   *
+   * @returns those lines, and the whole job as it would be
    */
-  describeChange(input: ChangeInput): string {
+  describeChange(input: ChangeInput): { summary: string; job: Job } {
+    const job = this.#buildChanged(input);
     const before = describeJob(this.get(input.job));
-    const after = describeJob(this.#buildChanged(input));
+    const after = describeJob(job);
     const removed = before.filter((line) => !after.includes(line)).map((line) => `- ${line}`);
     const added = after.filter((line) => !before.includes(line)).map((line) => `+ ${line}`);
     // Moving lines around doesn't add or remove any, so then the whole new version is shown.
-    return removed.length + added.length > 0
-      ? [...removed, ...added].join("\n")
-      : `The new order:\n${after.join("\n")}`;
+    const summary =
+      removed.length + added.length > 0 ? [...removed, ...added].join("\n") : `The new order:\n${after.join("\n")}`;
+    return { summary, job };
   }
 
   change(input: ChangeInput): string {

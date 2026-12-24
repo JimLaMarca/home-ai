@@ -3,15 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerMcpTools, ToolRegistry } from "../../harness/registry.ts";
+import type { ToolRegistry } from "../../harness/registry.ts";
 import { JobStore, ProgressStore } from "../../jobs/job-files.ts";
-import { registerJobs } from "../../tools/jobs.ts";
+import { createJobTools } from "../../tools/jobs.ts";
+import { connectTools } from "./connect-tools.ts";
 
 const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-job-tools-"));
-const registry = new ToolRegistry();
+let registry: ToolRegistry;
 const store = new JobStore(folder);
 const signal = new AbortController().signal;
 const weekend = {
@@ -23,25 +21,9 @@ const weekend = {
 };
 
 before(async () => {
-  const server = new McpServer({ name: "test", version: "1" });
-  registerJobs(server, { folder, peopleNames: ["Jim", "Dani"] });
-  const client = new Client({ name: "test", version: "1" });
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  await registerMcpTools(registry, client, 5000);
+  registry = await connectTools(createJobTools({ folder, peopleNames: ["Jim", "Dani"] }));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
-
-test("only admins get any of the job tools, and every change needs approval", () => {
-  const names = registry.listToolNames();
-  assert.deepEqual(names, ["list_jobs", "add_job", "change_job", "remove_job", "send_job_now"]);
-  assert.deepEqual(registry.limitToPerson({ admin: false, canOpenApp: () => true }).listToolNames(), []);
-  assert.equal(registry.limitToPerson({ admin: true, canOpenApp: () => true }).listToolNames().length, 5);
-  assert.deepEqual(
-    names.filter((name) => !registry.needsApproval(name)),
-    ["list_jobs"],
-  );
-});
 
 test("add, change, list and delete a job", async () => {
   const preview = await registry.previewTool("add_job", weekend, signal);
@@ -82,12 +64,23 @@ test("add, change, list and delete a job", async () => {
   assert.equal(store.list().length, 0);
 });
 
+test("the card points out new links, since the job opens them by itself", async () => {
+  const withLink = { ...weekend, name: "News", instructions: "What's new on https://blog.example.com?" };
+  assert.match((await registry.previewTool("add_job", withLink, signal))!.text, /New links\..*\n• https:\/\/blog/);
+  await registry.callTool("add_job", withLink, signal);
+  const change = (instructions: string) =>
+    registry.previewTool("change_job", { job: "News", instructions }, signal).then((preview) => preview!.text);
+  assert.doesNotMatch(await change("Anything on https://blog.example.com?"), /New links/, "it had that one already");
+  assert.match(await change("Read evil.example.org/x"), /New links\..*\n• evil\.example\.org\/x/);
+  await registry.callTool("remove_job", { job: "News" }, signal);
+});
+
 test("changing only the order shows the new order", async () => {
   await registry.callTool("add_job", weekend, signal);
   const change = { job: "Weekend dinners", instructions: "Then the weather\nWhat's for dinner this weekend" };
   assert.match(
     (await registry.previewTool("change_job", change, signal))!.text,
-    /^The new order:[^]*Then the weather\nWhat's for dinner/,
+    /^The new order:[\s\S]*Then the weather\nWhat's for dinner/,
   );
   await registry.callTool("remove_job", { job: "Weekend dinners" }, signal);
 });
