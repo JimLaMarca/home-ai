@@ -176,4 +176,4 @@ Every question went through home-ai's real agent loop, with the real tools and s
 temperature 0. Pages, recipes and sheets were read once and replayed, so every setup saw the same
 text. Tools that change something only pretended to. Memory was read every second by a separate
 process. "Locked memory" is what macOS can't swap out, for the whole computer.
-[README.md](README.md) explains how to run it again.
+The benchmark code was removed afterwards. It's still in the git history, under `bench/`.

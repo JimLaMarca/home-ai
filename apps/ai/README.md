@@ -59,8 +59,7 @@ top of the model. Run this, then quit and reopen Ollama. It lasts until the Mac 
 launchctl setenv LLAMA_ARG_CACHE_RAM 4096
 ```
 
-`bench/REPORT.md` has the measurements behind these choices, and `bench/README.md` explains how to test
-another model.
+[MODEL-REPORT.md](MODEL-REPORT.md) has the measurements behind these choices.
 
 The model doesn't have to run in Ollama. Anything that speaks the OpenAI chat format works, like oMLX
 or LM Studio: set `HOME_AI_MODEL_API=openai` and `HOME_AI_MODEL_URL` to where it runs. `harness/model-client.ts`

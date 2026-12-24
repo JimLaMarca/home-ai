@@ -12,6 +12,4 @@ export const kitchenConfig = {
   proxyIp: "172.30.87.1",
   // Lets Mealie use the home login. `npm run kitchen:up` makes it and saves it in .env.
   loginSecret: process.env.HOME_AI_KITCHEN_LOGIN_SECRET || null,
-  // Only for `npm run kitchen:import`.
-  apiToken: process.env.MEALIE_API_TOKEN || null,
 };

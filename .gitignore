@@ -5,7 +5,3 @@ node_modules/
 .env
 /data/
 /certs/
-
-# The benchmark: your questions, recorded tool results and answers stay on this computer
-/bench/private/
-/bench/results/

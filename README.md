@@ -81,7 +81,7 @@ account, and new passwords, still come from `npm run user`.
 src/          the home server: login, home page, gateway, app list
 web/          the home and login pages; web/shared is for every app's pages
 apps/ai/      the AI
-apps/kitchen/ Mealie's setup and the recipe import
+apps/kitchen/ Mealie's setup
 scripts/      certificates, accounts, development
 data/         accounts, logins, Mealie's recipes and photos (never in git)
 ```
