@@ -21,7 +21,8 @@ async function askGovee(key: string, apiPath: string, body?: unknown): Promise<R
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
   });
-  if (response.status === 401 || response.status === 403) throw new Error("Govee didn't accept the key in HOME_AI_GOVEE_KEY");
+  if (response.status === 401 || response.status === 403)
+    throw new Error("Govee didn't accept the key in HOME_AI_GOVEE_KEY");
   if (!response.ok) throw new Error(`Govee answered with an error (${response.status})`);
   return (await response.json()) as Record<string, unknown>;
 }
@@ -30,19 +31,27 @@ async function askGovee(key: string, apiPath: string, body?: unknown): Promise<R
  * Picks the devices that measure a room, out of everything in the Govee account (lights, plugs…).
  */
 export function findRoomSensors(devices: GoveeDevice[]): GoveeDevice[] {
-  return devices.filter((device) => device.capabilities?.some(({ instance }) => instance === "sensorTemperature" || instance === "sensorHumidity"));
+  return devices.filter((device) =>
+    device.capabilities?.some(({ instance }) => instance === "sensorTemperature" || instance === "sensorHumidity"),
+  );
 }
 
 /**
  * Reads one sensor's numbers out of Govee's answer. A sensor that hasn't reported has an empty value.
  */
 export function parseReading(name: string, capabilities: Capability[]): RoomReading {
-  const getValue = (instance: string) => capabilities.find((capability) => capability.instance === instance)?.state?.value;
+  const getValue = (instance: string) =>
+    capabilities.find((capability) => capability.instance === instance)?.state?.value;
   const getNumber = (instance: string) => {
     const value = getValue(instance);
     return typeof value === "number" ? value : null;
   };
-  return { name, temperatureF: getNumber("sensorTemperature"), humidity: getNumber("sensorHumidity"), isOnline: getValue("online") !== false };
+  return {
+    name,
+    temperatureF: getNumber("sensorTemperature"),
+    humidity: getNumber("sensorHumidity"),
+    isOnline: getValue("online") !== false,
+  };
 }
 
 /**
@@ -53,7 +62,9 @@ export async function readRooms(key: string): Promise<RoomReading[]> {
   const sensors = findRoomSensors(data ?? []);
   return Promise.all(
     sensors.map(async ({ sku, device, deviceName }) => {
-      const reply = (await askGovee(key, "/device/state", { requestId: randomUUID(), payload: { sku, device } })) as { payload?: { capabilities?: Capability[] } };
+      const reply = (await askGovee(key, "/device/state", { requestId: randomUUID(), payload: { sku, device } })) as {
+        payload?: { capabilities?: Capability[] };
+      };
       return parseReading(deviceName, reply.payload?.capabilities ?? []);
     }),
   );

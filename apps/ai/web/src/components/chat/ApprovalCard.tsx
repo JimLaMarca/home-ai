@@ -2,8 +2,8 @@ import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
-import { describeCalendarDate } from "../../../../shared/calendar-date";
-import type { ApprovalDecision } from "../../api/client";
+import { describeCalendarDate } from "../../../../shared/calendar-date.ts";
+import type { ApprovalAnswer } from "../../../../api/protocol.ts";
 import type { TranscriptEntry } from "../../hooks/useChat";
 import { ChangePreview } from "./ChangePreview";
 import { ChangeRequestField } from "./ChangeRequestField";
@@ -12,7 +12,7 @@ type ApprovalEntry = Extract<TranscriptEntry, { kind: "approval" }>;
 
 type ApprovalCardProps = {
   entry: ApprovalEntry;
-  onAnswer: (approvalId: string, decision: ApprovalDecision, message?: string) => void;
+  onAnswer: (approvalId: string, answer: ApprovalAnswer) => void;
 };
 
 const OUTCOME_TEXT: Record<string, string> = {
@@ -30,7 +30,7 @@ const OUTCOME_TEXT: Record<string, string> = {
  */
 export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
   const isOpen = entry.state === "waiting" || entry.state === "sending";
-  const answer = (decision: ApprovalDecision) => onAnswer(entry.approvalId, decision);
+  const send = (answer: ApprovalAnswer) => onAnswer(entry.approvalId, answer);
 
   return (
     <Box
@@ -52,29 +52,58 @@ export function ApprovalCard({ entry, onAnswer }: ApprovalCardProps) {
       {entry.preview ? <ChangePreview text={entry.preview} /> : <ToolArguments args={entry.args} />}
 
       {isOpen && entry.link !== undefined && (
-        <Box sx={{ marginTop: 1, color: "text.secondary" }}>You didn't type this link. Opening it sends the whole address to that site, so check that it has nothing private in it.</Box>
+        <Box sx={{ marginTop: 1, color: "text.secondary" }}>
+          You didn't type this link. Opening it sends the whole address to that site, so check that it has nothing
+          private in it.
+        </Box>
       )}
 
       {isOpen ? (
         <>
           <Stack direction="row" spacing={1} sx={{ marginTop: 1.5, flexWrap: "wrap", rowGap: 1 }}>
-            <Button size="small" variant="contained" color="success" disabled={entry.state === "sending"} onClick={() => answer("approve")}>
+            <Button
+              size="small"
+              variant="contained"
+              color="success"
+              disabled={entry.state === "sending"}
+              onClick={() => send({ decision: "approve" })}
+            >
               Approve
             </Button>
-            {entry.link === undefined && (
-              <Button size="small" variant="outlined" disabled={entry.state === "sending"} onClick={() => answer("allow_for_chat")}>
+            {entry.link === undefined && !entry.askEveryTime && (
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={entry.state === "sending"}
+                onClick={() => send({ decision: "allow_for_chat" })}
+              >
                 Allow for this chat
               </Button>
             )}
-            <Button size="small" color="inherit" disabled={entry.state === "sending"} onClick={() => answer("decline")}>
+            <Button
+              size="small"
+              color="inherit"
+              disabled={entry.state === "sending"}
+              onClick={() => send({ decision: "decline" })}
+            >
               Cancel
             </Button>
           </Stack>
-          <ChangeRequestField disabled={entry.state === "sending"} onSend={(message) => onAnswer(entry.approvalId, "change", message)} />
+          <ChangeRequestField
+            disabled={entry.state === "sending"}
+            onSend={(message) => send({ decision: "change", message })}
+          />
         </>
       ) : (
-        <Box sx={{ marginTop: 1, color: entry.state === "approved" || entry.state === "allowed_for_chat" ? "success.main" : "text.secondary" }}>
-          {entry.link !== undefined && entry.state === "declined" ? "✗ Cancelled, the link wasn't opened" : OUTCOME_TEXT[entry.state]}
+        <Box
+          sx={{
+            marginTop: 1,
+            color: entry.state === "approved" || entry.state === "allowed_for_chat" ? "success.main" : "text.secondary",
+          }}
+        >
+          {entry.link !== undefined && entry.state === "declined"
+            ? "✗ Cancelled, the link wasn't opened"
+            : OUTCOME_TEXT[entry.state]}
           {entry.changeRequest && `: "${entry.changeRequest}"`}
         </Box>
       )}
@@ -99,7 +128,9 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
               ))}
             </Box>
           ) : (
-            <Box sx={{ paddingLeft: "2ch" }}>{typeof value === "string" ? describeCalendarDate(value) : JSON.stringify(value)}</Box>
+            <Box sx={{ paddingLeft: "2ch" }}>
+              {typeof value === "string" ? describeCalendarDate(value) : JSON.stringify(value)}
+            </Box>
           )}
         </Box>
       ))}

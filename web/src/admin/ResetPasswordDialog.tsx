@@ -1,7 +1,7 @@
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { CreatedLink } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { LinkDialog } from "./LinkDialog";
 
 type ResetPasswordDialogProps = {
@@ -18,10 +18,15 @@ export function ResetPasswordDialog({ username, onCreate, onClose }: ResetPasswo
   if (created) return <LinkDialog link={created} onClose={onClose} />;
 
   return (
-    <ActionDialog title={`Reset ${username}'s password?`} confirmLabel="Make link" onConfirm={async () => setCreated(await onCreate())} onClose={onClose}>
+    <ActionDialog
+      title={`Reset ${username}'s password?`}
+      confirmLabel="Make link"
+      onConfirm={async () => setCreated(await onCreate())}
+      onClose={onClose}
+    >
       <Typography>
-        You get a link to send them, for picking a new password. When they use it, they're signed out on every other device. Their old password
-        works until then.
+        You get a link to send them, for picking a new password. When they use it, they're signed out on every other
+        device. Their old password works until then.
       </Typography>
     </ActionDialog>
   );

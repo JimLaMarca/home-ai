@@ -1,36 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type Status } from "../api/client";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { readSignedInReply } from "#shared/request.ts";
+import { aiApi } from "../api/client";
+
+const BUSY_REFRESH_MS = 3000;
+
+export const statusQuery = queryOptions({
+  queryKey: ["status"],
+  queryFn: () => readSignedInReply(aiApi.status.$get()),
+});
 
 /**
- * The server's status: the model, its tools, and your current run. Loads on mount.
- *
- * @returns the status (null until it loads), setStatus, any error, and refreshStatus to load it
- *   again
+ * The server's status: the model, its tools, and your current chat.
  */
 export function useStatus() {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const refreshStatus = useCallback(async () => {
-    try {
-      setStatus(await api.getStatus());
-      setError(null);
-    } catch (requestError) {
-      setError((requestError as Error).message);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshStatus();
-  }, [refreshStatus]);
-
-  // A page opened mid-answer doesn't get that reply, so keep checking until the server is free.
-  const isBusy = status?.busy ?? false;
-  useEffect(() => {
-    if (!isBusy) return;
-    const timer = setInterval(() => void refreshStatus(), 3000);
-    return () => clearInterval(timer);
-  }, [isBusy, refreshStatus]);
-
-  return { status, setStatus, error, refreshStatus };
+  return useQuery({
+    ...statusQuery,
+    // A page opened mid-answer doesn't get that reply, so keep checking until the server is free.
+    refetchInterval: ({ state }) => (state.data?.busy ? BUSY_REFRESH_MS : false),
+  });
 }

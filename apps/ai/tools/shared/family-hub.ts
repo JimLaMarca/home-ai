@@ -1,30 +1,35 @@
+import { ToolError } from "../../shared/tool-error.ts";
+
 /**
  * The longest to-do Family Hub takes, with the person's name in front.
  */
 export const MAX_TODO_LENGTH = 120;
 
 /**
- * Marks a tool as part of Family Hub, so only people who can open Family Hub get it (see
- * harness/registry.ts).
+ * What every tool that uses Family Hub has in common. Only people who can open Family Hub get it.
  */
-export const FAMILY_HUB_TOOL = { "home-ai/app": "family-hub" };
+export const FAMILY_HUB_TOOL = { access: { app: "family-hub" }, failure: "Something went wrong with Family Hub" };
 
 /**
  * A Family Hub problem the model can pass on to the user, in plain words.
  */
-export class FamilyHubError extends Error {}
+export class FamilyHubError extends ToolError {}
 
 /**
  * A room's Govee sensor. stale means the reading is old.
  */
 export type Room = { name: string; temp_f: number | null; humidity: number | null; stale: boolean };
 
-type Todo = { title: string; done_at: string | null };
+type Bucket = "now" | "soon" | "later";
 
 /**
- * The few things the AI may do in Family Hub: read the shared to-do list and add to it, and read
- * the room temperatures. There's
- * nothing here to check off, change or delete to-dos.
+ * Something that's still to do, like "Jim: Wash the car".
+ */
+export type Todo = { title: string; when: Bucket };
+
+/**
+ * The few things the AI may do in Family Hub: read the shared to-do list and add to it, and read the room
+ * temperatures. There's nothing here to check off, change or delete to-dos.
  */
 export class FamilyHub {
   #baseUrl: string;
@@ -34,11 +39,14 @@ export class FamilyHub {
   }
 
   /**
-   * @returns what's still to do, like "Jim: Wash the car", soonest first
+   * @returns what's still to do, soonest first
    */
-  async listTodos(): Promise<string[]> {
-    const { buckets } = await this.#send<{ buckets: Record<"now" | "soon" | "later", Todo[]> }>("GET", "/api/todos");
-    return [...buckets.now, ...buckets.soon, ...buckets.later].filter((todo) => todo.done_at === null).map((todo) => todo.title);
+  async listTodos(): Promise<Todo[]> {
+    type SavedTodo = { title: string; done_at: string | null };
+    const { buckets } = await this.#send<{ buckets: Record<Bucket, SavedTodo[]> }>("GET", "/api/todos");
+    return (["now", "soon", "later"] as const).flatMap((when) =>
+      buckets[when].filter((todo) => todo.done_at === null).map(({ title }) => ({ title, when })),
+    );
   }
 
   async addTodo(title: string): Promise<void> {
@@ -49,7 +57,10 @@ export class FamilyHub {
    * @throws FamilyHubError if there are no readings, like without a Govee key
    */
   async listRooms(): Promise<Room[]> {
-    const { available, rooms = [] } = await this.#send<{ available: boolean; rooms?: Room[] }>("GET", "/api/tiles/climate");
+    const { available, rooms = [] } = await this.#send<{ available: boolean; rooms?: Room[] }>(
+      "GET",
+      "/api/tiles/climate",
+    );
     if (!available || rooms.length === 0) throw new FamilyHubError("Family Hub has no room temperatures right now.");
     return rooms;
   }
@@ -69,11 +80,4 @@ export class FamilyHub {
     if (!response.ok) throw new FamilyHubError(`Family Hub answered with an error (${response.status}).`);
     return (await response.json()) as Reply;
   }
-}
-
-/**
- * Family Hub, using the address the harness passes to the tool server.
- */
-export function connectToFamilyHub(): FamilyHub {
-  return new FamilyHub(process.env.HOME_AI_FAMILY_HUB_URL ?? "http://127.0.0.1:8137");
 }

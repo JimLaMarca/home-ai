@@ -5,7 +5,14 @@ import { mock, test } from "node:test";
 import { openAccountDatabase } from "../../src/auth/account-database.ts";
 import { getPasswordProblem } from "../../src/auth/account-rules.ts";
 import { Auth } from "../../src/auth/auth.ts";
-import { buildSessionCookie, readCookie, SESSION_COOKIE, SESSION_TTL_MS } from "../../src/auth/session-cookie.ts";
+import {
+  buildSessionCookies,
+  findCookieDomainProblem,
+  readCookie,
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+} from "../../src/auth/session-cookie.ts";
+import { SignInLimits } from "../../src/auth/sign-in-limits.ts";
 import { UserError, UserStore } from "../../src/auth/users.ts";
 import { makeTestAccounts, PASSWORD as PW } from "./test-accounts.ts";
 
@@ -86,7 +93,12 @@ test("accounts and sign-ins survive a restart", async () => {
 
   const accounts = await openAccountDatabase(folder);
   const restarted = new Auth({ accounts, users: new UserStore(accounts), alwaysRequired: false });
-  assert.deepEqual(await restarted.identify(cookie(signedIn.token)), { required: true, user: "jim", admin: true, apps: ["ai"] });
+  assert.deepEqual(await restarted.identify(cookie(signedIn.token)), {
+    required: true,
+    user: "jim",
+    admin: true,
+    apps: ["ai"],
+  });
 });
 
 test("a changed, unsigned or nonsense cookie doesn't sign anyone in", async () => {
@@ -138,17 +150,27 @@ test("a removed user's sessions stop working", async () => {
   assert.equal((await auth.identify(cookie(r.token))).user, null);
 });
 
-test("5 wrong tries lock out that IP, and that username from any IP", async () => {
+test("5 wrong tries lock out that person on that address, and nobody else", async () => {
   const { auth, users } = await setup();
   await users.add("jim", PW);
   await users.add("sam", PW);
-  for (let i = 0; i < 5; i++) assert.equal((await auth.login("9.9.9.9", "jim", "wrong password!")).ok, false);
+  for (let attempt = 0; attempt < 5; attempt++) await auth.login("9.9.9.9", "jim", "wrong password!");
+  const locked = await auth.login("9.9.9.9", "jim", PW);
+  assert.equal(!locked.ok && locked.status, 429);
+  assert.equal((await auth.login("8.8.8.8", "jim", PW)).ok, true, "a stranger can't lock jim out elsewhere");
+  assert.equal((await auth.login("9.9.9.9", "sam", PW)).ok, true, "someone else behind that address");
+});
 
-  const sameIp = await auth.login("9.9.9.9", "sam", PW);
-  assert.equal(!sameIp.ok && sameIp.status, 429);
-  const sameUser = await auth.login("8.8.8.8", "jim", PW);
-  assert.equal(!sameUser.ok && sameUser.status, 429);
-  assert.equal((await auth.login("8.8.8.8", "sam", PW)).ok, true);
+test("one address can't go through many accounts, and many addresses can't gang up on one", async () => {
+  const limits = new SignInLimits();
+  const countAllowed = async (tries: [string, string][]) => {
+    let allowed = 0;
+    for (const [address, username] of tries) if ((await limits.countTry(address, username)) === null) allowed++;
+    return allowed;
+  };
+  const numbers = Array.from({ length: 150 }, (_, index) => String(index));
+  assert.equal(await countAllowed(numbers.map((number) => ["1.1.1.1", `person${number}`])), 30);
+  assert.equal(await countAllowed(numbers.map((number) => [`10.0.0.${number}`, "jim"])), 100);
 });
 
 test("the lockout lifts after 15 minutes", async () => {
@@ -195,7 +217,10 @@ test("the list has everyone, even past 100 accounts", async () => {
   await users.add("jim", PW);
   const { internalAdapter } = await accounts.$context;
   for (let index = 0; index < 120; index++) {
-    await internalAdapter.createUser({ username: `p${index}`, name: "p", email: `p${index}@home.local`, admin: false }, { method: "admin" });
+    await internalAdapter.createUser(
+      { username: `p${index}`, name: "p", email: `p${index}@home.local`, admin: false },
+      { method: "admin" },
+    );
   }
   assert.equal((await users.list()).length, 121);
 });
@@ -208,11 +233,26 @@ test("weak and oversized passwords are refused", () => {
 });
 
 test("cookies: HttpOnly and SameSite always, Secure over HTTPS", () => {
-  const plain = buildSessionCookie("tok", false, 60);
+  const [plain] = buildSessionCookies("tok", { secure: false }) as [string];
   assert.match(plain, /HttpOnly/);
   assert.match(plain, /SameSite=Strict/);
   assert.doesNotMatch(plain, /Secure/);
-  assert.match(buildSessionCookie("tok", true, 60), /; Secure$/);
+  assert.match(buildSessionCookies("tok", { secure: true })[0]!, /; Secure$/);
   assert.equal(readCookie(`a=1; ${SESSION_COOKIE}=xyz; b=2`, SESSION_COOKIE), "xyz");
   assert.equal(readCookie(undefined, SESSION_COOKIE), undefined);
+});
+
+test("a login cookie for a whole domain also clears the one from before", () => {
+  const [old, shared] = buildSessionCookies("tok", { secure: true, cookieDomain: "example.com" }) as [string, string];
+  assert.match(old, /^home_ai_session=;.*Max-Age=0/);
+  assert.doesNotMatch(old, /Domain/);
+  assert.match(shared, /^home_ai_session=tok;.*Domain=example\.com/);
+});
+
+test("apps with names of their own need a cookie domain that covers them", () => {
+  const names = ["home.example.com", "kitchen.example.com"];
+  assert.equal(findCookieDomainProblem(["mac.local", "mac.local"], ""), null);
+  assert.match(findCookieDomainProblem(names, "")!, /Set HOME_AI_COOKIE_DOMAIN/);
+  assert.equal(findCookieDomainProblem(names, "example.com"), null);
+  assert.match(findCookieDomainProblem([...names, "badexample.com"], "example.com")!, /badexample\.com isn't on it/);
 });

@@ -3,7 +3,8 @@
   // (type stripping), so tsc is only a type checker here. Each browser app has its own
   // tsconfig.json in its web folder.
   "compilerOptions": {
-    "target": "ES2023",
+    "target": "ES2024",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,

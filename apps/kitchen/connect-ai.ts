@@ -12,7 +12,12 @@ const username = process.argv[2] ?? "home-ai";
 
 try {
   const password = await promptHidden(`Kitchen password for ${username}: `);
-  await connectAiAccount({ mealieUrl: kitchenConfig.mealieUrl, username, password, envFile: path.join(projectRoot, ".env") });
+  await connectAiAccount({
+    mealieUrl: kitchenConfig.mealieUrl,
+    username,
+    password,
+    envFile: path.join(projectRoot, ".env"),
+  });
   console.log("The AI can use Kitchen now. Its token is saved in .env, and the password isn't saved anywhere.");
   console.log("Restart the home server (npm start) to use it.");
 } catch (error) {

@@ -2,9 +2,10 @@ import ICAL from "ical.js";
 import type { CalendarEvent } from "./calendar-event.ts";
 
 /**
- * Stops a broken repeat rule, like "every second", from running forever. Every day for 50 years fits.
+ * How many dates to work out for all repeating events together, so one calendar can't keep home-ai busy. That's
+ * under a second of work, and enough for 16 events that repeated every day for 10 years.
  */
-const MAX_REPEATS = 20_000;
+const MAX_REPEATS = 60_000;
 const MAX_EVENTS = 10_000;
 
 /**
@@ -22,9 +23,11 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
   const events: CalendarEvent[] = [];
   const addEvent = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
     if (events.length >= MAX_EVENTS || end.toJSDate() < from || start.toJSDate() > to) return;
-    if (!isCancelled(item.component) && !hasDeclined(item.component, ownerEmail)) events.push(buildEvent(item, start, end));
+    if (!isCancelled(item.component) && !hasDeclined(item.component, ownerEmail))
+      events.push(buildEvent(item, start, end));
   };
 
+  let repeatsLeft = MAX_REPEATS;
   for (const component of mainEvents) {
     if (!component.hasProperty("dtstart")) continue;
     const uid = String(component.getFirstPropertyValue("uid") ?? "");
@@ -34,8 +37,9 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
       addEvent(event, event.startDate, event.endDate);
       continue;
     }
+    if (repeatsTooOften(component)) continue;
     const dates = event.iterator();
-    for (let count = 0; count < MAX_REPEATS; count++) {
+    while (repeatsLeft-- > 0) {
       const date = dates.next();
       if (!date || date.toJSDate() > to) break;
       const { item, startDate, endDate } = event.getOccurrenceDetails(date);
@@ -48,6 +52,16 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
     addEvent(event, event.startDate, event.endDate);
   }
   return events;
+}
+
+/**
+ * Nobody has an event every second or minute. Only broken or harmful calendars do.
+ */
+function repeatsTooOften(component: ICAL.Component): boolean {
+  return component.getAllProperties("rrule").some((rule) => {
+    const { freq } = rule.getFirstValue() as ICAL.Recur;
+    return freq === "SECONDLY" || freq === "MINUTELY";
+  });
 }
 
 /**
@@ -78,7 +92,9 @@ function splitEvents(components: ICAL.Component[]): [ICAL.Component[], Map<strin
  * Google names someone's main calendar after their email address, which tells which invites are theirs.
  */
 function findOwnerEmail(calendar: ICAL.Component): string | null {
-  const name = String(calendar.getFirstPropertyValue("x-wr-calname") ?? "").trim().toLowerCase();
+  const name = String(calendar.getFirstPropertyValue("x-wr-calname") ?? "")
+    .trim()
+    .toLowerCase();
   return name.includes("@") ? name : null;
 }
 
@@ -89,7 +105,9 @@ function isCancelled(component: ICAL.Component): boolean {
 function hasDeclined(component: ICAL.Component, ownerEmail: string | null): boolean {
   if (!ownerEmail) return false;
   return component.getAllProperties("attendee").some((attendee) => {
-    const email = String(attendee.getFirstValue()).toLowerCase().replace(/^mailto:/, "");
+    const email = String(attendee.getFirstValue())
+      .toLowerCase()
+      .replace(/^mailto:/, "");
     return email === ownerEmail && String(attendee.getParameter("partstat") ?? "").toUpperCase() === "DECLINED";
   });
 }

@@ -1,10 +1,14 @@
 // Kitchen's settings. Kitchen is Mealie, a recipe app that runs in Docker (docker-compose.yml).
 
-import { config as homeConfig, readPositiveNumber } from "../../src/config.ts";
+import { config as homeConfig, readAppAddress, readPositiveNumber } from "../../src/config.ts";
+
+const port = readPositiveNumber("HOME_AI_KITCHEN_PORT", 9925);
 
 export const kitchenConfig = {
-  // The port people use, which goes through the gateway in src/gateway.
-  port: readPositiveNumber("HOME_AI_KITCHEN_PORT", 9925),
+  // The gateway's port (src/gateway).
+  port,
+  // The address people use. It's only another one behind a proxy, like "https://kitchen.example.com".
+  address: readAppAddress("HOME_AI_KITCHEN_ADDRESS", `https://${homeConfig.publicHost}:${port}`),
   // Mealie itself, which only this machine can reach.
   mealieUrl: homeConfig.mealieUrl,
   // The address the gateway's requests come from, as Mealie sees it: the Docker network's own

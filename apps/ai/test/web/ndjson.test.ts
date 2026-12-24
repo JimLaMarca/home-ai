@@ -24,7 +24,10 @@ test("parses one value per line", async () => {
 });
 
 test("joins lines split across chunks", async () => {
-  assert.deepEqual(await collect(streamOf('{"type":"to', 'ol_call"}\n{"x"', ":1}\n")), [{ type: "tool_call" }, { x: 1 }]);
+  assert.deepEqual(await collect(streamOf('{"type":"to', 'ol_call"}\n{"x"', ":1}\n")), [
+    { type: "tool_call" },
+    { x: 1 },
+  ]);
 });
 
 test("handles a last line with no newline, and blank lines", async () => {

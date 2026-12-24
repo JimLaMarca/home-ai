@@ -1,8 +1,29 @@
 import type { AppUsage, ServiceStatus } from "../http/protocol.ts";
+import type { AppEntry } from "../http/app-entry.ts";
 import { runCommand } from "./mac-readings.ts";
 
 const REPLY_TIMEOUT_MS = 3000;
-export type ServiceUrls = { ollamaUrl: string; kitchenUrl: string; familyHubUrl: string };
+
+export type ContainerApp = {
+  name: string;
+  /**
+   * a page of the app's that answers with JSON when it's working
+   */
+  checkUrl: string;
+  containerName: string;
+};
+
+/**
+ * Picks out the apps that run in containers, with where to check on each one.
+ */
+export function listContainerApps(apps: AppEntry[]): ContainerApp[] {
+  return apps.flatMap((entry) => {
+    const container = entry.kind === "external" ? entry.app.container : undefined;
+    if (entry.kind !== "external" || !container) return [];
+    const checkUrl = new URL(container.checkPath, entry.app.upstreamUrl).href;
+    return [{ name: entry.name, checkUrl, containerName: container.name }];
+  });
+}
 
 /**
  * Asks a service for a page.
@@ -52,22 +73,11 @@ export function parseDockerMemory(usage: string): number | null {
 
 /**
  * Checks an app that runs in a container.
- *
- * @param checkUrl a page of the app's that answers with JSON when it's working
- * @param containerName its name in the app's docker-compose.yml
  */
-async function readContainerApp(name: string, checkUrl: URL, containerName: string): Promise<ServiceStatus> {
+export async function readContainerApp({ name, checkUrl, containerName }: ContainerApp): Promise<ServiceStatus> {
   const [reply, dockerUsage] = await Promise.all([
-    requestFrom(checkUrl.href),
+    requestFrom(checkUrl),
     runCommand("docker", ["stats", "--no-stream", "--format", "{{.MemUsage}}", containerName]).catch(() => ""),
   ]);
   return { name, running: reply !== null, memoryBytes: parseDockerMemory(dockerUsage) };
-}
-
-export function readKitchen(kitchenUrl: string): Promise<ServiceStatus> {
-  return readContainerApp("Kitchen", new URL("/api/app/about", kitchenUrl), "kitchen-mealie");
-}
-
-export function readFamilyHub(familyHubUrl: string): Promise<ServiceStatus> {
-  return readContainerApp("Family Hub", new URL("/api/version", familyHubUrl), "family-hub");
 }

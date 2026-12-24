@@ -1,17 +1,14 @@
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 import { useState } from "react";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 
 type DeleteRunButtonProps = {
   runId: string;
-  onDelete: (runId: string) => Promise<void>;
+  onDelete: (runId: string) => Promise<unknown>;
   /**
    * "icon" is a small red trash can (for the run list); "labeled" is a "Delete log" button
    * (for the run's header)
@@ -21,30 +18,9 @@ type DeleteRunButtonProps = {
 
 /**
  * A delete button that asks "Delete this run?" first, since a deleted log can't be brought back.
- * Shows the server's message in the dialog if the delete fails.
  */
 export function DeleteRunButton({ runId, onDelete, look }: DeleteRunButtonProps) {
   const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const closeDialog = () => {
-    setConfirming(false);
-    setDeleteError(null);
-  };
-
-  const deleteRun = async () => {
-    setDeleting(true);
-    try {
-      await onDelete(runId);
-      closeDialog();
-    } catch (requestError) {
-      setDeleteError((requestError as Error).message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <>
       {look === "icon" ? (
@@ -65,21 +41,20 @@ export function DeleteRunButton({ runId, onDelete, look }: DeleteRunButtonProps)
           Delete log
         </Button>
       )}
-      <Dialog open={confirming} onClose={closeDialog}>
-        <DialogTitle>Delete this run?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            The log for run {runId} will be deleted for good. This can't be undone.
-          </DialogContentText>
-          {deleteError && <DialogContentText sx={{ color: "error.main", marginTop: 1 }}>{deleteError}</DialogContentText>}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={closeDialog}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={deleteRun} disabled={deleting}>
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {confirming && (
+        <ActionDialog
+          title="Delete this run?"
+          confirmLabel="Delete"
+          isDangerous
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            await onDelete(runId);
+            setConfirming(false);
+          }}
+        >
+          <Typography>The log for run {runId} will be deleted for good. This can't be undone.</Typography>
+        </ActionDialog>
+      )}
     </>
   );
 }

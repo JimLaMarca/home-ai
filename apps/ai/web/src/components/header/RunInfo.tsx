@@ -1,6 +1,6 @@
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import type { Status } from "../../api/client";
+import type { Status } from "../../../../api/protocol.ts";
 import { getShortRunId } from "../../format";
 
 /**
@@ -9,9 +9,10 @@ import { getShortRunId } from "../../format";
 export function RunInfo({ status }: { status: Status }) {
   const buildNumber = __BUILD_NUMBER__.split(" ")[0];
   return (
-    <Tooltip title={`${status.model} · build ${__BUILD_NUMBER__} · run ${status.runId}`}>
+    <Tooltip title={`${status.model} · build ${__BUILD_NUMBER__}${status.runId ? ` · run ${status.runId}` : ""}`}>
       <Typography variant="caption" color="text.secondary" noWrap sx={{ display: { xs: "none", md: "block" } }}>
-        build {buildNumber} · run {getShortRunId(status.runId)}
+        build {buildNumber}
+        {status.runId && ` · run ${getShortRunId(status.runId)}`}
       </Typography>
     </Tooltip>
   );

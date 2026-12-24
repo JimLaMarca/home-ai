@@ -11,7 +11,11 @@ function makeConversation(questions: number, resultLength: number): Message[] {
   for (let number = 1; number <= questions; number++) {
     messages.push(
       { role: "user", content: `question ${number}` },
-      { role: "assistant", content: "", tool_calls: [{ function: { name: "fetch_page", arguments: { url: `page ${number}` } } }] },
+      {
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: { name: "fetch_page", arguments: { url: `page ${number}` } } }],
+      },
       { role: "tool", tool_name: "fetch_page", content: "x".repeat(resultLength) },
       { role: "assistant", content: `answer ${number}` },
     );

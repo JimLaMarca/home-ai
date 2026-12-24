@@ -42,8 +42,8 @@ export function LinkDialog({ link, onClose, children }: LinkDialogProps) {
           slotProps={{ htmlInput: { readOnly: true, "aria-label": "Link" } }}
         />
         <Typography variant="body2" color="text.secondary">
-          It works once, until {formatDay(link.expiresAt)}, and only on your home network. Anyone with the link can use it, so send it
-          privately. You won't see it again after you close this.
+          It works once, until {formatDay(link.expiresAt)}. Anyone with the link can use it, so send it privately. You
+          won't see it again after you close this.
         </Typography>
         {children}
         {copyNote && <Typography role="status">{copyNote}</Typography>}

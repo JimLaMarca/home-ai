@@ -1,8 +1,8 @@
 {
   // The browser app. Vite does the compiling; tsc only type checks (npm run typecheck).
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "target": "ES2024",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -15,9 +15,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "node"]
   },
-  // The protocol.ts files hold the API types shared with the server.
-  "include": ["src", "../api/protocol.ts", "../shared", "../../../src/http/protocol.ts", "../../../web/shared"],
+  // The typed clients bring in the types of the server's routes, so Node's types are needed too.
+  "include": ["src"],
   "exclude": ["../../../web/shared/vite-settings.ts"]
 }

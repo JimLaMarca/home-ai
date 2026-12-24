@@ -7,8 +7,8 @@ import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState, type FormEvent } from "react";
-import type { AuthStatus, LoginRequest, LoginTarget } from "../../src/http/protocol.ts";
-import { getErrorMessage, requestJson, type LoginNotice } from "../shared/request";
+import { homeApi } from "#shared/home-client.ts";
+import { type LoginNotice, readReply } from "#shared/request.ts";
 
 const NOTICES: Record<LoginNotice, string> = {
   "session-ended": "Your session ended. Please sign in again.",
@@ -23,22 +23,8 @@ const notice = NOTICES[query.get("notice") as LoginNotice] as string | undefined
  * a link to this page can't send you to some other site.
  */
 async function continueToNextPage(): Promise<void> {
-  const target = await requestJson<LoginTarget>(`/api/login-target?next=${encodeURIComponent(query.get("next") ?? "/")}`);
+  const target = await readReply(homeApi["login-target"].$get({ query: { next: query.get("next") ?? "/" } }));
   window.location.replace(target.url);
-}
-
-/**
- * Signs in. The server sets the cookie.
- *
- * @throws the server's message, like "Wrong username or password."
- */
-async function signIn(credentials: LoginRequest): Promise<void> {
-  const response = await fetch("/api/login", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(credentials),
-  });
-  if (!response.ok) throw new Error(await getErrorMessage(response));
 }
 
 /**
@@ -54,7 +40,7 @@ export function LoginPage() {
   useEffect(() => {
     // Someone arriving from a link on another site can land here while signed in, because the
     // browser holds back the login cookie on that first request.
-    requestJson<AuthStatus>("/api/auth")
+    readReply(homeApi.auth.$get())
       .then((status) => (status.authenticated ? continueToNextPage() : undefined))
       .catch((requestError: Error) => setError(`Can't reach the server: ${requestError.message}`));
   }, []);
@@ -65,7 +51,7 @@ export function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await signIn({ username, password });
+      await readReply(homeApi.login.$post({ json: { username, password } })); // the server sets the cookie
       await continueToNextPage();
     } catch (loginError) {
       setError((loginError as Error).message);

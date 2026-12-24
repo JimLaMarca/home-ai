@@ -3,10 +3,18 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { deleteLog, findChanges, listChanges, listLogs, mightStillBeRunning, readLog, summarizeLog } from "../../api/logs.ts";
+import {
+  deleteLog,
+  findChanges,
+  listChanges,
+  listLogs,
+  mightStillBeRunning,
+  readLog,
+  summarizeLog,
+} from "../../api/logs.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
-const line = (o: object) => JSON.stringify(o) + "\n";
+const line = (o: object) => `${JSON.stringify(o)}\n`;
 writeFileSync(
   path.join(dir, "2026-01-01T10-00-00-000Z-aaaa1111.jsonl"),
   line({ ts: "2026-01-01T10:00:00.000Z", event: "run_start" }) +
@@ -16,7 +24,7 @@ writeFileSync(
 );
 writeFileSync(
   path.join(dir, "2026-01-02T10-00-00-000Z-bbbb2222.jsonl"),
-  line({ ts: "2026-01-02T10:00:00.000Z", event: "run_start" }) + '{"ts":"half a li',
+  `${line({ ts: "2026-01-02T10:00:00.000Z", event: "run_start" })}{"ts":"half a li`,
 );
 writeFileSync(path.join(dir, "notes.txt"), "not a log");
 writeFileSync(path.join(dir, "bad name!.jsonl"), "{}");
@@ -90,9 +98,32 @@ test("findChanges keeps only approved tool calls that worked", () => {
   const events = [
     { ts: "2026-12-20T07:00:00.000Z", event: "run_start", user: "jim" },
     { ts: "2026-12-20T07:01:00.000Z", event: "tool_call", tool: "read_grocery_list", args: {}, ok: true },
-    { ts: "2026-12-20T07:02:00.000Z", event: "tool_call", tool: "add_grocery_items", args: { items: ["milk"] }, ok: true, approval: "approved", result: "Added: milk" },
-    { ts: "2026-12-20T07:03:00.000Z", event: "tool_call", tool: "add_grocery_items", args: { items: ["eggs"] }, ok: false, approval: "declined" },
-    { ts: "2026-12-20T07:04:00.000Z", event: "tool_call", tool: "check_off_grocery_items", args: { items: ["milk"] }, ok: true, approval: "allowed_for_chat", result: "Checked off: milk" },
+    {
+      ts: "2026-12-20T07:02:00.000Z",
+      event: "tool_call",
+      tool: "add_grocery_items",
+      args: { items: ["milk"] },
+      ok: true,
+      approval: "approved",
+      result: "Added: milk",
+    },
+    {
+      ts: "2026-12-20T07:03:00.000Z",
+      event: "tool_call",
+      tool: "add_grocery_items",
+      args: { items: ["eggs"] },
+      ok: false,
+      approval: "declined",
+    },
+    {
+      ts: "2026-12-20T07:04:00.000Z",
+      event: "tool_call",
+      tool: "check_off_grocery_items",
+      args: { items: ["milk"] },
+      ok: true,
+      approval: "allowed_for_chat",
+      result: "Checked off: milk",
+    },
   ];
   assert.deepEqual(
     findChanges("run1", events).map((change) => [change.user, change.tool, change.approval, change.result]),
@@ -105,10 +136,19 @@ test("findChanges keeps only approved tool calls that worked", () => {
 
 test("changes come from every run, not just the 200 the Logs tab lists", async () => {
   const busyDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-busy-logs-"));
-  const change = { ts: "2026-01-01T00:00:00.000Z", event: "tool_call", tool: "add_grocery_items", ok: true, approval: "approved" };
+  const change = {
+    ts: "2026-01-01T00:00:00.000Z",
+    event: "tool_call",
+    tool: "add_grocery_items",
+    ok: true,
+    approval: "approved",
+  };
   writeFileSync(path.join(busyDir, "2026-01-01T00-00-00-000Z-aaaa1111.jsonl"), line(change));
   for (let index = 0; index < 200; index++) {
-    writeFileSync(path.join(busyDir, `2026-01-02T00-00-00-${String(index).padStart(3, "0")}Z-bbbb2222.jsonl`), line({ event: "run_start" }));
+    writeFileSync(
+      path.join(busyDir, `2026-01-02T00-00-00-${String(index).padStart(3, "0")}Z-bbbb2222.jsonl`),
+      line({ event: "run_start" }),
+    );
   }
   assert.equal((await listLogs(busyDir)).length, 200);
   assert.equal((await listChanges(busyDir)).length, 1);

@@ -1,67 +1,58 @@
-import { useCallback, useEffect, useState } from "react";
-import type { AuthStatus, ChangePersonRequest, CreatedLink, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
-import { requestJson } from "../../shared/request";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ChangePersonRequest, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
+import { homeApi } from "#shared/home-client.ts";
+import { readReply, readSignedInReply } from "#shared/request.ts";
 
-/**
- * Everything the admin page can do. Each one throws the server's message if it fails.
- */
-export type PeopleActions = {
-  changePerson: (username: string, change: ChangePersonRequest) => Promise<void>;
-  removePerson: (username: string) => Promise<void>;
-  signOutPerson: (username: string) => Promise<void>;
-  createPasswordReset: (username: string) => Promise<CreatedLink>;
-  createInvite: (invite: CreateInviteRequest) => Promise<CreatedLink>;
-  cancelInvite: (id: string) => Promise<void>;
-};
-
-function getPersonPath(username: string): string {
-  return `/api/people/${encodeURIComponent(username)}`;
-}
+const { people, invites } = homeApi;
 
 /**
  * Goes to the home page if you aren't an admin anymore, like when another admin changed it while
  * this page was open.
  */
-async function leaveIfNotAdmin(): Promise<void> {
-  const status = await requestJson<AuthStatus>("/api/auth");
+async function goHomeIfNotAdmin(): Promise<void> {
+  const status = await readReply(homeApi.auth.$get());
   if (!status.admin) window.location.replace("/");
 }
 
 /**
- * Loads the accounts and invites, and keeps them up to date after each change.
+ * Asks the server for something only admins can do.
  */
-export function usePeople(): { list: PeopleList | null; error: string | null; actions: PeopleActions } {
-  const [list, setList] = useState<PeopleList | null>(null);
-  const [error, setError] = useState<string | null>(null);
+async function askAsAdmin<Reply>(request: Parameters<typeof readSignedInReply<Reply>>[0]): Promise<Reply> {
+  try {
+    return await readSignedInReply(request);
+  } catch (error) {
+    await goHomeIfNotAdmin();
+    throw error;
+  }
+}
 
-  const updateList = useCallback(async (path: string, method = "GET", body?: unknown) => {
-    try {
-      setList(await requestJson<PeopleList>(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) }));
-    } catch (requestError) {
-      await leaveIfNotAdmin();
-      throw requestError;
-    }
-  }, []);
+const peopleQuery = queryOptions({ queryKey: ["people"], queryFn: () => askAsAdmin(people.$get()) });
 
-  useEffect(() => {
-    updateList("/api/people").catch((requestError: Error) => setError(requestError.message));
-  }, [updateList]);
+/**
+ * The accounts and invites, and everything the admin page can do with them. Each action throws the server's message
+ * if it fails.
+ */
+export function usePeople() {
+  const queryClient = useQueryClient();
+  const { data: list, error } = useQuery(peopleQuery);
 
-  const actions: PeopleActions = {
-    changePerson: (username, change) => updateList(getPersonPath(username), "POST", change),
-    removePerson: (username) => updateList(getPersonPath(username), "DELETE"),
-    signOutPerson: (username) => updateList(`${getPersonPath(username)}/sign-out`, "POST", {}),
-    createPasswordReset: async (username) => {
-      await updateList("/api/people"); // first, so someone who isn't an admin anymore goes home
-      return requestJson<CreatedLink>(`${getPersonPath(username)}/reset-password`, { method: "POST", body: "{}" });
+  // The server answers with the new list, except when it made a link.
+  const { mutateAsync: update } = useMutation({
+    mutationFn: (request: () => Promise<PeopleList>) => request(),
+    onSuccess: (newList) => queryClient.setQueryData(peopleQuery.queryKey, newList),
+  });
+  const actions = {
+    changePerson: (name: string, json: ChangePersonRequest) =>
+      update(() => askAsAdmin(people[":name"].$post({ param: { name }, json }))),
+    removePerson: (name: string) => update(() => askAsAdmin(people[":name"].$delete({ param: { name } }))),
+    signOutPerson: (name: string) => update(() => askAsAdmin(people[":name"]["sign-out"].$post({ param: { name } }))),
+    cancelInvite: (id: string) => update(() => askAsAdmin(invites[":id"].$delete({ param: { id } }))),
+    createPasswordReset: (name: string) => askAsAdmin(people[":name"]["reset-password"].$post({ param: { name } })),
+    createInvite: async (json: CreateInviteRequest) => {
+      const link = await askAsAdmin(invites.$post({ json }));
+      void queryClient.invalidateQueries(peopleQuery); // the link matters more than the list
+      return link;
     },
-    createInvite: async (invite) => {
-      await updateList("/api/people"); // first, so someone who isn't an admin anymore goes home
-      const created = await requestJson<CreatedLink>("/api/invites", { method: "POST", body: JSON.stringify(invite) });
-      await updateList("/api/people").catch(() => {}); // the link matters more than the list
-      return created;
-    },
-    cancelInvite: (id) => updateList(`/api/invites/${id}`, "DELETE"),
   };
   return { list, error, actions };
 }

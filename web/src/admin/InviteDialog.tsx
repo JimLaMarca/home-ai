@@ -3,7 +3,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { CreatedLink, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { AppChoices } from "./AppChoices";
 import { LinkDialog } from "./LinkDialog";
 
@@ -24,7 +24,8 @@ export function InviteDialog({ apps, onCreate, onClose }: InviteDialogProps) {
     return (
       <LinkDialog link={created} onClose={onClose}>
         <Alert severity="info">
-          Their device needs this server's certificate first, or it shows a security warning. They get it from {new URL(created.url).origin}
+          Their device needs this server's certificate first, or it shows a security warning. They get it from{" "}
+          {new URL(created.url).origin}
           /ca.crt
         </Alert>
       </LinkDialog>

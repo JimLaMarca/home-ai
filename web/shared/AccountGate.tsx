@@ -22,7 +22,7 @@ export function AccountGate({ children }: { children: (account: Account | null) 
         <Alert
           severity="error"
           action={
-            <Button color="inherit" onClick={() => void retry()}>
+            <Button color="inherit" onClick={retry}>
               Retry
             </Button>
           }

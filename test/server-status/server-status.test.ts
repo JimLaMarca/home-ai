@@ -6,7 +6,7 @@ import { findProblems } from "../../src/server-status/find-problems.ts";
 import { formatUptime } from "../../src/server-status/format.ts";
 import { parseAppUsage, parseBattery, parseMemory } from "../../src/server-status/mac-readings.ts";
 import { shareReadings } from "../../src/server-status/read-status.ts";
-import { getOllamaMemory, parseDockerMemory, readFamilyHub, readKitchen, readOllama } from "../../src/server-status/services.ts";
+import { getOllamaMemory, parseDockerMemory, readContainerApp, readOllama } from "../../src/server-status/services.ts";
 
 const GB = 1024 ** 3;
 const healthy: ServerStatus = {
@@ -42,7 +42,8 @@ Pages occupied by compressor:                 108787.
 });
 
 test("battery: plugged in, not plugged in, and none at all", () => {
-  const report = (source: string, percent: number) => `Now drawing from '${source}'\n -InternalBattery-0 (id=22741091)\t${percent}%; discharging; 3:10 remaining present: true\n`;
+  const report = (source: string, percent: number) =>
+    `Now drawing from '${source}'\n -InternalBattery-0 (id=22741091)\t${percent}%; discharging; 3:10 remaining present: true\n`;
   assert.deepEqual(parseBattery(report("AC Power", 100)), { percent: 100, pluggedIn: true });
   assert.deepEqual(parseBattery(report("Battery Power", 7)), { percent: 7, pluggedIn: false });
   assert.equal(parseBattery("Now drawing from 'AC Power'\n"), null);
@@ -64,19 +65,29 @@ test("an app's processes are counted together, by name only", () => {
 });
 
 test("services that are off are reported, not thrown", async () => {
-  assert.deepEqual(await readOllama("http://127.0.0.1:1"), { service: { name: "Ollama", running: false, memoryBytes: null }, loadedModels: [] });
-  assert.equal((await readKitchen("http://127.0.0.1:1")).running, false);
-  assert.equal((await readFamilyHub("http://127.0.0.1:1")).running, false);
+  assert.deepEqual(await readOllama("http://127.0.0.1:1"), {
+    service: { name: "Ollama", running: false, memoryBytes: null },
+    loadedModels: [],
+  });
+  const kitchen = { name: "Kitchen", checkUrl: "http://127.0.0.1:1/", containerName: "home-ai-no-such-container" };
+  assert.deepEqual(await readContainerApp(kitchen), { name: "Kitchen", running: false, memoryBytes: null });
   assert.equal(parseDockerMemory("343.5MiB / 1000MiB"), 343.5 * 1024 ** 2);
   assert.equal(parseDockerMemory(""), null);
-  const programs = parseAppUsage("17830752 9.0 /Applications/Ollama.app/Contents/Resources/llama-server\n39952 0.0 /Applications/Ollama.app/Contents/Resources/ollama", 10);
+  const programs = parseAppUsage(
+    "17830752 9.0 /Applications/Ollama.app/Contents/Resources/llama-server\n39952 0.0 /Applications/Ollama.app/Contents/Resources/ollama",
+    10,
+  );
   assert.equal(getOllamaMemory(programs), (17830752 + 39952) * 1024);
   assert.equal(getOllamaMemory([]), null);
 });
 
 test("problems are only what needs attention", () => {
   assert.deepEqual(findProblems(healthy), []);
-  assert.deepEqual(findProblems({ ...healthy, memory: null, disk: null, battery: null }), [], "a missing reading isn't a problem");
+  assert.deepEqual(
+    findProblems({ ...healthy, memory: null, disk: null, battery: null }),
+    [],
+    "a missing reading isn't a problem",
+  );
   const problems = findProblems({
     ...healthy,
     cpu: { ...healthy.cpu, load15MinPercent: 140 },
@@ -86,7 +97,10 @@ test("problems are only what needs attention", () => {
     services: [{ name: "Kitchen", running: false, memoryBytes: null }],
   });
   assert.equal(problems.length, 5);
-  assert.match(problems.join("\n"), /Kitchen isn't running[^]*nearly full[^]*15 minutes[^]*9 GB left[^]*battery, at 12%\. Plug it in soon/);
+  assert.match(
+    problems.map((problem) => problem.message).join("\n"),
+    /Kitchen isn't running[\s\S]*nearly full[\s\S]*15 minutes[\s\S]*9 GB left[\s\S]*battery, at 12%\. Plug it in soon/,
+  );
 });
 
 test("the AI gets words and rounded sizes, not bytes", () => {

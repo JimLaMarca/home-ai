@@ -1,47 +1,34 @@
-// Every request to the main port comes through here: home's own routes first, then the apps.
-//
-//   GET  /api/auth                who's signed in, and is login required
-//   POST /api/login               {username, password} -> sets the session cookie
-//   POST /api/logout              ends this browser's session
-//   POST /api/logout-everywhere   ends all of this user's sessions, on every device
-//   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
-//   GET  /api/me                  you, and the apps you can open                (login required)
-//   GET  /api/server-status       how this computer is doing                    (admins only)
-//   /api/my-calendar              the calendar you added for yourself (src/calendars)
-//   /api/people, /api/invites, /api/password-resets   the admin page, and the links it makes (src/people)
-//   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
-//   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
-//   /oidc/...                     signs people in to other apps with their home login (src/oidc)
-//   GET  /admin                   the admin page; everyone else goes to the home page
-//   GET  anything else            the home page and login page, from dist/home
-//
-// Security:
-//   - HTTPS (see scripts/make-cert.ts) encrypts everything between the browser and this server,
-//     so passwords and session cookies can't be read off the Wi-Fi.
-//   - It only answers to known addresses (see ./http/hosts.ts), which stops "DNS rebinding".
-//   - POSTs must be JSON. Browsers won't send a cross-site JSON POST (or any DELETE) without
-//     asking first, and this server never says yes, so other sites can't act as you. The one
-//     exception is POST /oidc/token, which needs an app's secret instead.
-
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import type http from "node:http";
-import type { Auth, Identity } from "./auth/auth.ts";
-import { buildClearedSessionCookie, buildSessionCookie } from "./auth/session-cookie.ts";
-import type { UserStore } from "./auth/users.ts";
+import { getRequestListener } from "@hono/node-server";
+import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
+import { Hono, type Context } from "hono";
+import type { AppEntry, MountedAppEntry } from "./http/app-entry.ts";
 import { canOpenApp } from "./auth/access.ts";
-import type { AppEntry } from "./apps.ts";
-import { handleCalendarRequest } from "./calendars/calendar-routes.ts";
+import { createAuthRoutes } from "./auth/auth-routes.ts";
+import type { Auth, Identity } from "./auth/auth.ts";
+import type { UserStore } from "./auth/users.ts";
+import { createCalendarRoutes } from "./calendars/calendar-routes.ts";
 import type { PersonalCalendars } from "./calendars/personal-calendars.ts";
+import {
+  handleError,
+  limitBodySize,
+  requireAdmin,
+  requireJson,
+  requireSignIn,
+  type HomeEnvironment,
+} from "./http/api.ts";
 import { isAllowedHost } from "./http/hosts.ts";
-import { asString, readJsonBody, sendError, sendJson } from "./http/json.ts";
-import { getSafeNextUrl } from "./http/next-url.ts";
-import { redirectTo, sendMessagePage } from "./http/pages.ts";
-import type { AuthStatus, LoginTarget, Me, ServerStatus } from "./http/protocol.ts";
-import { serveWebApp } from "./http/static-files.ts";
-import { isTokenRequest, type LoginService } from "./oidc/login-service.ts";
+import { sendError } from "./http/json.ts";
+import { buildMessagePage } from "./http/pages.ts";
+import type { Me, ServerStatus } from "./http/protocol.ts";
+import { RequestError } from "./http/request-error.ts";
+import { buildSecurityHeaders } from "./http/security-headers.ts";
+import { readWebFile } from "./http/web-files.ts";
+import type { LoginService } from "./oidc/login-service.ts";
+import { createLinkRoutes } from "./people/link-routes.ts";
 import type { InviteLink, LinkStore, PasswordResetLink } from "./people/one-time-links.ts";
 import { createPeopleRoutes } from "./people/people-routes.ts";
+import { removePerson } from "./people/remove-person.ts";
 
 export type HomeOptions = {
   auth: Auth;
@@ -56,6 +43,10 @@ export type HomeOptions = {
   linkOrigin: string | null;
   apps: AppEntry[];
   /**
+   * The routes of each mounted app that's running, by its ID.
+   */
+  appRoutes: Map<string, Hono<HomeEnvironment>>;
+  /**
    * IDs of apps that failed to start. Their tiles say so, and the rest of home keeps working.
    */
   unavailableApps: Set<string>;
@@ -67,157 +58,164 @@ export type HomeOptions = {
    * checks how this computer is doing
    */
   readServerStatus: () => Promise<ServerStatus>;
+  /**
+   * the port in the address people use
+   */
   port: number;
   allowedHosts: Set<string>;
   /**
-   * true when the server speaks HTTPS, so cookies are marked Secure
+   * the name people use, like "mac.local"
+   */
+  publicHost: string;
+  /**
+   * true when people use HTTPS, so cookies are marked Secure
    */
   secure: boolean;
-  caFile: string;
+  /**
+   * the domain the login cookie is for, when apps have names of their own
+   */
+  cookieDomain?: string;
+  /**
+   * true when our own proxy is in front, so it knows each device's address
+   */
+  behindProxy?: boolean;
+  /**
+   * The certificate that devices install to trust this server; null when there's none
+   */
+  caCertificate: Buffer | null;
   /**
    * the built home page, dist/home
    */
   webFolder: string;
 };
 
-function buildAuthStatus(requester: Identity): AuthStatus {
-  const authenticated = !requester.required || requester.user !== null;
-  return { required: requester.required, authenticated, user: requester.user, admin: requester.admin };
+/**
+ * Everything home answers under /api. Each feature has its own file with its routes. An app that runs inside the
+ * server has its own under /<app>/api.
+ */
+function createHomeApi(options: HomeOptions) {
+  const { users, calendars, apps, unavailableApps, readServerStatus } = options;
+  const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
+
+  const buildMe = (requester: Identity): Me => ({
+    user: requester.user,
+    admin: requester.admin,
+    apps: apps
+      .filter((app) => canOpenApp(requester, app.id))
+      .map(({ id, name, description, href }) => ({ id, name, description, href, available: !unavailableApps.has(id) })),
+  });
+
+  return (
+    new Hono<HomeEnvironment>()
+      // Open to everyone. Invites and password resets check the link instead.
+      .route("/", createAuthRoutes({ ...options, appOrigins, behindProxy: options.behindProxy ?? false }))
+      .route("/", createLinkRoutes(options))
+      // Everything from here on needs an account.
+      .use(requireSignIn)
+      .get("/me", (context) => context.json(buildMe(context.var.requester)))
+      .get("/server-status", requireAdmin("Only admins can see how the server is doing."), async (context) =>
+        context.json(await readServerStatus()),
+      )
+      .route("/my-calendar", createCalendarRoutes(calendars))
+      .route("/", createPeopleRoutes({ ...options, removePerson: (name) => removePerson(users, calendars, name) }))
+  );
+}
+
+export type HomeApi = ReturnType<typeof createHomeApi>;
+
+/**
+ * Makes the main port's request handler: home's API and pages, the apps inside it, and signing in to other apps.
+ */
+export function createHomeHandler(options: HomeOptions): http.RequestListener {
+  const { auth, apps, loginService, port, allowedHosts, publicHost, secure, caCertificate, webFolder } = options;
+
+  const home = new Hono<HomeEnvironment>().onError(handleError);
+
+  // Apps' servers call some of these, so there's no home login to check. It does its own checks.
+  home.all("/oidc/*", async (context) => {
+    if (!loginService) return context.notFound();
+    await loginService.handleRequest(context.env.incoming, context.env.outgoing, new URL(context.req.url));
+    return RESPONSE_ALREADY_SENT;
+  });
+
+  // The CA certificate is public on purpose: devices download it here to trust this server.
+  home.get("/ca.crt", async (context, next) => {
+    if (!caCertificate) return next();
+    return context.body(new Uint8Array(caCertificate), 200, {
+      "content-type": "application/x-x509-ca-cert",
+      "content-disposition": 'attachment; filename="home-ai-ca.crt"',
+    });
+  });
+
+  home.use(requireJson, limitBodySize, async (context, next) => {
+    context.set("requester", await auth.identify(context.req.header("cookie")));
+    context.header("cache-control", "no-store");
+    await next();
+  });
+  home.route("/api", createHomeApi(options));
+  home.all("/api/*", () => {
+    throw new RequestError("Not found", 404);
+  });
+
+  for (const app of apps) if (app.kind === "mounted") mountApp(home, app, options);
+
+  home.get("/admin", async (context, next) => {
+    const { required, user, admin } = context.var.requester;
+    if (user && admin) return next();
+    return context.redirect(required && !user ? "/login?next=%2Fadmin" : "/");
+  });
+  home.get("*", (context) => readWebFile(webFolder, context.req.path));
+  home.all("*", () => {
+    throw new RequestError("Method not allowed", 405);
+  });
+
+  const securityHeaders = Object.entries(buildSecurityHeaders(secure ? publicHost : null));
+  const answer = getRequestListener(home.fetch, {
+    errorHandler: () => new Response("Bad request", { status: 400 }), // an address that can't be read
+  });
+  return (request, response) => {
+    // Set here, so the answers from the sign-in library have them too.
+    for (const [name, value] of securityHeaders) response.setHeader(name, value);
+    // Only known addresses, which stops "DNS rebinding" (see http/hosts.ts).
+    if (!isAllowedHost(request.headers.host, allowedHosts, port, secure))
+      return sendError(response, 403, "Forbidden host");
+    void answer(request, response);
+  };
 }
 
 /**
- * Makes the main port's request handler.
+ * Puts an app's routes under its address, after a check that this person may open it. API calls get a 401 or 403;
+ * pages get the login page or an explanation.
  */
-export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, calendars, invites, passwordResets, linkOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
-  const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
+function mountApp(home: Hono<HomeEnvironment>, app: MountedAppEntry, options: HomeOptions): void {
+  const address = app.href.slice(0, -1); // "/ai/" -> "/ai"
+  const isApiCall = (context: Context) => context.req.path.startsWith(`${address}/api/`);
 
-  const peopleRoutes = createPeopleRoutes({ auth, users, calendars, invites, passwordResets, linkOrigin, apps, secure });
-
-  function buildMe(requester: Identity): Me {
-    const tiles = apps
-      .filter((app) => canOpenApp(requester, app.access))
-      .map(({ id, name, description, href }) => ({ id, name, description, href, available: !unavailableApps.has(id) }));
-    return { user: requester.user, admin: requester.admin, apps: tiles };
-  }
-
-  /**
-   * Hands a request to a mounted app, after checking this person may open it. API calls get a 401
-   * or 403; pages get the login page or an explanation.
-   */
-  async function handleMountedApp(
-    app: AppEntry & { kind: "mounted" },
-    url: URL,
-    requester: Identity,
-    request: http.IncomingMessage,
-    response: http.ServerResponse,
-  ): Promise<void> {
-    const appPath = url.pathname.slice(app.href.length - 1); // "/ai/api/status" -> "/api/status"
-    const isApiCall = appPath.startsWith("/api/");
-    if (!canOpenApp(requester, app.access)) {
-      const isSignedOut = requester.user === null;
-      if (isApiCall) return isSignedOut ? sendError(response, 401, "Not signed in") : sendError(response, 403, "You don't have access to this app.");
-      if (isSignedOut) return redirectTo(response, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
-      return sendMessagePage(response, 403, "No access", `Your account can't open ${app.name}. Ask whoever runs this server.`);
+  home.get(address, (context) => context.redirect(app.href));
+  home.use(`${address}/*`, async (context, next) => {
+    const { requester } = context.var;
+    if (canOpenApp(requester, app.id)) return next();
+    const isSignedOut = requester.user === null;
+    if (isApiCall(context)) {
+      throw isSignedOut
+        ? new RequestError("Not signed in", 401)
+        : new RequestError("You don't have access to this app.", 403);
     }
-    if (unavailableApps.has(app.id)) {
-      if (isApiCall) return sendError(response, 503, `${app.name} isn't running.`);
-      return sendMessagePage(response, 503, `${app.name} isn't running`, "It failed to start. The server's terminal says why.");
-    }
-    return app.app.handleRequest({ request, response, path: appPath, requester });
-  }
-
-  async function handleLogin(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
-    const body = await readJsonBody(request);
-    const username = asString(body.username);
-    const ip = request.socket.remoteAddress ?? "unknown";
-    const result = await auth.login(ip, username, asString(body.password));
-    if (!result.ok) {
-      console.warn(`[auth] failed sign-in for "${username.slice(0, 40)}" from ${ip} (${result.status})`);
-      if (result.retryAfterSec) response.setHeader("retry-after", String(result.retryAfterSec));
-      return sendError(response, result.status, result.error);
-    }
-    console.log(`[auth] ${result.user} signed in from ${ip}`);
-    response.setHeader("set-cookie", buildSessionCookie(result.token, secure));
-    const user = await users.get(result.user);
-    sendJson(response, 200, { required: true, authenticated: true, user: result.user, admin: user?.admin ?? false } satisfies AuthStatus);
-  }
-
-  /**
-   * Routes one request. See the route list at the top of this file.
-   */
-  async function handleRequest(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
-    if (!isAllowedHost(request.headers.host, allowedHosts, port)) return sendError(response, 403, "Forbidden host");
-
-    const url = new URL(request.url ?? "/", `${secure ? "https" : "http"}://${request.headers.host}`);
-    const route = `${request.method} ${url.pathname}`;
-
-    if (request.method === "POST" && !isTokenRequest(route) && !request.headers["content-type"]?.startsWith("application/json")) {
-      return sendError(response, 415, "POST bodies must be application/json");
-    }
-
-    // The CA certificate is public on purpose: devices download it here to trust this server.
-    if (route === "GET /ca.crt" && existsSync(caFile)) {
-      response.writeHead(200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="home-ai-ca.crt"' });
-      return void response.end(await readFile(caFile));
-    }
-
-    // Apps' servers call some of these, so there's no home login to check. It does its own checks.
-    if (loginService && url.pathname.startsWith("/oidc/")) return loginService.handleRequest(request, response, url);
-
-    // Login routes, open to everyone.
-    const cookies = request.headers.cookie;
-    if (route === "GET /api/auth") return sendJson(response, 200, buildAuthStatus(await auth.identify(cookies)));
-    if (route === "GET /api/login-target") {
-      return sendJson(response, 200, { url: getSafeNextUrl(url.searchParams.get("next"), url.origin, appOrigins) } satisfies LoginTarget);
-    }
-    if (route === "POST /api/login") return handleLogin(request, response);
-    if (route === "POST /api/logout") {
-      await auth.logout(cookies);
-      response.setHeader("set-cookie", buildClearedSessionCookie(secure));
-      return sendJson(response, 200, { required: await auth.required(), authenticated: false, user: null, admin: false } satisfies AuthStatus);
-    }
-
-    if (await peopleRoutes.handlePublicRequest(request, response, route)) return;
-
-    // Everything else under /api needs a signed-in user (when login is required).
-    const requester = await auth.identify(cookies);
-    if (url.pathname.startsWith("/api/") && requester.required && !requester.user) return sendError(response, 401, "Not signed in");
-
-    if (route === "POST /api/logout-everywhere") {
-      if (requester.user) {
-        await auth.logoutEverywhere(requester.user);
-        console.log(`[auth] ${requester.user} signed out everywhere`);
-      }
-      response.setHeader("set-cookie", buildClearedSessionCookie(secure));
-      return sendJson(response, 200, { required: requester.required, authenticated: false, user: null, admin: false } satisfies AuthStatus);
-    }
-    if (route === "GET /api/me") return sendJson(response, 200, buildMe(requester));
-    if (route === "GET /api/server-status") {
-      if (!requester.admin) return sendError(response, 403, "Only admins can see how the server is doing.");
-      return sendJson(response, 200, await readServerStatus());
-    }
-    if (await handleCalendarRequest(calendars, request, response, route, requester.user)) return;
-    if (await peopleRoutes.handleAdminRequest(request, response, url, requester)) return;
-    if (url.pathname.startsWith("/api/")) return sendError(response, 404, "Not found");
-
-    for (const app of apps) {
-      if (app.kind !== "mounted") continue;
-      if (url.pathname === app.href.slice(0, -1)) return redirectTo(response, app.href); // "/ai" -> "/ai/"
-      if (url.pathname.startsWith(app.href)) return handleMountedApp(app, url, requester, request, response);
-    }
-    if (route === "GET /admin" && !(requester.user && requester.admin)) {
-      return redirectTo(response, requester.required && !requester.user ? "/login?next=%2Fadmin" : "/");
-    }
-    if (request.method === "GET") return serveWebApp(webFolder, url.pathname, response);
-    sendError(response, 405, "Method not allowed");
-  }
-
-  // Any unexpected error becomes a 500 instead of crashing the server.
-  return (request, response) => {
-    handleRequest(request, response).catch((error: unknown) => {
-      if (response.headersSent) return void response.end();
-      sendError(response, 500, error instanceof Error ? `${error.name}: ${error.message}` : String(error));
-    });
-  };
+    const url = new URL(context.req.url);
+    if (isSignedOut) return context.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+    return context.html(
+      buildMessagePage("No access", `Your account can't open ${app.name}. Ask whoever runs this server.`),
+      403,
+    );
+  });
+  const routes = options.appRoutes.get(app.id);
+  if (routes) home.route(address, routes);
+  home.all(`${address}/*`, (context) => {
+    if (routes) throw new RequestError("Not found", 404);
+    if (isApiCall(context)) throw new RequestError(`${app.name} isn't running.`, 503);
+    return context.html(
+      buildMessagePage(`${app.name} isn't running`, "It failed to start. The server's terminal says why."),
+      503,
+    );
+  });
 }

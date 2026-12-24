@@ -28,7 +28,9 @@ function parseLogLines(text: string): LogEvent[] {
 }
 
 function isErrorEvent(event: LogEvent): boolean {
-  return event.event === "model_error" || event.event === "fatal" || (event.event === "tool_call" && event.ok === false);
+  return (
+    event.event === "model_error" || event.event === "fatal" || (event.event === "tool_call" && event.ok === false)
+  );
 }
 
 /**
@@ -71,9 +73,13 @@ async function listRunIds(logDir: string): Promise<string[]> {
 export async function listLogs(logDir: string): Promise<Omit<LogSummary, "canDelete">[]> {
   const runIds = (await listRunIds(logDir)).slice(0, MAX_LISTED);
 
-  return Promise.all(
-    runIds.map(async (runId) => summarizeLog(runId, parseLogLines(await readFile(path.join(logDir, `${runId}.jsonl`), "utf8")))),
+  const summaries = await Promise.all(
+    runIds.map(async (runId) => {
+      const events = await readLog(logDir, runId);
+      return events && summarizeLog(runId, events);
+    }),
   );
+  return summaries.filter((summary) => summary !== null); // one may have just been deleted
 }
 
 /**
@@ -82,7 +88,12 @@ export async function listLogs(logDir: string): Promise<Omit<LogSummary, "canDel
 export function findChanges(runId: string, events: LogEvent[]): ChangeEntry[] {
   const user = getRunOwner(events);
   return events
-    .filter((event) => event.event === "tool_call" && event.ok === true && (event.approval === "approved" || event.approval === "allowed_for_chat"))
+    .filter(
+      (event) =>
+        event.event === "tool_call" &&
+        event.ok === true &&
+        (event.approval === "approved" || event.approval === "allowed_for_chat"),
+    )
     .map((event) => ({
       ts: String(event.ts ?? ""),
       user,
@@ -131,7 +142,11 @@ export function summarizeLog(runId: string, events: LogEvent[]): Omit<LogSummary
  * @param lastAt when the run last wrote anything
  * @param runCapMs the longest a run can last
  */
-export function mightStillBeRunning(run: { ended: boolean; lastAt: string | null }, now: number, runCapMs: number): boolean {
+export function mightStillBeRunning(
+  run: { ended: boolean; lastAt: string | null },
+  now: number,
+  runCapMs: number,
+): boolean {
   if (run.ended) return false;
   const lastActivity = run.lastAt ? Date.parse(run.lastAt) : NaN;
   return Number.isNaN(lastActivity) || now - lastActivity < runCapMs;

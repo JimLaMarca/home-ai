@@ -1,6 +1,7 @@
 // The AI app's settings. Environment variables override the defaults. Home-level settings (port,
 // HTTPS, accounts) are in src/config.ts.
 
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { config as homeConfig, projectRoot, readPositiveNumber, roundLocation } from "../../src/config.ts";
@@ -45,17 +46,25 @@ function readWeatherLocation(): string {
   }
 }
 
-export const config = {
-  ollamaHost: homeConfig.ollamaUrl, // for the server check; the model itself is below
+/**
+ * Your own rules in data/rules.md, or the example ones that come with home-ai until you have some.
+ */
+function findRulesFile(): string {
+  const ownRules = path.join(homeConfig.dataDir, "rules.md");
+  return existsSync(ownRules) ? ownRules : path.join(import.meta.dirname, "rules.example.md");
+}
+
+const settings = {
   model: readModelSettings(),
-  docsRoot: process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"),
+  docsRoot: path.resolve(process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs")),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   logKeepDays: readPositiveNumber("HOME_AI_LOG_KEEP_DAYS", 30), // older logs, and the changes in them, get deleted
-  rulesFile: process.env.HOME_AI_RULES ?? path.join(import.meta.dirname, "rules.md"), // your own instructions for the model
+  rulesFile: process.env.HOME_AI_RULES ?? findRulesFile(), // instructions for the model
 
   // Google Sheets (read_sheet) and Apple Reminders (the grocery tools)
   sheets: process.env.HOME_AI_SHEETS ?? "", // "name (what it holds)=<sheet link or id>; ..."; only these can be read
-  googleCredentials: process.env.HOME_AI_GOOGLE_CREDENTIALS ?? path.join(projectRoot, "data", "google-service-account.json"),
+  googleCredentials:
+    process.env.HOME_AI_GOOGLE_CREDENTIALS ?? path.join(projectRoot, "data", "google-service-account.json"),
   groceryList: process.env.HOME_AI_GROCERY_LIST ?? "Groceries", // the Reminders list the grocery tools use
   remindersLists: process.env.HOME_AI_REMINDERS_LISTS ?? process.env.HOME_AI_GROCERY_LIST ?? "Groceries", // the only lists home-ai may touch
 
@@ -68,13 +77,41 @@ export const config = {
 
   // Jobs: texts on a schedule, like the weekly briefing
   jobsFolder: homeConfig.dataDir,
-  textPeople: process.env.HOME_AI_TEXT_PEOPLE ?? "", // "Jim=207-555-0123, Dani=..."; only these people can get a text
+  textPeople: process.env.HOME_AI_TEXT_PEOPLE ?? "", // people without an account who can get texts, like "Grandma=207-555-0123"
 
   maxTurns: readPositiveNumber("HOME_AI_MAX_TURNS", 15), // model calls per question
   modelTimeoutMs: readPositiveNumber("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model
   maxResultCharacters: readPositiveNumber("HOME_AI_MAX_RESULT_CHARS", 24_000), // the most one web page or sheet hands the model
   toolTimeoutMs: readPositiveNumber("HOME_AI_TOOL_TIMEOUT_MS", 15_000),
-  runCapMs: readPositiveNumber("HOME_AI_RUN_CAP_MS", 30 * 60_000), // whole chat session
+  runCapMs: readPositiveNumber("HOME_AI_RUN_CAP_MS", 30 * 60_000), // a chat ends after this long without a message
 };
+
+/**
+ * The settings the tools need, and nothing else. They go to the tool server in one piece.
+ */
+export type ToolSettings = Pick<
+  typeof settings,
+  | "docsRoot"
+  | "sheets"
+  | "googleCredentials"
+  | "groceryList"
+  | "remindersLists"
+  | "maxResultCharacters"
+  | "mealieUrl"
+  | "kitchenToken"
+  | "familyHubUrl"
+  | "weatherLocation"
+>;
+
+function pickToolSettings(): ToolSettings {
+  const { docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters } = settings;
+  const { mealieUrl, kitchenToken, familyHubUrl, weatherLocation } = settings;
+  return {
+    ...{ docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters },
+    ...{ mealieUrl, kitchenToken, familyHubUrl, weatherLocation },
+  };
+}
+
+export const config = { ...settings, tools: pickToolSettings() };
 
 export type Config = typeof config;

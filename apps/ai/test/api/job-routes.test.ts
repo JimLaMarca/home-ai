@@ -1,37 +1,42 @@
+import { listSamplePeople } from "../jobs/sample-people.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { after, before, test } from "node:test";
-import { handleJobRequest } from "../../api/job-routes.ts";
+import { after, test } from "node:test";
+import { Hono } from "hono";
+import type { HomeEnvironment } from "../../../../src/http/api.ts";
+import { serveApi } from "./serve-api.ts";
+import { createJobRoutes } from "../../api/job-routes.ts";
 import type { JobsResponse } from "../../api/protocol.ts";
 import { JobEditor } from "../../jobs/job-editor.ts";
 import { JobStore, ProgressStore } from "../../jobs/job-files.ts";
 
 const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-job-routes-"));
 const store = new JobStore(folder);
-const form = { name: "Weekly / briefing", days: ["Monday"], date: null as string | null, time: "07:00", instructions: "My calendar", nextTimeOnly: ["Plumber"], sendTo: ["Jim"] };
-let server: http.Server;
-let url = "";
+const form = {
+  name: "Weekly / briefing",
+  days: ["Monday"],
+  date: null as string | null,
+  time: "07:00",
+  instructions: "My calendar",
+  nextTimeOnly: ["Plumber"],
+  sendTo: ["Jim"],
+};
 let isAdmin = true;
-
-before(async () => {
-  const editor = new JobEditor({ folder, peopleNames: ["Jim", "Dani"] });
-  server = http.createServer((request, response) => {
-    void handleJobRequest(editor, { request, response, path: request.url!, requester: { user: "jim", admin: isAdmin, apps: [] } as never });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/jobs`;
-});
-after(() => {
-  server.close();
-  rmSync(folder, { recursive: true, force: true });
-});
+const routes = new Hono<HomeEnvironment>().route(
+  "/jobs",
+  createJobRoutes(new JobEditor({ folder, listPeople: listSamplePeople })),
+);
+const api = serveApi(() => ({ required: true, user: "jim", admin: isAdmin, apps: [] }), routes);
+after(() => rmSync(folder, { recursive: true, force: true }));
 
 async function send(method: string, address = "", body?: unknown) {
-  const response = await fetch(url + address, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await api.request(`/api/jobs${address}`, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return { status: response.status, body: (await response.json()) as JobsResponse & { error?: string } };
 }
 const jobAddress = `/${encodeURIComponent(form.name)}`;
@@ -51,7 +56,13 @@ test("add, change, send and delete a job", async () => {
 
   assert.equal((await send("POST", `${jobAddress}/send`)).status, 200);
   assert.ok(store.list()[0]!.sendNowAt);
-  new ProgressStore(folder).save(form.name, { sendTime: 1, sentTo: ["Jim"], tries: 1, lastTryAt: 1, notesUsedUntil: Date.now() + 1 });
+  new ProgressStore(folder).save(form.name, {
+    sendTime: 1,
+    sentTo: ["Jim"],
+    tries: 1,
+    lastTryAt: 1,
+    notesUsedUntil: Date.now() + 1,
+  });
   const listed = await send("GET");
   assert.deepEqual(listed.body.jobs[0]!.nextTimeOnly, [], "used up once it's sent");
   assert.ok(listed.body.jobs[0]!.lastSentAt);
@@ -91,7 +102,13 @@ test("mistakes come back in plain words, and nothing is saved", async () => {
 
 test("people who aren't admins can't see or do anything here", async () => {
   isAdmin = false;
-  for (const [method, address] of [["GET", ""], ["POST", ""], ["PUT", jobAddress], ["DELETE", jobAddress], ["POST", `${jobAddress}/send`]] as const) {
+  for (const [method, address] of [
+    ["GET", ""],
+    ["POST", ""],
+    ["PUT", jobAddress],
+    ["DELETE", jobAddress],
+    ["POST", `${jobAddress}/send`],
+  ] as const) {
     const reply = await send(method, address, method === "GET" ? undefined : form);
     assert.equal(reply.status, 403, `${method} ${address}`);
     assert.equal(reply.body.jobs, undefined);

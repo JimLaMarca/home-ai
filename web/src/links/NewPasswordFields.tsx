@@ -20,7 +20,8 @@ export function NewPasswordFields({ disabled, autoFocus = false, onChange }: New
   const [problem, setProblem] = useState<string | null>(null);
   const isMismatch = repeatedPassword !== "" && repeatedPassword !== password;
 
-  const reportPassword = (first: string, second: string) => onChange(first === second && getPasswordProblem(first) === null ? first : null);
+  const reportPassword = (first: string, second: string) =>
+    onChange(first === second && getPasswordProblem(first) === null ? first : null);
 
   return (
     <>

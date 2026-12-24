@@ -105,7 +105,12 @@ const RUNNER_DOWN_PATTERN =
  * @param runnerName for error messages, like "Ollama"
  * @throws RunnerDownError if it can't be reached, crashed, or ran out of memory
  */
-export async function postToRunner(runnerName: string, url: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+export async function postToRunner(
+  runnerName: string,
+  url: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<unknown> {
   let response: Response;
   let text: string;
   try {

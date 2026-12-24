@@ -3,13 +3,31 @@ import { KitchenError, type Mealie, type RecipeSummary } from "./mealie.ts";
 /**
  * Words that say nothing about the dish.
  */
-const FILLER_WORDS = new Set(["a", "an", "and", "the", "with", "of", "in", "on", "for", "to", "or", "recipe", "recipes"]);
+const FILLER_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "the",
+  "with",
+  "of",
+  "in",
+  "on",
+  "for",
+  "to",
+  "or",
+  "recipe",
+  "recipes",
+]);
 
 /**
  * Splits text into plain lowercase words: no accents, punctuation or filler words.
  */
 function splitIntoWords(text: string): string[] {
-  const plain = text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/['’]/g, "");
+  const plain = text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/['’]/g, "");
   return plain.split(/[^a-z0-9]+/).filter((word) => word && !FILLER_WORDS.has(word));
 }
 
@@ -49,7 +67,9 @@ export function matchRecipeNames<T extends { name: string }>(recipes: T[], wante
   return recipes
     .map((recipe) => {
       const nameWords = splitIntoWords(recipe.name);
-      const matchCount = wantedWords.filter((word) => nameWords.some((nameWord) => isSimilarWord(word, nameWord))).length;
+      const matchCount = wantedWords.filter((word) =>
+        nameWords.some((nameWord) => isSimilarWord(word, nameWord)),
+      ).length;
       return { recipe, matchCount, extraWords: nameWords.length - matchCount };
     })
     .filter(({ matchCount }) => matchCount > 0 && matchCount >= wantedWords.length / 2)
@@ -68,8 +88,13 @@ export async function findRecipeByName(mealie: Mealie, name: string): Promise<Re
   const recipes = await mealie.listRecipes();
   const matches = recipes.filter((recipe) => simplify(recipe.name) === simplify(name));
   if (matches.length === 1) return matches[0]!;
-  if (matches.length > 1) throw new KitchenError(`Kitchen has ${matches.length} recipes named "${name}". Ask the user to rename one of them in Kitchen.`);
-  const closest = matchRecipeNames(recipes, name).slice(0, 5).map((recipe) => `"${recipe.name}"`);
+  if (matches.length > 1)
+    throw new KitchenError(
+      `Kitchen has ${matches.length} recipes named "${name}". Ask the user to rename one of them in Kitchen.`,
+    );
+  const closest = matchRecipeNames(recipes, name)
+    .slice(0, 5)
+    .map((recipe) => `"${recipe.name}"`);
   throw new KitchenError(
     closest.length > 0
       ? `Kitchen has no recipe named exactly "${name}". Close matches: ${closest.join(", ")}. Use the exact name.`

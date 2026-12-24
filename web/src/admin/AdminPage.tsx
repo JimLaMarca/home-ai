@@ -9,8 +9,8 @@ import List from "@mui/material/List";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { Invite, Person } from "../../../src/http/protocol.ts";
-import { AccountMenu, type Account } from "../../shared/AccountMenu";
-import { ActionDialog } from "../../shared/ActionDialog";
+import { AccountMenu, type Account } from "#shared/AccountMenu.tsx";
+import { ActionDialog } from "#shared/ActionDialog.tsx";
 import { EditPersonDialog } from "./EditPersonDialog";
 import { InviteDialog } from "./InviteDialog";
 import { InviteList } from "./InviteList";
@@ -18,7 +18,8 @@ import { PersonRow, type PersonAction } from "./PersonRow";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { usePeople } from "./usePeople";
 
-type OpenDialog = { kind: "invite" } | { kind: "cancel-invite"; invite: Invite } | { kind: PersonAction; person: Person };
+type OpenDialog =
+  { kind: "invite" } | { kind: "cancel-invite"; invite: Invite } | { kind: PersonAction; person: Person };
 
 /**
  * Where admins invite people, choose what they can open, and remove them. The server refuses
@@ -28,7 +29,7 @@ export function AdminPage({ account }: { account: Account }) {
   const { list, error, actions } = usePeople();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const closeDialog = () => setDialog(null);
-  const runThenClose = (action: () => Promise<void>) => async () => {
+  const runThenClose = (action: () => Promise<unknown>) => async () => {
     await action();
     closeDialog();
   };
@@ -50,7 +51,7 @@ export function AdminPage({ account }: { account: Account }) {
         <AccountMenu account={account} />
       </Box>
 
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && <Alert severity="error">{error.message}</Alert>}
       {!list && !error && <CircularProgress />}
       <List disablePadding>
         {list?.people.map((person) => (
@@ -68,11 +69,17 @@ export function AdminPage({ account }: { account: Account }) {
           <Typography component="h2" variant="subtitle2" color="text.secondary">
             Waiting for a reply
           </Typography>
-          <InviteList invites={list.invites} apps={list.apps} onCancel={(invite) => setDialog({ kind: "cancel-invite", invite })} />
+          <InviteList
+            invites={list.invites}
+            apps={list.apps}
+            onCancel={(invite) => setDialog({ kind: "cancel-invite", invite })}
+          />
         </Box>
       )}
 
-      {list && dialog?.kind === "invite" && <InviteDialog apps={list.apps} onCreate={actions.createInvite} onClose={closeDialog} />}
+      {list && dialog?.kind === "invite" && (
+        <InviteDialog apps={list.apps} onCreate={actions.createInvite} onClose={closeDialog} />
+      )}
       {list && dialog?.kind === "edit" && (
         <EditPersonDialog
           person={dialog.person}
@@ -108,8 +115,8 @@ export function AdminPage({ account }: { account: Account }) {
           onClose={closeDialog}
         >
           <Typography>
-            They're signed out right away and can't sign in again. You can't undo this. Their recipes stay in Kitchen, and their AI logs stay
-            until they're 30 days old.
+            They're signed out right away and can't sign in again. You can't undo this. Their recipes stay in Kitchen,
+            and their AI logs stay until they're 30 days old.
           </Typography>
         </ActionDialog>
       )}

@@ -15,7 +15,8 @@ type CheckboxGroupProps<Value extends string> = {
  * A few checkboxes under one label, for picking any number of things.
  */
 export function CheckboxGroup<Value extends string>({ label, options, chosen, onChange }: CheckboxGroupProps<Value>) {
-  const toggle = (value: Value) => onChange(chosen.includes(value) ? chosen.filter((other) => other !== value) : [...chosen, value]);
+  const toggle = (value: Value) =>
+    onChange(chosen.includes(value) ? chosen.filter((other) => other !== value) : [...chosen, value]);
   return (
     <FormControl component="fieldset">
       <FormLabel component="legend" sx={{ typography: "body2" }}>
@@ -26,7 +27,9 @@ export function CheckboxGroup<Value extends string>({ label, options, chosen, on
           <FormControlLabel
             key={option.value}
             label={option.label}
-            control={<Checkbox size="small" checked={chosen.includes(option.value)} onChange={() => toggle(option.value)} />}
+            control={
+              <Checkbox size="small" checked={chosen.includes(option.value)} onChange={() => toggle(option.value)} />
+            }
           />
         ))}
       </FormGroup>

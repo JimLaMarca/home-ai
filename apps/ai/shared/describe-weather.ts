@@ -21,7 +21,13 @@ export type ForecastDay = {
    */
   wetHours: { from: number; to: number } | null;
 };
-export type WeatherAlert = { event: string; effective: string | null; onset: string | null; ends: string | null; expires: string | null };
+export type WeatherAlert = {
+  event: string;
+  effective: string | null;
+  onset: string | null;
+  ends: string | null;
+  expires: string | null;
+};
 
 const STRONG_GUSTS_MPH = 35;
 
@@ -49,7 +55,9 @@ export function describeDay(day: ForecastDay): string {
   const name = `${formatDay(day.date, true)}${day.isToday ? " (today)" : ""}`;
   const amounts = [
     ...(day.snowInches >= 0.1 ? [`${formatInches(day.snowInches)} of snow`] : []),
-    ...(day.rainInches >= 0.01 ? [day.rainInches < 0.05 ? "barely any rain" : `${formatInches(day.rainInches)} of rain`] : []),
+    ...(day.rainInches >= 0.01
+      ? [day.rainInches < 0.05 ? "barely any rain" : `${formatInches(day.rainInches)} of rain`]
+      : []),
   ];
   const hours = day.wetHours ? describeHours(day.wetHours) : "";
   const chance = day.chance === null ? "" : `, ${day.chance}% chance`;
@@ -70,7 +78,10 @@ function isWet({ rainInches, snowInches }: ForecastDay): boolean {
 
 function formatDay(date: string, withDate: boolean): string {
   const noon = new Date(`${date}T12:00:00`);
-  return noon.toLocaleDateString("en-US", withDate ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "short" });
+  return noon.toLocaleDateString(
+    "en-US",
+    withDate ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "short" },
+  );
 }
 
 function formatInches(inches: number): string {

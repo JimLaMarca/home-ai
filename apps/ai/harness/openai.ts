@@ -58,7 +58,11 @@ export async function callOpenAi({ settings, messages, tools, signal }: ModelReq
       content: message.content ?? "",
       ...(message.reasoning_content ? { thinking: message.reasoning_content } : {}),
       ...(message.tool_calls?.length
-        ? { tool_calls: message.tool_calls.map((toolCall) => ({ function: { name: toolCall.function.name, arguments: toolCall.function.arguments } })) }
+        ? {
+            tool_calls: message.tool_calls.map((toolCall) => ({
+              function: { name: toolCall.function.name, arguments: toolCall.function.arguments },
+            })),
+          }
         : {}),
     },
     doneReason: choice.finish_reason,

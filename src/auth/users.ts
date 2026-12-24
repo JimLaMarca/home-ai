@@ -3,7 +3,9 @@
 // they come from the command line while the server is running.
 
 import type { AccountDatabase } from "./account-database.ts";
+import { RequestError } from "../http/request-error.ts";
 import { getPasswordProblem, getUsernameProblem, normalizeUsername } from "./account-rules.ts";
+import { cleanTextAddress } from "./text-address.ts";
 
 export type UserRecord = {
   id: string; // stays with the account; a new account with the same name gets another one
@@ -12,18 +14,27 @@ export type UserRecord = {
   createdAt: string; // ISO time
   email?: string; // given to apps with their own accounts; missing means a stand-in address
   apps?: string[]; // apps this user may open; missing means every app
+  textAddress?: string; // where jobs text them: a phone number, or an iMessage email
 };
 
 /**
  * An account the way the database has it. Everyone has an email there, even if it's a stand-in.
  */
-type UserRow = { id: string; username: string; admin: boolean; createdAt: Date; email: string; apps: string[] | null };
+type UserRow = {
+  id: string;
+  username: string;
+  admin: boolean;
+  createdAt: Date;
+  email: string;
+  apps: string[] | null;
+  textAddress: string | null;
+};
 
 // Accounts in Kitchen that aren't people: its built-in admin, and the AI's own account. Kitchen
 // finds your account by name, so an invited person with one of these names could end up in it.
 const RESERVED_USERNAMES = new Set(["admin", "changeme", "home-ai"]);
 
-export class UserError extends Error {}
+export class UserError extends RequestError {}
 
 /**
  * The address for someone who didn't give one. It can't receive mail, and stays the same if the
@@ -33,7 +44,7 @@ export function getStandInEmail(username: string): string {
   return `${username}@home.local`;
 }
 
-function toUserRecord({ id, username, admin, createdAt, email, apps }: UserRow): UserRecord {
+function toUserRecord({ id, username, admin, createdAt, email, apps, textAddress }: UserRow): UserRecord {
   return {
     id,
     username,
@@ -41,6 +52,7 @@ function toUserRecord({ id, username, admin, createdAt, email, apps }: UserRow):
     createdAt: createdAt.toISOString(),
     ...(email === getStandInEmail(username) ? {} : { email }),
     ...(apps ? { apps } : {}),
+    ...(textAddress ? { textAddress } : {}),
   };
 }
 
@@ -58,7 +70,11 @@ export class UserStore {
   async list(): Promise<UserRecord[]> {
     const { adapter } = await this.#accounts.$context;
     const limit = Math.max(await this.count(), 1); // without one, it stops at 100
-    const rows = await adapter.findMany<UserRow>({ model: "user", limit, sortBy: { field: "createdAt", direction: "asc" } });
+    const rows = await adapter.findMany<UserRow>({
+      model: "user",
+      limit,
+      sortBy: { field: "createdAt", direction: "asc" },
+    });
     return rows.map(toUserRecord);
   }
 
@@ -68,7 +84,10 @@ export class UserStore {
 
   async get(username: string): Promise<UserRecord | undefined> {
     const { adapter } = await this.#accounts.$context;
-    const row = await adapter.findOne<UserRow>({ model: "user", where: [{ field: "username", value: normalizeUsername(username) }] });
+    const row = await adapter.findOne<UserRow>({
+      model: "user",
+      where: [{ field: "username", value: normalizeUsername(username) }],
+    });
     return row ? toUserRecord(row) : undefined;
   }
 
@@ -93,7 +112,8 @@ export class UserStore {
   async getInvitedNameProblem(username: string): Promise<string | null> {
     const name = normalizeUsername(username);
     const isTaken = (await this.get(name)) || (await this.#findEmailOwner(getStandInEmail(name)));
-    if (isTaken || RESERVED_USERNAMES.has(name) || (await this.#isFormerUsername(name))) return `"${name}" is taken. Pick another username.`;
+    if (isTaken || RESERVED_USERNAMES.has(name) || (await this.#isFormerUsername(name)))
+      return `"${name}" is taken. Pick another username.`;
     return getUsernameProblem(name);
   }
 
@@ -122,7 +142,10 @@ export class UserStore {
     const { internalAdapter, password: passwords } = await this.#accounts.$context;
     const passwordHash = await passwords.hash(password); // first, so nothing is saved if it fails
     const isAdmin = admin || (await this.count()) === 0;
-    const { id } = await internalAdapter.createUser({ username: name, name, email, admin: isAdmin, apps: apps ?? null }, { method: "admin" });
+    const { id } = await internalAdapter.createUser(
+      { username: name, name, email, admin: isAdmin, apps: apps ?? null },
+      { method: "admin" },
+    );
     await internalAdapter.linkAccount({ userId: id, accountId: id, providerId: "credential", password: passwordHash });
     return (await this.get(name))!;
   }
@@ -180,6 +203,18 @@ export class UserStore {
   }
 
   /**
+   * Sets where jobs text someone. Works from the next text on.
+   *
+   * @param text a phone number or an iMessage email, or "" for no texts
+   * @throws UserError if it isn't one of those
+   */
+  async setTextAddress(username: string, text: string): Promise<void> {
+    const textAddress = text.trim() ? cleanTextAddress(text) : null;
+    if (text.trim() && !textAddress) throw new UserError("That isn't a phone number. Write it like 207-555-0123.");
+    await this.#updateUser(username, { textAddress });
+  }
+
+  /**
    * Deletes an account, which signs them out. Remembers the name so nobody invited later can
    * take it.
    */
@@ -219,7 +254,10 @@ export class UserStore {
     return user;
   }
 
-  async #updateUser(username: string, changes: Partial<Pick<UserRow, "admin" | "apps" | "email">>): Promise<void> {
+  async #updateUser(
+    username: string,
+    changes: Partial<Pick<UserRow, "admin" | "apps" | "email" | "textAddress">>,
+  ): Promise<void> {
     const { id } = await this.#getExisting(username);
     await (await this.#accounts.$context).internalAdapter.updateUser(id, changes);
   }

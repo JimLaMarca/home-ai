@@ -5,14 +5,13 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import * as openid from "openid-client";
-import { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
-import type { AppEntry } from "../../src/apps.ts";
+import type { AppEntry } from "../../src/http/app-entry.ts";
 import { SESSION_COOKIE } from "../../src/auth/session-cookie.ts";
 import { UserError } from "../../src/auth/users.ts";
-import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../../src/people/one-time-links.ts";
 import { createHomeHandler } from "../../src/home.ts";
 import { loadOidcKeys } from "../../src/oidc/keys.ts";
 import { createLoginService } from "../../src/oidc/login-service.ts";
+import { makeHomeOptions } from "../home-options.ts";
 import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
 const SECRET = "a-test-secret-shared-with-the-app";
@@ -25,9 +24,14 @@ const kitchen: AppEntry = {
   name: "Kitchen",
   description: "recipes",
   href: "https://mac.local:9925/",
-  access: { kind: "signed-in", app: "kitchen" },
   kind: "external",
-  app: { port: 9925, upstreamUrl: "http://127.0.0.1:1", loginCookies: [], tokenCookie: "", login: { secret: SECRET, returnPath: "/login" } },
+  app: {
+    port: 9925,
+    upstreamUrl: "http://127.0.0.1:1",
+    loginCookies: [],
+    tokenCookie: "",
+    login: { secret: SECRET, returnPath: "/login" },
+  },
 };
 
 let server: http.Server;
@@ -42,24 +46,14 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   origin = `http://127.0.0.1:${port}`;
-  const loginService = createLoginService({ homeOrigin: origin, apps: [kitchen], auth, users, keys: loadOidcKeys(keysFile) });
-  const handler = createHomeHandler({
+  const loginService = createLoginService({
+    homeOrigin: origin,
+    apps: [kitchen],
     auth,
     users,
-    calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json")),
-    invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS),
-    passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS),
-    linkOrigin: null,
-    apps: [kitchen],
-    unavailableApps: new Set(),
-    loginService,
-    readServerStatus: () => Promise.reject(new Error("not used here")),
-    port,
-    allowedHosts: new Set(["127.0.0.1"]),
-    secure: false,
-    caFile: path.join(folder, "ca.crt"),
-    webFolder: folder,
+    keys: loadOidcKeys(keysFile),
   });
+  const handler = createHomeHandler(makeHomeOptions({ folder, auth, users, apps: [kitchen], port }, { loginService }));
   client = await openid.discovery(new URL(`${origin}/oidc`), "kitchen", SECRET, openid.ClientSecretBasic(SECRET), {
     execute: [openid.allowInsecureRequests],
   });
@@ -166,7 +160,11 @@ test("two people sharing a browser each get their own account", async () => {
   await browser.signIn("dani");
   assert.equal((await getClaims(browser)).sub, "dani");
   browser.cookies.delete(SESSION_COOKIE);
-  assert.equal((await browser.open((await startLogin()).url)).pathname, "/login", "signed out at home means signed out here");
+  assert.equal(
+    (await browser.open((await startLogin()).url)).pathname,
+    "/login",
+    "signed out at home means signed out here",
+  );
 });
 
 test("a code can't be used twice, or without the app's secret or the PKCE proof", async () => {
@@ -178,7 +176,12 @@ test("a code can't be used twice, or without the app's secret or the PKCE proof"
     fetch(`${origin}/oidc/token`, {
       method: "POST",
       headers: { authorization: `Basic ${Buffer.from(`kitchen:${secret}`).toString("base64")}` },
-      body: new URLSearchParams({ grant_type: "authorization_code", code: result.searchParams.get("code")!, redirect_uri: RETURN_URL, ...extra }),
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: result.searchParams.get("code")!,
+        redirect_uri: RETURN_URL,
+        ...extra,
+      }),
     });
   assert.equal((await send("wrong", { code_verifier: checks.pkceCodeVerifier })).status, 401);
   assert.equal((await send(SECRET, {})).status, 400);
@@ -191,9 +194,15 @@ test("a code can't be used twice, or without the app's secret or the PKCE proof"
 test("requests without PKCE, or that return somewhere else, are refused", async () => {
   const cookie = await signIn("jim");
   const query = { client_id: "kitchen", response_type: "code", scope: "openid", redirect_uri: RETURN_URL };
-  const withoutPkce = await fetch(`${origin}/oidc/auth?${new URLSearchParams(query)}`, { redirect: "manual", headers: { cookie } });
+  const withoutPkce = await fetch(`${origin}/oidc/auth?${new URLSearchParams(query)}`, {
+    redirect: "manual",
+    headers: { cookie },
+  });
   assert.match(withoutPkce.headers.get("location")!, /error=invalid_request/);
-  const elsewhere = await fetch(`${origin}/oidc/auth?${new URLSearchParams({ ...query, redirect_uri: "https://evil.com/login" })}`, { redirect: "manual", headers: { cookie } });
+  const elsewhere = await fetch(
+    `${origin}/oidc/auth?${new URLSearchParams({ ...query, redirect_uri: "https://evil.com/login" })}`,
+    { redirect: "manual", headers: { cookie } },
+  );
   assert.equal(elsewhere.headers.get("location"), null);
   assert.equal(elsewhere.status, 400);
   assert.doesNotMatch(await elsewhere.text(), /evil/);
@@ -201,12 +210,20 @@ test("requests without PKCE, or that return somewhere else, are refused", async 
 
 test("only the needed addresses exist, and only the token one takes forms", async () => {
   const form = new URLSearchParams({ a: "b" });
-  assert.equal((await fetch(`${origin}/oidc/me`, { method: "POST", body: form })).status, 415);
+  assert.equal((await fetch(`${origin}/oidc/me`, { method: "POST", body: form })).status, 404);
   assert.equal((await fetch(`${origin}/api/login`, { method: "POST", body: form })).status, 415);
   for (const route of ["/oidc/reg", "/oidc/session/end", "/oidc/request", "/oidc/token/introspection", "/oidc/"]) {
     assert.equal((await fetch(origin + route)).status, 404, route);
   }
-  assert.equal((await fetch(`${origin}/oidc/interaction/made-up`, { redirect: "manual", headers: { cookie: await signIn("jim") } })).headers.get("location"), "/");
+  assert.equal(
+    (
+      await fetch(`${origin}/oidc/interaction/made-up`, {
+        redirect: "manual",
+        headers: { cookie: await signIn("jim") },
+      })
+    ).headers.get("location"),
+    "/",
+  );
 });
 
 test("the keys are private to this user account, and reused", () => {
@@ -224,4 +241,12 @@ test("email addresses: set, shown to apps, removed, never shared", async () => {
   await assert.rejects(users.setEmail("dani", "not an address"), UserError);
   await users.setEmail("jim", undefined);
   assert.equal((await users.get("jim"))!.email, undefined);
+});
+
+test("the addresses it hands out are home's own, whatever the request claims", async () => {
+  const response = await fetch(`${origin}/oidc/.well-known/openid-configuration`, {
+    headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+  });
+  const { authorization_endpoint: address } = (await response.json()) as { authorization_endpoint: string };
+  assert.equal(address, `${origin}/oidc/auth`);
 });

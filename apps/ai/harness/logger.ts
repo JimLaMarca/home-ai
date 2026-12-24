@@ -14,7 +14,7 @@ export class Logger {
     // Timestamp first, so `ls logs/` sorts runs by time.
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     this.runId = `${timestamp}-${randomUUID().slice(0, 8)}`;
-    mkdirSync(logDir, { recursive: true });
+    mkdirSync(logDir, { recursive: true, mode: 0o700 });
     this.file = path.join(logDir, `${this.runId}.jsonl`);
   }
 
@@ -27,7 +27,7 @@ export class Logger {
   log(event: string, data: Record<string, unknown> = {}): void {
     const line = { ts: new Date().toISOString(), runId: this.runId, event, ...data };
     // Synchronous on purpose: lines land in order, and they're on disk even if the process dies.
-    appendFileSync(this.file, JSON.stringify(line) + "\n");
+    appendFileSync(this.file, `${JSON.stringify(line)}\n`, { mode: 0o600 });
   }
 }
 

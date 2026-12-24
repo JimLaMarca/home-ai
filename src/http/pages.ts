@@ -21,7 +21,13 @@ export function buildMessagePage(title: string, message: string, homeUrl = "/"):
 /**
  * Sends that page as the reply. See buildMessagePage.
  */
-export function sendMessagePage(response: http.ServerResponse, status: number, title: string, message: string, homeUrl = "/"): void {
+export function sendMessagePage(
+  response: http.ServerResponse,
+  status: number,
+  title: string,
+  message: string,
+  homeUrl = "/",
+): void {
   response.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   response.end(buildMessagePage(title, message, homeUrl));
 }

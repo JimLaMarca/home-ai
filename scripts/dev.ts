@@ -1,10 +1,10 @@
-// `npm run dev`: runs the home server (:4321) and a Vite dev server for each web page (home on
-// :5173, the AI on :5174) together. Open http://localhost:5173: edits to the pages show up
-// instantly, and API calls are forwarded to the home server. Ctrl+C stops everything.
-
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 
+/**
+ * `npm run dev` runs the home server, and a Vite server for each web page that shows edits right away. Open
+ * http://localhost:5173. Ctrl+C stops everything.
+ */
 const root = path.resolve(import.meta.dirname, "..");
 const children: ChildProcess[] = [];
 

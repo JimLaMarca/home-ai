@@ -1,49 +1,73 @@
 import path from "node:path";
+import { Hono } from "hono";
+import type { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
 import { projectRoot } from "../../src/config.ts";
-import { sendError } from "../../src/http/json.ts";
-import type { MountedApp } from "../../src/http/mounted-app.ts";
-import { serveWebApp } from "../../src/http/static-files.ts";
-import { createAiApi } from "./api/routes.ts";
+import type { HomeEnvironment } from "../../src/http/api.ts";
+import type { MountedAppEntry } from "../../src/http/app-entry.ts";
+import type { ServerStatus } from "../../src/http/protocol.ts";
+import { readWebFile } from "../../src/http/web-files.ts";
+import { type AiRoutes, createAiApi } from "./api/ai-api.ts";
 import { config } from "./config.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
-import { startJobs } from "./jobs/index.ts";
-import type { Scheduler } from "./jobs/scheduler.ts";
 import { startToolServer, type ToolServer } from "./harness/tool-server.ts";
+import { startJobs } from "./jobs/index.ts";
+import { JobEditor } from "./jobs/job-editor.ts";
+import type { Scheduler } from "./jobs/scheduler.ts";
+import { createPeopleLister } from "./jobs/people.ts";
+import { createHomeTools } from "./tools/home-tools.ts";
+import type { UserStore } from "../../src/auth/users.ts";
+
+export type { AiRoutes };
 
 const WEB_FOLDER = path.join(projectRoot, "dist", "ai");
+
+export type AiAppOptions = {
+  calendars: PersonalCalendars;
+  users: UserStore;
+  /**
+   * checks how this computer is doing, for the check_server tool
+   */
+  readServerStatus: () => Promise<ServerStatus>;
+};
 
 /**
  * The AI app: the chat agent, its API, and its web page. This is the only file home imports.
  */
-export function createAiApp(): MountedApp {
-  let tools: ToolServer | null = null;
+export function createAiApp({ calendars, users, readServerStatus }: AiAppOptions): MountedAppEntry {
+  let toolServer: ToolServer | null = null;
   let jobs: Scheduler | null = null;
   let api: ReturnType<typeof createAiApi> | null = null;
 
   return {
-    async start() {
-      tools = await startToolServer(config);
-      api = createAiApi(tools);
-      startLogCleanup(config.logDir, config.logKeepDays);
-      jobs = startJobs(tools.registry, config);
-    },
+    id: "ai",
+    name: "AI",
+    description: "Chat with the assistant that runs on this computer.",
+    href: "/ai/",
+    kind: "mounted",
+    app: {
+      async start() {
+        toolServer = await startToolServer(config);
+        const listPeople = createPeopleLister(users, config.textPeople);
+        const jobEditor = new JobEditor({ folder: config.jobsFolder, listPeople });
+        const tools = toolServer.registry.with(createHomeTools({ readServerStatus, jobEditor }));
+        api = createAiApi({ tools, calendars, config, jobEditor });
+        startLogCleanup(config.logDir, config.logKeepDays);
+        jobs = startJobs({ tools, calendars, config, listPeople });
+        return new Hono<HomeEnvironment>().route("/api", api.routes).get("*", (context) => {
+          const pathInApp = context.req.path.slice("/ai".length);
+          if (pathInApp.startsWith("/api/")) return context.notFound();
+          return readWebFile(WEB_FOLDER, pathInApp);
+        });
+      },
 
-    async handleRequest(appRequest) {
-      const { request, response, path: appPath } = appRequest;
-      if (appPath.startsWith("/api/")) {
-        if (!api) return sendError(response, 503, "The AI app isn't running.");
-        return api.handleApiRequest(appRequest);
-      }
-      if (request.method === "GET") return serveWebApp(WEB_FOLDER, appPath, response);
-      sendError(response, 405, "Method not allowed");
-    },
+      describe: () =>
+        `model ${config.model.name} · tools: ${toolServer?.registry.listToolNames().join(", ") ?? "none"}`,
 
-    describe: () => `model ${config.model.name} · tools: ${tools?.registry.listToolNames().join(", ") ?? "none"}`,
-
-    async stop() {
-      jobs?.stop();
-      api?.closeAll();
-      await tools?.close();
+      async stop() {
+        jobs?.stop();
+        api?.closeAll();
+        await toolServer?.close();
+      },
     },
   };
 }

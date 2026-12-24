@@ -15,7 +15,10 @@ export function isLoopback(bindHost: string): boolean {
  * This machine's name on the local network, like "macbook.local".
  */
 export function getLocalHostname(): string {
-  return `${os.hostname().toLowerCase().replace(/\.local$/, "")}.local`;
+  return `${os
+    .hostname()
+    .toLowerCase()
+    .replace(/\.local$/, "")}.local`;
 }
 
 /**
@@ -42,19 +45,25 @@ export function getAllowedHostnames(extraHostnames: string[] = []): Set<string> 
  *
  * @param hostHeader the request's Host header, like "macbook.local:4321"
  * @param allowedHostnames from getAllowedHostnames()
- * @param port the port this server listens on; the header has to name it too
+ * @param port the port in the address people use; the header has to name it too
+ * @param isHttps browsers leave out the usual port, which is 443 on HTTPS and 80 without it
  * @returns true if the header names an allowed hostname on our port
  */
-export function isAllowedHost(hostHeader: string | undefined, allowedHostnames: Set<string>, port: number): boolean {
+export function isAllowedHost(
+  hostHeader: string | undefined,
+  allowedHostnames: Set<string>,
+  port: number,
+  isHttps: boolean,
+): boolean {
   if (!hostHeader) return false;
   let url: URL;
   try {
-    url = new URL(`http://${hostHeader}`);
+    url = new URL(`${isHttps ? "https" : "http"}://${hostHeader}`);
   } catch {
     return false;
   }
   if (url.username || url.password || url.pathname !== "/" || url.search) return false;
-  const requestPort = url.port || "80";
+  const requestPort = url.port || (isHttps ? "443" : "80");
   return requestPort === String(port) && allowedHostnames.has(url.hostname.toLowerCase());
 }
 
@@ -66,7 +75,8 @@ export function isAllowedHost(hostHeader: string | undefined, allowedHostnames: 
 export function getNetworkUrls(port: number, scheme: "http" | "https"): string[] {
   const urls = [`${scheme}://${getLocalHostname()}:${port}`];
   for (const networkAddress of listNetworkAddresses()) {
-    if (networkAddress.family === "IPv4" && !networkAddress.internal) urls.push(`${scheme}://${networkAddress.address}:${port}`);
+    if (networkAddress.family === "IPv4" && !networkAddress.internal)
+      urls.push(`${scheme}://${networkAddress.address}:${port}`);
   }
   return urls;
 }

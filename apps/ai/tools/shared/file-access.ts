@@ -5,10 +5,9 @@
 import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { ToolError } from "../../shared/tool-error.ts";
 
-export const DOCS_ROOT = path.resolve(process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs"));
-
-export class PathError extends Error {}
+export class PathError extends ToolError {}
 
 function isInside(root: string, target: string): boolean {
   const relativePath = path.relative(root, target);

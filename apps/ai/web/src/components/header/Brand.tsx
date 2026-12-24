@@ -7,7 +7,12 @@ import Typography from "@mui/material/Typography";
  */
 export function Brand() {
   return (
-    <Link href="/" underline="none" aria-label="Home page" sx={{ display: "flex", alignItems: "center", gap: 1, flex: "none" }}>
+    <Link
+      href="/"
+      underline="none"
+      aria-label="Home page"
+      sx={{ display: "flex", alignItems: "center", gap: 1, flex: "none" }}
+    >
       <TerminalIcon fontSize="small" />
       <Typography sx={{ fontWeight: 600, whiteSpace: "nowrap", display: { xs: "none", sm: "block" } }}>
         home-ai

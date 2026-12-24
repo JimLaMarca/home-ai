@@ -37,7 +37,10 @@ type EventTimes = Pick<CalendarEvent, "title" | "start_ts" | "end_ts"> & { all_d
  */
 export function dropCopies<Event extends EventTimes>(ownEvents: Event[], familyEvents: EventTimes[]): Event[] {
   const describe = ({ title, start_ts, end_ts, all_day }: EventTimes) =>
-    [title.trim().toLowerCase(), ...[start_ts, end_ts].map((time) => (all_day ? time.slice(0, 10) : new Date(time).getTime()))].join("|");
+    [
+      title.trim().toLowerCase(),
+      ...[start_ts, end_ts].map((time) => (all_day ? time.slice(0, 10) : new Date(time).getTime())),
+    ].join("|");
   const familyKeys = new Set(familyEvents.map(describe));
   return ownEvents.filter((event) => !familyKeys.has(describe(event)));
 }

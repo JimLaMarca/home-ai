@@ -9,9 +9,9 @@
 
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { DOCS_ROOT, PathError, getRealRoot, resolveInsideRoot } from "./shared/file-access.ts";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
+import { PathError, getRealRoot, resolveInsideRoot } from "./shared/file-access.ts";
 
 const MAX_ENTRIES = 500;
 
@@ -22,38 +22,31 @@ type Listing = { entries: Entry[]; truncated: boolean };
 /**
  * list_files: lists the docs folder (or a folder in it), with file sizes.
  *
- * @param server the MCP server to add the tool to
+ * @param docsRoot the only folder it can look in
  */
-export function registerListFiles(server: McpServer): void {
-  server.registerTool(
-    "list_files",
-    {
-      description:
-        `List the files in the user's docs folder (${DOCS_ROOT}), with sizes. ` +
-        "Use it to find out what files exist before reading them, rather than asking the user for file " +
-        "names. Paths it returns can be passed straight to read_file.",
-      annotations: { readOnlyHint: true }, // runs without asking the user
-      inputSchema: {
-        path: z
-          .string()
-          .optional()
-          .describe("Folder to list, relative to the docs folder. Omit for the whole docs folder."),
-        recursive: z
-          .boolean()
-          .optional()
-          .describe("Include files in subfolders (default true). Set false for just the top level."),
-      },
+export function createListFilesTool(docsRoot: string): ToolDefinition {
+  return defineTool({
+    name: "list_files",
+    description:
+      `List the files in the user's docs folder (${docsRoot}), with sizes. ` +
+      "Use it to find out what files exist before reading them, rather than asking the user for file " +
+      "names. Paths it returns can be passed straight to read_file.",
+    access: "admin",
+    changesThings: false,
+    failure: "Couldn't list the files",
+    input: {
+      path: z
+        .string()
+        .default(".")
+        .describe("Folder to list, relative to the docs folder. Omit for the whole docs folder."),
+      recursive: z
+        .boolean()
+        .default(true)
+        .describe("Include files in subfolders (default true). Set false for just the top level."),
     },
-    async ({ path: requestedPath, recursive }) => {
-      try {
-        const listing = await listFiles(DOCS_ROOT, requestedPath ?? ".", { recursive: recursive ?? true });
-        return { content: [{ type: "text", text: formatListing(listing) }] };
-      } catch (error) {
-        const message = error instanceof PathError ? error.message : `list_files failed: ${String(error)}`;
-        return { content: [{ type: "text", text: message }], isError: true };
-      }
-    },
-  );
+    run: async ({ path: requestedPath, recursive }) =>
+      formatListing(await listFiles(docsRoot, requestedPath, { recursive })),
+  });
 }
 
 /**

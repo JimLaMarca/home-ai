@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { z } from "zod";
+import { JsonFile } from "../files/json-file.ts";
 import type { CalendarEvent, PersonCalendar } from "./calendar-event.ts";
 import { CalendarError, cleanCalendarLink, downloadCalendar } from "./download-calendar.ts";
 import { readCalendarName, readIcs } from "./read-ics.ts";
@@ -24,11 +24,21 @@ const MAX_WAIT_MS = 5_000;
 const PAST_DAYS = 45;
 const FUTURE_DAYS = 400;
 
-type SavedCalendar = { link: string; name?: string; isShared: boolean };
+const savedSchema = z.record(
+  z.string(),
+  z.object({ link: z.string(), name: z.string().optional(), isShared: z.boolean() }),
+);
+type SavedCalendars = Partial<z.infer<typeof savedSchema>>;
 
 type Copy = { link: string; events: CalendarEvent[]; updatedAt: number; triedAt: number; update: Promise<void> | null };
 
-type PersonalCalendarsOptions = { download?: (link: string) => Promise<string>; getNow?: () => Date; maxWaitMs?: number; familyLink?: string; holidaysLink?: string };
+type PersonalCalendarsOptions = {
+  download?: (link: string) => Promise<string>;
+  getNow?: () => Date;
+  maxWaitMs?: number;
+  familyLink?: string;
+  holidaysLink?: string;
+};
 
 /**
  * The calendars people added. Each one is only for the person who added it, until they share it.
@@ -37,7 +47,7 @@ type PersonalCalendarsOptions = { download?: (link: string) => Promise<string>; 
  * nothing here ever gives one back. The events are only kept in memory.
  */
 export class PersonalCalendars {
-  readonly file: string;
+  #saved: JsonFile<z.infer<typeof savedSchema>>;
   #copies = new Map<string, Copy>();
   #download: (link: string) => Promise<string>;
   #getNow: () => Date;
@@ -49,8 +59,17 @@ export class PersonalCalendars {
    * @param options.familyLink the family calendar's link, which nobody needs to add again
    * @param options.holidaysLink a public calendar that everyone gets; "" for none
    */
-  constructor(file: string, { download = downloadCalendar, getNow = () => new Date(), maxWaitMs = MAX_WAIT_MS, familyLink = "", holidaysLink = "" }: PersonalCalendarsOptions = {}) {
-    this.file = file;
+  constructor(
+    file: string,
+    {
+      download = downloadCalendar,
+      getNow = () => new Date(),
+      maxWaitMs = MAX_WAIT_MS,
+      familyLink = "",
+      holidaysLink = "",
+    }: PersonalCalendarsOptions = {},
+  ) {
+    this.#saved = new JsonFile(file, savedSchema, {});
     this.#download = download;
     this.#getNow = getNow;
     this.#maxWaitMs = maxWaitMs;
@@ -77,20 +96,22 @@ export class PersonalCalendars {
     if (link.trim() || !address) {
       address = cleanCalendarLink(link);
       if (address === this.#familyLink) {
-        throw new CalendarError("That's the family calendar, which is on Family Hub already. In Google Calendar's settings, pick your own calendar on the left and copy its link.");
+        throw new CalendarError(
+          "That's the family calendar, which is on Family Hub already. In Google Calendar's settings, pick your own calendar on the left and copy its link.",
+        );
       }
       const { events, name: newName } = await this.#fetchCalendar(address);
       name = newName;
       const now = this.#getNow().getTime();
       this.#copies.set(username, { link: address, events, updatedAt: now, triedAt: now, update: null });
     }
-    this.#writeSaved({ ...this.#readSaved(), [username]: { link: address, name, isShared } });
+    this.#saved.save({ ...this.#saved.read(), [username]: { link: address, name, isShared } });
   }
 
   remove(username: string): void {
     this.#copies.delete(username);
-    const { [username]: removed, ...others } = this.#readSaved();
-    if (removed) this.#writeSaved(others);
+    const { [username]: removed, ...others } = this.#saved.read();
+    if (removed) this.#saved.save(others);
   }
 
   /**
@@ -100,8 +121,20 @@ export class PersonalCalendars {
    */
   async readVisibleTo(username: string | null): Promise<PersonCalendar[]> {
     const visible = Object.entries(this.#readSaved()).filter(([owner, saved]) => saved?.isShared || owner === username);
-    const reading = visible.map(async ([owner, saved]) => ({ username: owner, isShared: saved!.isShared, ...(await this.#readCopy(owner, saved!.link, REFRESH_MS)) }));
-    const holidays = this.#holidaysLink ? [this.#readCopy(HOLIDAYS_KEY, this.#holidaysLink, HOLIDAYS_REFRESH_MS).then((copy) => ({ username: null, isShared: true, ...copy }))] : [];
+    const reading = visible.map(async ([owner, saved]) => ({
+      username: owner,
+      isShared: saved!.isShared,
+      ...(await this.#readCopy(owner, saved!.link, REFRESH_MS)),
+    }));
+    const holidays = this.#holidaysLink
+      ? [
+          this.#readCopy(HOLIDAYS_KEY, this.#holidaysLink, HOLIDAYS_REFRESH_MS).then((copy) => ({
+            username: null,
+            isShared: true,
+            ...copy,
+          })),
+        ]
+      : [];
     return Promise.all([...reading, ...holidays]);
   }
 
@@ -110,7 +143,11 @@ export class PersonalCalendars {
    *
    * @param key whose copy it is: a username, or HOLIDAYS_KEY
    */
-  async #readCopy(key: string, link: string, refreshMs: number): Promise<{ events: CalendarEvent[]; isBehind: boolean }> {
+  async #readCopy(
+    key: string,
+    link: string,
+    refreshMs: number,
+  ): Promise<{ events: CalendarEvent[]; isBehind: boolean }> {
     let copy = this.#copies.get(key);
     if (copy?.link !== link) {
       copy = { link, events: [], updatedAt: 0, triedAt: 0, update: null };
@@ -139,23 +176,18 @@ export class PersonalCalendars {
     const text = await this.#download(link);
     const now = this.#getNow().getTime();
     try {
-      return { name: readCalendarName(text), events: readIcs(text, new Date(now - PAST_DAYS * DAY_MS), new Date(now + FUTURE_DAYS * DAY_MS)) };
+      return {
+        name: readCalendarName(text),
+        events: readIcs(text, new Date(now - PAST_DAYS * DAY_MS), new Date(now + FUTURE_DAYS * DAY_MS)),
+      };
     } catch {
       throw new CalendarError("That link opens something, but it isn't a calendar.");
     }
   }
 
   // Read each time, since `npm run user` can change the file while the server is running.
-  #readSaved(): Partial<Record<string, SavedCalendar>> {
-    const saved: Partial<Record<string, SavedCalendar>> = existsSync(this.file) ? JSON.parse(readFileSync(this.file, "utf8")) : {};
-    return Object.assign(Object.create(null), saved); // so a name like "constructor" isn't found by accident
-  }
-
-  #writeSaved(calendars: Partial<Record<string, SavedCalendar>>): void {
-    mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporaryFile = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporaryFile, `${JSON.stringify(calendars, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporaryFile, this.file);
+  #readSaved(): SavedCalendars {
+    return Object.assign(Object.create(null), this.#saved.read()); // so a name like "constructor" isn't found by accident
   }
 }
 

@@ -1,8 +1,8 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
 import { describeCalendarDate, parseCalendarDate, toCalendarDate } from "../shared/calendar-date.ts";
 import { findRecipeByName } from "./shared/find-recipe.ts";
-import { connectToMealie, getShoppingLines, KITCHEN_TOOL, KitchenError, replyFromKitchen, type Mealie, type PlannedMeal } from "./shared/mealie.ts";
+import { getShoppingLines, KITCHEN_TOOL, KitchenError, type Mealie, type PlannedMeal } from "./shared/mealie.ts";
 
 /**
  * How far ahead a meal can be planned. Further than this is most likely a wrong year.
@@ -15,32 +15,30 @@ const dateSchema = z.string().describe("Like 2026-12-25. Check today's date with
  * read_meal_plan and add_to_meal_plan: the calendar of planned meals in Kitchen. Meals can be added
  * but not removed.
  *
- * @param server the MCP server to add the tools to
- * @param mealie the recipe app behind Kitchen (tests pass a pretend one)
  * @param getNow the current time (tests pass a fixed one)
  */
-export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = connectToMealie(), getNow: () => Date = () => new Date()): void {
-  server.registerTool(
-    "read_meal_plan",
-    {
+export function createMealPlanTools(mealie: Mealie, getNow = () => new Date()): ToolDefinition[] {
+  return [
+    defineTool({
+      ...KITCHEN_TOOL,
+      name: "read_meal_plan",
       description:
-        "See which meals are planned in Kitchen, such as \"what's for dinner this week?\". Set includeIngredients to " +
+        'See which meals are planned in Kitchen, such as "what\'s for dinner this week?". Set includeIngredients to ' +
         "also get what to buy for each meal, for adding a week's food to the grocery list.",
-      annotations: { readOnlyHint: true }, // runs without asking the user
-      _meta: KITCHEN_TOOL,
-      inputSchema: {
+      changesThings: false,
+      jobLabel: "meal plan",
+      input: {
         from: dateSchema,
         to: dateSchema,
         includeIngredients: z.boolean().optional().describe("Also list what to buy for each meal"),
       },
-    },
-    async ({ from, to, includeIngredients }) =>
-      replyFromKitchen(async () => {
+      async run({ from, to, includeIngredients }) {
         needDate(from);
         needDate(to);
         if (from > to) throw new KitchenError("The first day has to come before the last one.");
         const meals = await mealie.listMeals(from, to);
-        const range = from === to ? describeCalendarDate(from) : `${describeCalendarDate(from)} to ${describeCalendarDate(to)}`;
+        const range =
+          from === to ? describeCalendarDate(from) : `${describeCalendarDate(from)} to ${describeCalendarDate(to)}`;
         if (meals.length === 0) return `Nothing is planned for ${range}.`;
         const ingredients = includeIngredients ? await readIngredients(mealie, meals) : null;
         return meals
@@ -49,37 +47,37 @@ export function registerKitchenMealPlan(server: McpServer, mealie: Mealie = conn
             return ingredients ? `${line}\n  To buy: ${describeIngredients(meal, ingredients)}` : line;
           })
           .join("\n");
-      }),
-  );
-
-  server.registerTool(
-    "add_to_meal_plan",
-    {
+      },
+    }),
+    defineTool({
+      ...KITCHEN_TOOL,
+      name: "add_to_meal_plan",
       title: "Add this to your meal plan in Kitchen?",
       description:
         "Put one of the user's recipes on a day in Kitchen's meal plan. When the user says what they want to eat on " +
-        "a day, that's a request to add it. Never ask \"shall I add it?\" in your reply: call this, and the app " +
+        'a day, that\'s a request to add it. Never ask "shall I add it?" in your reply: call this, and the app ' +
         "itself shows the user the recipe and the day to approve before anything changes. " +
         "Find the recipe with search_recipes and work out the day with get_time first.",
-      _meta: KITCHEN_TOOL,
-      inputSchema: {
+      changesThings: true,
+      input: {
         recipe: z.string().describe("The recipe's exact name, as search_recipes shows it"),
         date: dateSchema,
         meal: z.enum(["breakfast", "lunch", "dinner", "side"]),
       },
-    },
-    async ({ recipe: name, date, meal }) =>
-      replyFromKitchen(async () => {
+      async run({ recipe: name, date, meal }) {
         needUpcomingDate(date, getNow());
         const recipe = await findRecipeByName(mealie, name);
         const sameMeal = (await mealie.listMeals(date, date)).filter((planned) => planned.entryType === meal);
         const when = `${meal} on ${describeCalendarDate(date)}`;
-        if (sameMeal.some((planned) => planned.recipe?.id === recipe.id)) return `${recipe.name} is already planned for ${when}. Nothing changed.`;
+        if (sameMeal.some((planned) => planned.recipe?.id === recipe.id))
+          return `${recipe.name} is already planned for ${when}. Nothing changed.`;
         await mealie.addMeal(date, meal, recipe.id);
-        const alsoPlanned = sameMeal.length > 0 ? ` Also planned for that meal: ${sameMeal.map(getMealName).join(", ")}.` : "";
+        const alsoPlanned =
+          sameMeal.length > 0 ? ` Also planned for that meal: ${sameMeal.map(getMealName).join(", ")}.` : "";
         return `Added ${recipe.name} for ${when}.${alsoPlanned}\n${await describeShoppingList(mealie, recipe.slug)}`;
-      }),
-  );
+      },
+    }),
+  ];
 }
 
 /**
@@ -128,7 +126,9 @@ function needDate(date: string): Date {
 function needUpcomingDate(date: string, now: Date): void {
   const parsed = needDate(date);
   const today = toCalendarDate(now);
-  if (date < today) throw new KitchenError(`${describeCalendarDate(date)} has passed. Today is ${describeCalendarDate(today)}.`);
+  if (date < today)
+    throw new KitchenError(`${describeCalendarDate(date)} has passed. Today is ${describeCalendarDate(today)}.`);
   const daysAhead = (parsed.getTime() - now.getTime()) / (24 * 60 * 60 * 1000);
-  if (daysAhead > MAX_DAYS_AHEAD) throw new KitchenError(`${describeCalendarDate(date)} is too far ahead. Today is ${describeCalendarDate(today)}.`);
+  if (daysAhead > MAX_DAYS_AHEAD)
+    throw new KitchenError(`${describeCalendarDate(date)} is too far ahead. Today is ${describeCalendarDate(today)}.`);
 }

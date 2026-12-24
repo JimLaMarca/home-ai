@@ -2,11 +2,25 @@
 
 A server for your home: one login, a home page, and apps behind it. It all runs on this computer.
 
-| App | What it is | Where |
-|---|---|---|
-| [AI](apps/ai/README.md) | A chat assistant that runs on a local model | `/ai/` |
-| [Kitchen](apps/kitchen/README.md) | Recipes, meal plans and shopping lists, using [Mealie](https://mealie.io) | port 9925 |
+| App                                     | What it is                                                                                 | Where     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ | --------- |
+| [AI](apps/ai/README.md)                 | A chat assistant that runs on a local model                                                | `/ai/`    |
+| [Kitchen](apps/kitchen/README.md)       | Recipes, meal plans and shopping lists, using [Mealie](https://mealie.io)                  | port 9925 |
 | [Family Hub](apps/family-hub/README.md) | The family calendar and to-dos, using [Family Hub](https://github.com/drench44/family-hub) | port 8138 |
+
+```mermaid
+flowchart LR
+  browser[Your browser] -->|HTTPS and one login| home[Home server]
+  home --> pages[Home, People and login pages]
+  home --> ai[AI app]
+  home -->|gateway| kitchen[Kitchen]
+  home -->|gateway| hub[Family Hub]
+  ai --> model[Local model in Ollama]
+  ai --> tools[Tool server]
+  tools --> kitchen
+  tools --> hub
+  tools --> mac[Files, Sheets, Reminders, web pages]
+```
 
 ## Running it
 
@@ -44,16 +58,17 @@ Settings go in `.env`. Copy `.env.example` to start; it explains each one.
 To use the server from other devices, set `HOME_AI_HOST=0.0.0.0`, then install the certificate from
 `https://<this computer>.local:4321/ca.crt` once on each device.
 
-| Command | What it does |
-|---|---|
-| `npm start` | Builds the pages, then starts Kitchen, Family Hub and the server |
-| `npm run start-low` | The same, with a lighter AI model |
-| `npm run dev` | The same for development, with instant reloads, at http://localhost:5173 |
-| `npm run chat` | The AI in the terminal |
-| `npm run user` | Accounts: add, remove, passwords, who can open which app |
-| `npm run kitchen:up` / `kitchen:down` | Starts and stops only Kitchen, by hand |
-| `npm run family-hub:up` / `family-hub:down` | The same for Family Hub |
-| `npm run typecheck` / `npm test` | Checks |
+| Command                                     | What it does                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| `npm start`                                 | Builds the pages, then starts Kitchen, Family Hub and the server         |
+| `npm run start-low`                         | The same, with a lighter AI model                                        |
+| `npm run dev`                               | The same for development, with instant reloads, at http://localhost:5173 |
+| `npm run chat`                              | The AI in the terminal                                                   |
+| `npm run user`                              | Accounts: add, remove, passwords, who can open which app                 |
+| `npm run kitchen:up` / `kitchen:down`       | Starts and stops only Kitchen, by hand                                   |
+| `npm run family-hub:up` / `family-hub:down` | The same for Family Hub                                                  |
+| `npm run check` / `typecheck` / `test`      | Checks. GitHub runs them on every pull request too                       |
+| `npm run format`                            | Formats the code and fixes what it can                                   |
 
 ## How login works
 
@@ -92,7 +107,7 @@ Admins have a **People** page, from the button on the home page:
 - **Invite** makes a link to send someone. They pick their own username and password (at least 10
   characters). A link works once, for 7 days, and only on your network. A new device needs the
   certificate from `/ca.crt` first.
-- **Edit** chooses which apps someone can open, and whether they're an admin.
+- **Edit** chooses which apps someone can open, whether they're an admin, and the phone number that jobs text.
 - **Reset password** makes a link for picking a new password. It works once, for 1 day. Using it signs
   them out on every other device.
 - **Remove** deletes the account and signs them out. Their recipes stay in Kitchen. Nobody invited
@@ -113,7 +128,8 @@ To back up the accounts, stop the server and copy `data/`. Keep the copy private
 Everyone can add their own calendar, next to the family one. Pick **My calendar** in the account menu, or tap the
 calendar icon at the top of Family Hub, and paste its private link. The dialog says where to find it.
 
-- **At first, only you see it:** in your own chat, and in job texts that go to just you.
+- **At first, only you see it:** in your own chat, and in job texts that go to just you. Texts are sent from Messages
+  on this server's Mac, so whoever runs it can read them there.
 - **Turn on "Show on Family Hub"** and everyone who can open Family Hub sees it there, in their chat, and in any
   job's text. Turning it off works right away.
 - Only you can add, share or remove yours, not even an admin can. Chat logs
@@ -137,28 +153,47 @@ scripts/      certificates, accounts, development
 data/         accounts, logins, recipes and photos, to-dos (never in git)
 ```
 
+Everything the pages ask for goes through one API (`src/home.ts`), built with [Hono](https://hono.dev). It checks who
+you are, what you sent and how big it is before any route runs. Each feature has one short file with its routes, like
+`src/people/people-routes.ts`, and the pages get their types straight from them (`web/shared/home-client.ts`).
+
 Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
 
 1. The home server uses an app only through that app's `index.ts`.
-2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/calendars/`, `src/http/`,
-   `src/server-status/`, `src/weather/` and `web/shared/`.
+2. Apps use only these parts of home: `src/config.ts`, `src/auth/`, `src/calendars/`, `src/containers/`,
+   `src/files/`, `src/http/`, `src/server-status/`, `src/weather/` and `web/shared/`.
 3. Apps never use each other.
 
 ## Add a new app
 
-1. Make `apps/<name>/index.ts`:
-   - **To run inside the server,** export a `MountedApp` (`src/http/mounted-app.ts`), with functions
-     to start, stop and answer requests. `apps/ai/index.ts` is an example.
-   - **To run as its own server,** export an `ExternalApp` (`src/http/external-app.ts`), with its port
-     and address. `apps/kitchen/index.ts` is an example, and
-     `apps/family-hub/index.ts` is one without accounts. If it runs in a container, add it to
-     `scripts/start.ts` too.
-2. Add it to the list in `src/apps.ts`, with an access rule: `{ kind: "signed-in", app: "<name>" }`.
+1. Make `apps/<name>/index.ts` with a function that describes the app: its ID, name, address, and how it runs.
+   - **Inside the server:** return a `MountedAppEntry` (`src/http/app-entry.ts`). Its `start()` gives back Hono routes,
+     which are only reached by people who may open the app. `apps/ai/index.ts` is an example.
+   - **As its own server:** return an `ExternalAppEntry`, with its port and address. `apps/kitchen/index.ts` is an
+     example, and `apps/family-hub/index.ts` is one without accounts. If it runs in a container, fill in `container`,
+     and `npm start` and the server status include it.
+2. Add it to the list in `src/apps.ts`.
 3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the
    `build` and `typecheck` scripts and to `scripts/dev.ts`.
 
 Accounts without an app list can open every app, including new ones. For everyone else, turn the new
 app on from the People page or with `npm run user -- apps`.
 
-There's also a `public` access rule for pages that need no login. Nothing uses it yet, and the server
-hasn't been checked for it, so review that before you do.
+To give the AI a new tool, see [its README](apps/ai/README.md#add-a-tool).
+
+## Hosting it on a real domain
+
+Put something that handles HTTPS in front, like [Caddy](https://caddyserver.com) or a Cloudflare Tunnel, and let it be
+the only way in. Each app gets a name of its own, and the proxy sends each name to a port on this computer:
+
+| Name                  | Goes to                 |
+| --------------------- | ----------------------- |
+| `home.example.com`    | `http://127.0.0.1:4321` |
+| `kitchen.example.com` | `http://127.0.0.1:9925` |
+| `family.example.com`  | `http://127.0.0.1:8138` |
+
+Then fill in the proxy settings in `.env`, which `.env.example` explains. The proxy has to pass on the name people typed
+(the `Host` header), which both do by default. Kitchen looks up `home.example.com` like everyone else, so this computer
+has to be able to open that address too.
+
+Before you open it to the internet, add a second sign-in step: a password alone isn't enough there.

@@ -2,33 +2,16 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildPageReport, describeRefusal, registerFetchPage, tidyPageText, trimStructuredData } from "../../tools/fetch-page.ts";
+import { createFetchPageTool, describeRefusal, readInWorker } from "../../tools/fetch-page.ts";
+import { buildPageReport, tidyPageText, trimStructuredData } from "../../tools/shared/page-report.ts";
+import { callTool } from "./connect-tools.ts";
 
-/**
- * Calls fetch_page the way the harness does, over MCP, and returns its text and whether it failed.
- */
-async function callFetchPage(url: string): Promise<{ text: string; isError: boolean }> {
-  const server = new McpServer({ name: "test", version: "0" });
-  registerFetchPage(server);
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "test", version: "0" });
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
-  try {
-    const result = await client.callTool({ name: "fetch_page", arguments: { url } });
-    const content = result.content as Array<{ text: string }>;
-    return { text: content[0]!.text, isError: Boolean(result.isError) };
-  } finally {
-    await client.close();
-  }
-}
+const callFetchPage = (url: string) => callTool([createFetchPageTool(24_000)], "fetch_page", { url });
 
 test("refuses links that aren't http or https", async () => {
   for (const link of ["file:///etc/passwd", "ftp://example.com/file", "not a link"]) {
     const result = await callFetchPage(link);
-    assert.equal(result.isError, true, link);
+    assert.equal(result.ok, false, link);
     assert.match(result.text, /Only http and https/);
   }
 });
@@ -55,7 +38,7 @@ test("never connects to this machine or the home network, by IP or by name", asy
       "http://[fd12:3456::1]/",
     ]) {
       const result = await callFetchPage(link);
-      assert.equal(result.isError, true, link);
+      assert.equal(result.ok, false, link);
       assert.match(result.text, /private network/, link);
     }
     assert.equal(requestsReceived, 0);
@@ -93,7 +76,14 @@ const productPage = `<!doctype html>
 test("trims structured data to the page's subject: no site boilerplate, images, links or IDs", () => {
   const raw = [
     { "@type": "WebSite", name: "Shoe Shop" },
-    { "@type": "Product", "@id": "#p", name: "Trail Shoe", image: "x.jpg", sameAs: ["https://a"], offers: { price: "120.00", url: "https://shop.example/buy" } },
+    {
+      "@type": "Product",
+      "@id": "#p",
+      name: "Trail Shoe",
+      image: "x.jpg",
+      sameAs: ["https://a"],
+      offers: { price: "120.00", url: "https://shop.example/buy" },
+    },
     { "@type": "ImageObject", contentUrl: "https://shop.example/shoe.jpg" },
   ];
   assert.deepEqual(trimStructuredData(raw), [{ "@type": "Product", name: "Trail Shoe", offers: { price: "120.00" } }]);
@@ -102,9 +92,18 @@ test("trims structured data to the page's subject: no site boilerplate, images, 
 
 test("the report goes title, details, structured data, then the main text", async () => {
   const report = await buildPageReport("https://shop.example/shoe", productPage);
-  const markers = ["# Trail Shoe", "Link: https://shop.example/shoe", "Description: A light trail running shoe.", "## Structured details", "## Page text"];
+  const markers = [
+    "# Trail Shoe",
+    "Link: https://shop.example/shoe",
+    "Description: A light trail running shoe.",
+    "## Structured details",
+    "## Page text",
+  ];
   const positions = markers.map((marker) => report.indexOf(marker));
-  assert.ok(positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]!)), String(positions));
+  assert.ok(
+    positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]!)),
+    String(positions),
+  );
 
   assert.match(report, /"name":"Trail Shoe"/);
   assert.match(report, /"price":"120.00"/);
@@ -125,18 +124,31 @@ test("a recipe's ingredients come before long steps, and ratings and nutrition c
     recipeIngredient: ["2 cups flour"],
     name: "Rolls",
   });
-  assert.deepEqual(Object.keys(trimmed as object), ["@type", "name", "recipeIngredient", "recipeInstructions", "author", "nutrition", "aggregateRating"]);
+  assert.deepEqual(Object.keys(trimmed as object), [
+    "@type",
+    "name",
+    "recipeIngredient",
+    "recipeInstructions",
+    "author",
+    "nutrition",
+    "aggregateRating",
+  ]);
 });
 
 test("a recipe with very long steps still shows its ingredients", async () => {
-  const recipe = { "@type": "Recipe", name: "Rolls", recipeInstructions: ["Knead the dough again. ".repeat(3_000)], recipeIngredient: ["2 cups bread flour"] };
+  const recipe = {
+    "@type": "Recipe",
+    name: "Rolls",
+    recipeInstructions: ["Knead the dough again. ".repeat(3_000)],
+    recipeIngredient: ["2 cups bread flour"],
+  };
   const html = `<html><head><title>Rolls</title><script type="application/ld+json">${JSON.stringify(recipe)}</script></head><body><article><p>Soft rolls for the weekend.</p></article></body></html>`;
   assert.match(await buildPageReport("https://example.com/rolls", html), /2 cups bread flour/);
 });
 
 test("links inside a sentence lose their address, links on their own line keep it", () => {
   const text = [
-    "A [curry](https://en.wikipedia.org/wiki/Curry \"Curry\") from [Moti Mahal](https://en.wikipedia.org/wiki/Moti_Mahal_\\(restaurant\\) \"Moti Mahal (restaurant)\") in Delhi.[^1]",
+    'A [curry](https://en.wikipedia.org/wiki/Curry "Curry") from [Moti Mahal](https://en.wikipedia.org/wiki/Moti_Mahal_\\(restaurant\\) "Moti Mahal (restaurant)") in Delhi.[^1]',
     "",
     "![](https://example.com/step.gif)",
     "[](https://example.com/shop)",
@@ -151,15 +163,22 @@ test("links inside a sentence lose their address, links on their own line keep i
 });
 
 test("links in a list of headings keep their address, the way blogs list their posts", () => {
-  const text = "- ### [New post](https://example.com/new-post)\n\n  About [caching](https://example.com/caching) and more.";
+  const text =
+    "- ### [New post](https://example.com/new-post)\n\n  About [caching](https://example.com/caching) and more.";
   assert.equal(tidyPageText(text), "- ### [New post](https://example.com/new-post)\n\n  About caching and more.");
 });
 
 test("a blog's front page keeps the links to its posts", async () => {
-  const posts = ["one", "two", "three"].map((name) => `<li><h3><a href="/posts/${name}"><span>Post ${name}</span></a></h3><p>What post ${name} is about, in a full sentence.</p></li>`).join("");
+  const posts = ["one", "two", "three"]
+    .map(
+      (name) =>
+        `<li><h3><a href="/posts/${name}"><span>Post ${name}</span></a></h3><p>What post ${name} is about, in a full sentence.</p></li>`,
+    )
+    .join("");
   const page = `<html><head><title>Blog</title></head><body><main><h2><a href="#latest">Latest</a></h2><ul>${posts}</ul></main></body></html>`;
   const report = await buildPageReport("https://example.com/blog", page);
-  for (const name of ["one", "two", "three"]) assert.ok(report.includes(`[Post ${name}](https://example.com/posts/${name})`), report);
+  for (const name of ["one", "two", "three"])
+    assert.ok(report.includes(`[Post ${name}](https://example.com/posts/${name})`), report);
   assert.doesNotMatch(report, /#latest/);
 });
 
@@ -171,8 +190,23 @@ test("the report cuts long pages down", async () => {
 });
 
 test("tells the model not to get around sites that block automated readers", () => {
-  assert.match(describeRefusal(429, { "x-vercel-mitigated": "challenge" }), /blocks automated readers.*don't try other sites/s);
+  assert.match(
+    describeRefusal(429, { "x-vercel-mitigated": "challenge" }),
+    /blocks automated readers.*don't try other sites/s,
+  );
   assert.match(describeRefusal(403), /blocks automated readers/);
   assert.match(describeRefusal(404), /no page at that link/);
   assert.match(describeRefusal(500), /HTTP 500/);
+});
+
+test("a page is read on its own thread, and stopped if it takes too long", async () => {
+  const page = { finalUrl: "https://example.com/", html: productPage, maxCharacters: 24_000 };
+  assert.match(await readInWorker(page), /Trail Shoe/);
+  await assert.rejects(readInWorker(page, 1), /too complicated/);
+});
+
+test("text made to keep the link search busy is still quick", () => {
+  const startedAt = performance.now();
+  for (const text of ["[".repeat(50_000), "[a](".repeat(20_000), "![".repeat(50_000)]) tidyPageText(text);
+  assert.ok(performance.now() - startedAt < 3000, `took ${performance.now() - startedAt} ms`);
 });

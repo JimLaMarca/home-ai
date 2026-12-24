@@ -6,14 +6,14 @@ import { beforeEach, afterEach, test } from "node:test";
 import { config } from "../../config.ts";
 import { ToolRegistry } from "../../harness/registry.ts";
 import { findDay } from "../../jobs/find-day.ts";
+import { PersonalCalendars } from "../../../../src/calendars/personal-calendars.ts";
 import { startJobs } from "../../jobs/index.ts";
 import { JobStore, PageStore, ProgressStore } from "../../jobs/job-files.ts";
 import type { Job } from "../../jobs/job.ts";
 import { Scheduler } from "../../jobs/scheduler.ts";
 import { buildSampleJob } from "./sample-job.ts";
+import { listSamplePeople, samplePeople } from "./sample-people.ts";
 
-const people = [{ name: "Jim", address: "+12075550123" }, { name: "Dani", address: "+12075550124" }];
-const MINUTE_MS = 60_000;
 /**
  * A time on Monday, December 28, 2026
  */
@@ -52,7 +52,7 @@ async function checkAt(time: Date): Promise<void> {
     jobs,
     progress: new ProgressStore(folder),
     pages: new PageStore(folder),
-    people,
+    listPeople: listSamplePeople,
     getNow: () => now,
     write: async (job) => {
       written.push(job);
@@ -126,7 +126,10 @@ test("a next-time-only note is in one message, and stays if nothing went out", a
   failFor = "";
   await checkAt(monday(7, 6));
   await checkAt(new Date(2027, 0, 4, 7));
-  assert.deepEqual(written.map((job) => job.nextTimeOnly.length), [1, 1, 0]);
+  assert.deepEqual(
+    written.map((job) => job.nextTimeOnly.length),
+    [1, 1, 0],
+  );
 });
 
 test("someone who isn't in the setting never gets a text", async () => {
@@ -169,21 +172,30 @@ test("days are worked out the way people say them", () => {
     ["2027-02-03", "2027-02-03"],
     ["2027-02-31", null],
     ["someday", null],
-  ] as const) assert.equal(findDay(text, thursday), expected, text);
-  assert.equal(findDay("next Monday", new Date(2026, 11, 27, 9)), "2026-12-28", "on a Sunday, next week starts tomorrow");
+  ] as const)
+    assert.equal(findDay(text, thursday), expected, text);
+  assert.equal(
+    findDay("next Monday", new Date(2026, 11, 27, 9)),
+    "2026-12-28",
+    "on a Sunday, next week starts tomorrow",
+  );
 });
 
 test("a fresh install starts with no jobs", () => {
-  const scheduler = startJobs(new ToolRegistry(), { ...config, jobsFolder: folder, textPeople: "Jim=207-555-0123" });
-  scheduler?.stop();
-  assert.ok(scheduler, "it runs, ready for the first job");
+  const scheduler = startJobs({
+    tools: new ToolRegistry(),
+    calendars: new PersonalCalendars(path.join(folder, "calendars.json")),
+    config: { ...config, jobsFolder: folder },
+    listPeople: listSamplePeople,
+  });
+  scheduler.stop();
   assert.deepEqual(new JobStore(folder).list(), []);
 });
 
 test("pages are remembered once everyone has the text", async () => {
   const pages = new PageStore(folder);
   saveBriefing({ sendTo: ["Jim", "Dani"] });
-  failFor = people[1]!.address;
+  failFor = samplePeople[1]!.address;
   await checkAt(monday(7));
   assert.deepEqual(pages.get("Weekly briefing", now), {}, "Dani's text still needs what's new");
   failFor = "";
@@ -194,7 +206,8 @@ test("pages are remembered once everyone has the text", async () => {
 test("pages are deleted after 8 days, or with their job", async () => {
   const pages = new PageStore(folder);
   const file = path.join(folder, "jobs-pages.json");
-  const remember = () => pages.save("Weekly briefing", { "example.com": { readAt: monday(7).getTime(), lines: ["a"] } });
+  const remember = () =>
+    pages.save("Weekly briefing", { "example.com": { readAt: monday(7).getTime(), lines: ["a"] } });
   const daysLater = (days: number) => new Date(2026, 11, 28 + days, 6);
   saveBriefing({ scheduledAt: monday(8).getTime() });
   remember();

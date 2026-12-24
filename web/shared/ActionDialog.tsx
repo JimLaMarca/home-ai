@@ -22,7 +22,14 @@ type ActionDialogProps = {
 /**
  * A dialog with Cancel and one button that does something on the server.
  */
-export function ActionDialog({ title, confirmLabel, isDangerous = false, onConfirm, onClose, children }: ActionDialogProps) {
+export function ActionDialog({
+  title,
+  confirmLabel,
+  isDangerous = false,
+  onConfirm,
+  onClose,
+  children,
+}: ActionDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
 

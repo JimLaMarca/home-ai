@@ -1,14 +1,11 @@
-// What the home page's and the apps' Vite configs have in common.
-
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { ProxyOptions } from "vite";
-
-const projectRoot = path.resolve(import.meta.dirname, "../..");
+import { config, projectRoot } from "../../src/config.ts";
 
 // The server speaks HTTPS once `npm run cert` has made a certificate.
-const usesHttps = existsSync(path.join(projectRoot, "certs", "server.crt")) && process.env.HOME_AI_TLS !== "off";
+const usesHttps = config.tlsEnabled && existsSync(config.tlsCertFile);
 
 /**
  * In development, sends a path on to the Node server. changeOrigin sets the Host header to the
@@ -16,14 +13,14 @@ const usesHttps = existsSync(path.join(projectRoot, "certs", "server.crt")) && p
  * this hop never leaves this machine.
  */
 export const toHomeServer: ProxyOptions = {
-  target: `${usesHttps ? "https" : "http"}://127.0.0.1:4321`,
+  target: `${usesHttps ? "https" : "http"}://127.0.0.1:${config.webPort}`,
   changeOrigin: true,
   secure: false,
 };
 
 /**
  * The only folders the dev servers may read files from. Vite's default is the whole project,
- * which would include data/users.json.
+ * which would include data/ and .env.
  */
 export const readableFolders = ["web", "apps/ai/web", "node_modules"].map((folder) => path.join(projectRoot, folder));
 
@@ -33,7 +30,8 @@ export const readableFolders = ["web", "apps/ai/web", "node_modules"].map((folde
  * @returns like "49 (7b287c7)", or "unknown" outside a git checkout
  */
 function getBuildNumber(): string {
-  const runGit = (...args: string[]) => execFileSync("git", args, { cwd: projectRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const runGit = (...args: string[]) =>
+    execFileSync("git", args, { cwd: projectRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try {
     return `${runGit("rev-list", "--count", "HEAD")} (${runGit("rev-parse", "--short", "HEAD")})`;
   } catch {

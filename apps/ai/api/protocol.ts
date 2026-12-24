@@ -1,16 +1,14 @@
-// The AI API's data shapes, shared by the server (./routes.ts) and the browser app
-// (../web/src/api/client.ts). Types only, no code: both sides import them with `import type`, so
-// changing a shape here makes tsc flag every place on either side that needs updating.
+// The shapes of the AI API's answers. Types only, since the web page imports them too.
 
 import type { JobDetails } from "../jobs/job.ts";
+
+export type { JobDetails };
 
 export type Status = {
   model: string;
   tools: string[];
-  runId: string;
-  startedAt: string; // ISO time
+  runId: string | null; // your chat's ID, once you've sent a message
   busy: boolean;
-  limits: { maxTurns: number; runCapMinutes: number };
 };
 
 /**
@@ -19,10 +17,29 @@ export type Status = {
 export type ChatEvent =
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
   | { type: "tool_result"; name: string; ok: boolean; declined?: boolean; error?: string }
-  | { type: "approval_request"; id: string; name: string; title: string; args: Record<string, unknown>; preview?: string; link?: string }
+  | {
+      type: "approval_request";
+      id: string;
+      name: string;
+      title: string;
+      args: Record<string, unknown>;
+      preview?: string;
+      link?: string;
+      /**
+       * no "allow for this chat", because every single call needs its own OK
+       */
+      askEveryTime?: boolean;
+    }
   | { type: "approval_result"; id: string; outcome: ApprovalOutcome; message?: string }
-  | { type: "answer"; text: string }
-  | { type: "info"; text: string; runId?: string }
+  | {
+      type: "answer";
+      text: string;
+      /**
+       * the links in it that may be clickable: ones you typed, or a tool returned
+       */
+      links: string[];
+    }
+  | { type: "info"; text: string }
   | { type: "error"; message: string; busy?: boolean };
 
 export type ChatRequest = {
@@ -37,8 +54,8 @@ export type ChatRequest = {
  * POST /api/approve: your answer to an approval_request. "change" means not like this: message says
  * what should be different, like "I already have garlic, add the rest".
  */
-export type ApprovalDecision = "approve" | "allow_for_chat" | "decline" | "change";
-export type ApprovalRequestBody = { id: string; decision: ApprovalDecision; message?: string };
+export type ApprovalAnswer =
+  { decision: "approve" | "allow_for_chat" | "decline" } | { decision: "change"; message: string };
 
 /**
  * How an approval ended. no_answer: you didn't answer in time, closed the page, or the run ended.
@@ -62,7 +79,7 @@ export type LogSummary = {
  */
 export type LogEvent = { ts?: string; event?: string; [key: string]: unknown };
 
-export type LogsResponse = { current: string; logs: LogSummary[] };
+export type LogsResponse = { current: string | null; logs: LogSummary[] };
 export type LogResponse = { runId: string; current: boolean; events: LogEvent[] };
 
 /**
@@ -81,7 +98,7 @@ export type ChangeEntry = {
 export type ChangesResponse = { changes: ChangeEntry[] };
 
 /**
- * The Jobs tab: every job, and the names it can text (from HOME_AI_TEXT_PEOPLE).
+ * The Jobs tab: every job, and the names it can text (never their numbers).
  */
 export type JobsResponse = { jobs: JobDetails[]; people: string[] };
 export type JobFormBody = Omit<JobDetails, "lastSentAt" | "nextSendAt">;

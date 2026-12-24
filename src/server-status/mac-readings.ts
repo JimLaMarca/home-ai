@@ -56,14 +56,23 @@ const PRESSURE_LEVELS: Record<string, MemoryPressure> = { "1": "normal", "2": "h
  * @param pressureLevel what `sysctl -n kern.memorystatus_vm_pressure_level` printed
  * @param swapUsage what `sysctl -n vm.swapusage` printed
  */
-export function parseMemory(vmStat: string, pressureLevel: string, swapUsage: string, totalBytes: number): NonNullable<ServerStatus["memory"]> {
+export function parseMemory(
+  vmStat: string,
+  pressureLevel: string,
+  swapUsage: string,
+  totalBytes: number,
+): NonNullable<ServerStatus["memory"]> {
   const pageSize = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1]);
   const readPages = (label: string) => Number(new RegExp(`^${label}:\\s+(\\d+)`, "m").exec(vmStat)?.[1]);
   const usedPages =
-    readPages("Anonymous pages") - readPages("Pages purgeable") + readPages("Pages wired down") + readPages("Pages occupied by compressor");
+    readPages("Anonymous pages") -
+    readPages("Pages purgeable") +
+    readPages("Pages wired down") +
+    readPages("Pages occupied by compressor");
   const swapUsedMb = Number(/used = ([\d.]+)M/.exec(swapUsage)?.[1]);
   const pressure = PRESSURE_LEVELS[pressureLevel.trim()];
-  if (!Number.isFinite(usedPages * pageSize) || !Number.isFinite(swapUsedMb) || !pressure) throw new Error("Can't read the memory numbers");
+  if (!Number.isFinite(usedPages * pageSize) || !Number.isFinite(swapUsedMb) || !pressure)
+    throw new Error("Can't read the memory numbers");
   return { usedBytes: usedPages * pageSize, totalBytes, pressure, swapUsedBytes: Math.round(swapUsedMb * 1024 * 1024) };
 }
 
@@ -92,7 +101,10 @@ JSON.stringify({
 });`;
 
 export async function readDisk(): Promise<ServerStatus["disk"]> {
-  const disk = JSON.parse(await runCommand("/usr/bin/osascript", ["-l", "JavaScript", "-e", DISK_SCRIPT])) as { freeBytes: number | null; totalBytes: number | null };
+  const disk = JSON.parse(await runCommand("/usr/bin/osascript", ["-l", "JavaScript", "-e", DISK_SCRIPT])) as {
+    freeBytes: number | null;
+    totalBytes: number | null;
+  };
   if (!disk.freeBytes || !disk.totalBytes) throw new Error("Can't read the disk space");
   return { freeBytes: disk.freeBytes, totalBytes: disk.totalBytes };
 }

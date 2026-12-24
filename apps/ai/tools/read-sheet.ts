@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { sheets, type sheets_v4 } from "@googleapis/sheets";
 import { JWT } from "google-auth-library";
 import { z } from "zod";
+import type { ToolSettings } from "../config.ts";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
+import { ToolError } from "../shared/tool-error.ts";
 
 /**
  * Most rows one read returns. A tab can be thousands of rows; use `search` to narrow it down.
@@ -10,16 +12,11 @@ import { z } from "zod";
 const MAX_ROWS = 300;
 
 /**
- * How much text one read can hand the model, about 6k tokens unless the setting says otherwise.
- */
-const MAX_CHARACTERS = Number(process.env.HOME_AI_MAX_RESULT_CHARS) || 24_000;
-
-/**
  * Read-only: even a bug here can't change a sheet.
  */
 const READ_ONLY_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 
-class SheetError extends Error {}
+class SheetError extends ToolError {}
 
 type AllowedSheet = { spreadsheetId: string; about?: string };
 
@@ -46,18 +43,12 @@ export function parseSheetList(setting: string | undefined): Map<string, Allowed
   return sheetsByName;
 }
 
-const ALLOWED_SHEETS = parseSheetList(process.env.HOME_AI_SHEETS);
-
-let sheetsClient: sheets_v4.Sheets | undefined;
-
 /**
- * Signs in as the service account (read-only) the first time a sheet is read.
+ * Signs in as the service account, read-only.
  *
  * @throws SheetError if the key file is missing or isn't a service account key
  */
-function getSheetsClient(): sheets_v4.Sheets {
-  if (sheetsClient) return sheetsClient;
-  const keyFile = process.env.HOME_AI_GOOGLE_CREDENTIALS ?? "";
+function connectToSheets(keyFile: string): sheets_v4.Sheets {
   let key: { client_email?: string; private_key?: string };
   try {
     key = JSON.parse(readFileSync(keyFile, "utf8"));
@@ -66,74 +57,86 @@ function getSheetsClient(): sheets_v4.Sheets {
   }
   if (!key.client_email || !key.private_key) throw new SheetError("The Google key file isn't a service account key.");
   const auth = new JWT({ email: key.client_email, key: key.private_key, scopes: [READ_ONLY_SCOPE] });
-  sheetsClient = sheets({ version: "v4", auth });
-  return sheetsClient;
+  return sheets({ version: "v4", auth });
 }
 
 /**
  * read_sheet: reads a Google Sheet the user has allowed, read-only. With no tab it lists the
  * tabs; with a tab it returns the rows.
- *
- * @param server the MCP server to add the tool to
  */
-export function registerReadSheet(server: McpServer): void {
-  const sheetNames = [...ALLOWED_SHEETS.keys()];
-  const sheetList = [...ALLOWED_SHEETS].map(([name, sheet]) => `"${name}"${sheet.about ? ` (${sheet.about})` : ""}`).join(", ");
-  server.registerTool(
-    "read_sheet",
-    {
-      description:
-        "Read one of the user's Google Sheets (read-only). " +
-        (sheetNames.length ? `Sheets you can read: ${sheetList}. Look in them when a question is about what they hold. ` : "No sheets are set up yet. ") +
-        "Call it with just the sheet to see its tabs, then with a tab to read its rows. Use `search` to find " +
-        "rows containing some text in a big tab. Cells are shown as-is: a cell can hold a link, a reference " +
-        "to something offline (like a book and page number), notes, or nothing, so check what a cell actually " +
-        "says before acting on it.",
-      annotations: { readOnlyHint: true }, // runs without asking the user
-      inputSchema: {
-        sheet: z.string().describe("Which sheet, by its name from the list above"),
-        tab: z.string().optional().describe("Which tab to read. Leave out to list the tabs."),
-        search: z.string().optional().describe("Only return rows containing this text (not case-sensitive). The header row is always included."),
-      },
+export function createReadSheetTool(
+  settings: Pick<ToolSettings, "sheets" | "googleCredentials" | "maxResultCharacters">,
+): ToolDefinition {
+  const allowedSheets = parseSheetList(settings.sheets);
+  const sheetNames = [...allowedSheets.keys()];
+  const sheetList = [...allowedSheets]
+    .map(([name, sheet]) => `"${name}"${sheet.about ? ` (${sheet.about})` : ""}`)
+    .join(", ");
+  let client: sheets_v4.Sheets | undefined; // signs in the first time a sheet is read
+  return defineTool({
+    name: "read_sheet",
+    description:
+      "Read one of the user's Google Sheets (read-only). " +
+      (sheetNames.length
+        ? `Sheets you can read: ${sheetList}. Look in them when a question is about what they hold. `
+        : "No sheets are set up yet. ") +
+      "Call it with just the sheet to see its tabs, then with a tab to read its rows. Use `search` to find " +
+      "rows containing some text in a big tab. Cells are shown as-is: a cell can hold a link, a reference " +
+      "to something offline (like a book and page number), notes, or nothing, so check what a cell actually " +
+      "says before acting on it.",
+    access: "admin",
+    changesThings: false,
+    jobLabel: "sheets",
+    failure: "Couldn't read the sheet",
+    input: {
+      sheet: z.string().describe("Which sheet, by its name from the list above"),
+      tab: z.string().optional().describe("Which tab to read. Leave out to list the tabs."),
+      search: z
+        .string()
+        .optional()
+        .describe("Only return rows containing this text (not case-sensitive). The header row is always included."),
     },
-    async ({ sheet, tab, search }) => {
+    async run({ sheet, tab, search }) {
+      const spreadsheetId = allowedSheets.get(sheet.trim().toLowerCase())?.spreadsheetId;
+      if (!spreadsheetId) {
+        throw new SheetError(
+          `"${sheet}" isn't a sheet you can read. ${sheetNames.length ? `Try: ${sheetNames.join(", ")}.` : ""}`,
+        );
+      }
+      client ??= connectToSheets(settings.googleCredentials);
       try {
-        const spreadsheetId = ALLOWED_SHEETS.get(sheet.trim().toLowerCase())?.spreadsheetId;
-        if (!spreadsheetId) {
-          throw new SheetError(`"${sheet}" isn't a sheet you can read. ${sheetNames.length ? `Try: ${sheetNames.join(", ")}.` : ""}`);
-        }
-        const text = tab ? await readTab(spreadsheetId, tab, search) : await listTabs(spreadsheetId);
-        return { content: [{ type: "text", text }] };
+        if (!tab) return await listTabs(client, spreadsheetId);
+        return formatRows(tab, await readTab(client, spreadsheetId, tab), search, settings.maxResultCharacters);
       } catch (error) {
-        return { content: [{ type: "text", text: describeSheetError(error) }], isError: true };
+        throw explainSheetError(error);
       }
     },
-  );
+  });
 }
 
 /**
  * Lists a spreadsheet's tabs.
  */
-async function listTabs(spreadsheetId: string): Promise<string> {
-  const response = await getSheetsClient().spreadsheets.get({ spreadsheetId, fields: "properties.title,sheets.properties.title" });
+async function listTabs(client: sheets_v4.Sheets, spreadsheetId: string): Promise<string> {
+  const response = await client.spreadsheets.get({
+    spreadsheetId,
+    fields: "properties.title,sheets.properties.title",
+  });
   const tabs = (response.data.sheets ?? []).map((tab) => `- ${tab.properties?.title}`);
   return [`# ${response.data.properties?.title ?? "Spreadsheet"}`, "Tabs:", ...tabs].join("\n");
 }
 
 /**
  * Reads a tab's rows, with the link behind any cell that has one.
- *
- * @param search only keep rows containing this text (plus the header row)
  */
-async function readTab(spreadsheetId: string, tab: string, search?: string): Promise<string> {
-  const response = await getSheetsClient().spreadsheets.get({
+async function readTab(client: sheets_v4.Sheets, spreadsheetId: string, tab: string): Promise<string[][]> {
+  const response = await client.spreadsheets.get({
     spreadsheetId,
     ranges: [`'${tab.replace(/'/g, "''")}'`], // quoted so tab names with spaces work
     fields: "sheets.data.rowData.values(formattedValue,hyperlink,textFormatRuns.format.link.uri)",
   });
   const rowData = response.data.sheets?.[0]?.data?.[0]?.rowData ?? [];
-  const rows = rowData.map((row) => (row.values ?? []).map(formatCell));
-  return formatRows(tab, rows, search);
+  return rowData.map((row) => (row.values ?? []).map(formatCell));
 }
 
 /**
@@ -142,7 +145,8 @@ async function readTab(spreadsheetId: string, tab: string, search?: string): Pro
  */
 function formatCell(cell: sheets_v4.Schema$CellData): string {
   const text = (cell.formattedValue ?? "").trim();
-  const link = cell.hyperlink ?? cell.textFormatRuns?.find((run) => run.format?.link?.uri)?.format?.link?.uri ?? undefined;
+  const link =
+    cell.hyperlink ?? cell.textFormatRuns?.find((run) => run.format?.link?.uri)?.format?.link?.uri ?? undefined;
   return link && link !== text ? `${text} [link: ${link}]` : text;
 }
 
@@ -153,7 +157,7 @@ function formatCell(cell: sheets_v4.Schema$CellData): string {
  * @param rows each row's cells as text
  * @param search only keep rows containing this text (plus the header row)
  */
-export function formatRows(tab: string, rows: string[][], search?: string): string {
+export function formatRows(tab: string, rows: string[][], search?: string, maxCharacters = 24_000): string {
   const searchText = search?.trim().toLowerCase();
   const numbered = rows
     .map((cells, index) => ({ rowNumber: index + 1, cells }))
@@ -161,26 +165,33 @@ export function formatRows(tab: string, rows: string[][], search?: string): stri
   const [header, ...body] = numbered;
   if (!header) return `The "${tab}" tab is empty.`;
 
-  const matches = searchText ? body.filter(({ cells }) => cells.some((cell) => cell.toLowerCase().includes(searchText))) : body;
+  const matches = searchText
+    ? body.filter(({ cells }) => cells.some((cell) => cell.toLowerCase().includes(searchText)))
+    : body;
   const shown = matches.slice(0, MAX_ROWS);
   const lines = [`# ${tab}`, `Row ${header.rowNumber} (header): ${header.cells.join(" | ")}`];
   for (const { rowNumber, cells } of shown) lines.push(`Row ${rowNumber}: ${cells.join(" | ")}`);
 
   if (searchText && matches.length === 0) lines.push(`(No rows contain "${search}".)`);
-  if (matches.length > shown.length) lines.push(`(…${matches.length - shown.length} more rows. Use search to narrow it down.)`);
+  if (matches.length > shown.length)
+    lines.push(`(…${matches.length - shown.length} more rows. Use search to narrow it down.)`);
   const text = lines.join("\n");
-  return text.length > MAX_CHARACTERS ? `${text.slice(0, MAX_CHARACTERS)}\n(…cut to keep this short. Use search to narrow it down.)` : text;
+  return text.length > maxCharacters
+    ? `${text.slice(0, maxCharacters)}\n(…cut to keep this short. Use search to narrow it down.)`
+    : text;
 }
 
 /**
- * Turns a failure into a message for the model.
+ * Puts Google's errors that people can do something about in plain words.
  */
-function describeSheetError(error: unknown): string {
-  if (error instanceof SheetError) return error.message;
-  const status = (error as { code?: number; status?: number }).code ?? (error as { status?: number }).status;
-  const message = error instanceof Error ? error.message : String(error);
-  if (status === 403) return "No access to that sheet. It needs to be shared (as Viewer) with home-ai's Google service account.";
-  if (status === 404) return "That sheet doesn't exist anymore.";
-  if (status === 400 && /Unable to parse range/i.test(message)) return "That tab doesn't exist. Call read_sheet without a tab to see the tab names.";
-  return `Couldn't read the sheet: ${message}`;
+function explainSheetError(error: unknown): unknown {
+  const { code, status = code, message = "" } = error as { code?: number; status?: number; message?: string };
+  if (status === 403)
+    return new SheetError(
+      "No access to that sheet. It needs to be shared (as Viewer) with home-ai's Google service account.",
+    );
+  if (status === 404) return new SheetError("That sheet doesn't exist anymore.");
+  if (status === 400 && /Unable to parse range/i.test(message))
+    return new SheetError("That tab doesn't exist. Call read_sheet without a tab to see the tab names.");
+  return error;
 }

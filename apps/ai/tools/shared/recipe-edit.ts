@@ -45,10 +45,16 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
   };
 
   checkReplacementsFit(recipe, replacements);
-  const missing = (edit.removeIngredients ?? []).filter((line) => !recipe.recipeIngredient.some((ingredient) => simplify(getIngredientText(ingredient)) === simplify(line)));
-  if (missing.length > 0) throw new KitchenError(`The recipe has no ingredient line "${missing.join('", "')}". Use the exact line read_recipe shows.`);
+  const missing = (edit.removeIngredients ?? []).filter(
+    (line) => !recipe.recipeIngredient.some((ingredient) => simplify(getIngredientText(ingredient)) === simplify(line)),
+  );
+  if (missing.length > 0)
+    throw new KitchenError(
+      `The recipe has no ingredient line "${missing.join('", "')}". Use the exact line read_recipe shows.`,
+    );
 
-  if (edit.newName?.trim() && edit.newName.trim() !== recipe.name) recordChange("Name", recipe.name, edit.newName.trim());
+  if (edit.newName?.trim() && edit.newName.trim() !== recipe.name)
+    recordChange("Name", recipe.name, edit.newName.trim());
 
   const recipeIngredient = recipe.recipeIngredient.flatMap((ingredient) => {
     const before = getIngredientText(ingredient);
@@ -73,14 +79,18 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
     if (text !== note.text) {
       const newLines = text.split("\n");
       note.text.split("\n").forEach((line, index) => {
-        if (line !== newLines[index]) recordChange(`Note, ${note.title || "untitled"}`, removeBullet(line), removeBullet(newLines[index] ?? ""));
+        if (line !== newLines[index])
+          recordChange(`Note, ${note.title || "untitled"}`, removeBullet(line), removeBullet(newLines[index] ?? ""));
       });
     }
     return { ...note, text };
   });
   for (const { title = "", text } of edit.addNotes ?? []) {
     if (!text.trim()) continue;
-    for (const line of text.trim().split("\n").filter((line) => line.trim())) {
+    for (const line of text
+      .trim()
+      .split("\n")
+      .filter((line) => line.trim())) {
       recordChange(`New note, ${title.trim() || "untitled"}`, null, removeBullet(line));
     }
     notes.push({ title: title.trim(), text: text.trim() });
@@ -98,13 +108,22 @@ export function planRecipeEdit(recipe: Recipe, edit: RecipeEdit): { fields: Edit
  *
  * @throws KitchenError if there's no step with one of the numbers
  */
-function editSteps(recipe: Recipe, edit: RecipeEdit, replaceText: (text: string) => string, recordChange: RecordChange): { text: string }[] {
+function editSteps(
+  recipe: Recipe,
+  edit: RecipeEdit,
+  replaceText: (text: string) => string,
+  recordChange: RecordChange,
+): { text: string }[] {
   const oldSteps = recipe.recipeInstructions ?? [];
   const stepCount = oldSteps.filter((step) => step.text.trim()).length;
   const removals = new Set(edit.removeSteps ?? []);
   const additions = (edit.addSteps ?? []).filter(({ text }) => text.trim());
   checkStepNumbers([...removals], 1, stepCount);
-  checkStepNumbers(additions.map(({ afterStep }) => afterStep ?? stepCount), 0, stepCount);
+  checkStepNumbers(
+    additions.map(({ afterStep }) => afterStep ?? stepCount),
+    0,
+    stepCount,
+  );
 
   const newSteps: { text: string }[] = [];
   const addStepsAfter = (stepNumber: number) => {
@@ -137,7 +156,9 @@ function editSteps(recipe: Recipe, edit: RecipeEdit, replaceText: (text: string)
 }
 
 function checkStepNumbers(stepNumbers: number[], lowest: number, highest: number): void {
-  const wrong = stepNumbers.find((stepNumber) => !Number.isInteger(stepNumber) || stepNumber < lowest || stepNumber > highest);
+  const wrong = stepNumbers.find(
+    (stepNumber) => !Number.isInteger(stepNumber) || stepNumber < lowest || stepNumber > highest,
+  );
   if (wrong !== undefined) throw new KitchenError(`The recipe has no step ${wrong}. It has ${highest} steps.`);
 }
 
@@ -173,7 +194,9 @@ function editDetails(recipe: Recipe, edit: RecipeEdit, recordChange: RecordChang
  */
 function makeReplacer(replacements: { find: string; replaceWith: string }[]): (text: string) => string {
   if (replacements.length === 0) return (text) => text;
-  const newTexts = new Map(replacements.map(({ find, replaceWith }) => [find.trim().toLowerCase(), replaceWith.trim()]));
+  const newTexts = new Map(
+    replacements.map(({ find, replaceWith }) => [find.trim().toLowerCase(), replaceWith.trim()]),
+  );
   const longestFirst = [...newTexts.keys()].sort((first, second) => second.length - first.length);
   const pattern = makeWordPattern(longestFirst);
   return (text) => {
@@ -183,7 +206,12 @@ function makeReplacer(replacements: { find: string; replaceWith: string }[]): (t
       return startsWithCapital ? newText.charAt(0).toUpperCase() + newText.slice(1) : newText;
     });
     // Taking words out can leave two spaces, or one before a comma.
-    return replaced === text ? text : replaced.replace(/ {2,}/g, " ").replace(/ +([,.;])/g, "$1").trim();
+    return replaced === text
+      ? text
+      : replaced
+          .replace(/ {2,}/g, " ")
+          .replace(/ +([,.;])/g, "$1")
+          .trim();
   };
 }
 
@@ -205,10 +233,14 @@ function makeWordPattern(texts: string[]): RegExp {
  * @throws KitchenError naming anything to replace that isn't in the recipe
  */
 function checkReplacementsFit(recipe: Recipe, replacements: { find: string }[]): void {
-  const allText = listLines(recipe).map(({ text }) => text).join("\n");
+  const allText = listLines(recipe)
+    .map(({ text }) => text)
+    .join("\n");
   const missing = replacements.filter(({ find }) => !makeWordPattern([find.trim()]).test(allText));
   if (missing.length === 0) return;
-  throw new KitchenError(`The recipe doesn't say "${missing.map(({ find }) => find).join('" or "')}". Use words exactly as read_recipe shows them.`);
+  throw new KitchenError(
+    `The recipe doesn't say "${missing.map(({ find }) => find).join('" or "')}". Use words exactly as read_recipe shows them.`,
+  );
 }
 
 /**

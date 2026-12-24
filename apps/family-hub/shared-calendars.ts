@@ -23,7 +23,12 @@ export const CALENDAR_PATHS = ["/api/hub", "/api/calendar"];
  * @param body Family Hub's reply
  * @param url what was asked for
  */
-export async function addSharedCalendars(body: unknown, url: URL, calendars: PersonalCalendars, now = new Date()): Promise<unknown> {
+export async function addSharedCalendars(
+  body: unknown,
+  url: URL,
+  calendars: PersonalCalendars,
+  now = new Date(),
+): Promise<unknown> {
   const shared = await calendars.readVisibleTo(null);
   if (shared.length === 0) return body;
 
@@ -35,12 +40,28 @@ export async function addSharedCalendars(body: unknown, url: URL, calendars: Per
 
   const events = [...block.events];
   for (const [index, { username, events: ownEvents }] of shared.entries()) {
-    const owner = username === null ? { calendar_id: "holidays", label: "Holidays", color: HOLIDAYS_COLOR } : { calendar_id: `person:${username}`, label: formatName(username), color: COLORS[index % COLORS.length] };
+    const owner =
+      username === null
+        ? { calendar_id: "holidays", label: "Holidays", color: HOLIDAYS_COLOR }
+        : { calendar_id: `person:${username}`, label: formatName(username), color: COLORS[index % COLORS.length] };
     const look = { ...owner, color_id: null, event_color: null, updated: null };
-    events.push(...dropCopies(pickDays(ownEvents, firstDay, lastDay), events).map((event) => ({ ...event, ...look, id: `${look.calendar_id}/${event.id}` })));
+    events.push(
+      ...dropCopies(pickDays(ownEvents, firstDay, lastDay), events).map((event) => ({
+        ...event,
+        ...look,
+        id: `${look.calendar_id}/${event.id}`,
+      })),
+    );
   }
   events.sort((first, second) => first.start_ts.localeCompare(second.start_ts));
-  const changedBlock = { ...block, events, status: combineStatus(block.status, shared.some(({ isBehind }) => isBehind)) };
+  const changedBlock = {
+    ...block,
+    events,
+    status: combineStatus(
+      block.status,
+      shared.some(({ isBehind }) => isBehind),
+    ),
+  };
   return isHomePage ? { ...(body as object), calendar: changedBlock } : changedBlock;
 }
 

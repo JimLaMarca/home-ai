@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type LogEvent, type LogSummary } from "../api/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { readSignedInReply } from "#shared/request.ts";
+import { aiApi } from "../api/client";
 
 const LIVE_REFRESH_MS = 2000;
 
@@ -12,67 +14,49 @@ const LIVE_REFRESH_MS = 2000;
  *   deleteRun, and any error
  */
 export function useLogs(tabIsShowing: boolean) {
-  const [runs, setRuns] = useState<LogSummary[]>([]);
-  const [currentRunId, setCurrentRunId] = useState<string | null>(null);
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const [events, setEvents] = useState<LogEvent[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [pickedRunId, setPickedRunId] = useState<string | null>(null);
 
-  const loadRunList = useCallback(async () => {
-    const { current, logs } = await api.listLogs();
-    setRuns(logs);
-    setCurrentRunId(current);
-    setSelectedRunId((previous) => previous ?? current); // open the current run by default
-  }, []);
-
-  // Load the run list whenever the tab opens.
-  useEffect(() => {
-    if (!tabIsShowing) return;
-    loadRunList().catch((requestError: Error) => setError(requestError.message));
-  }, [tabIsShowing, loadRunList]);
-
-  // Load the selected run, and keep reloading it while it's the live one and on screen.
-  useEffect(() => {
-    if (!tabIsShowing || !selectedRunId) return;
-    let stopped = false;
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const loadSelectedRun = async () => {
-      try {
-        const log = await api.getLog(selectedRunId);
-        if (stopped) return;
-        setEvents(log.events);
-        setError(null);
-        if (log.current) {
-          await loadRunList(); // keeps the counts in the list fresh too
-          if (!stopped) refreshTimer = setTimeout(loadSelectedRun, LIVE_REFRESH_MS);
-        }
-      } catch (requestError) {
-        if (!stopped) setError((requestError as Error).message);
-      }
-    };
-    void loadSelectedRun();
-
-    return () => {
-      stopped = true;
-      clearTimeout(refreshTimer);
-    };
-  }, [tabIsShowing, selectedRunId, loadRunList]);
-
-  /**
-   * Deletes a run for good, then refreshes the list and goes back to the current run.
-   *
-   * @throws the server's message if it can't be deleted (like a run that's still going)
-   */
-  const deleteRun = useCallback(
-    async (runId: string) => {
-      await api.deleteLog(runId);
-      setSelectedRunId((previous) => (previous === runId ? currentRunId : previous));
-      setEvents([]);
-      await loadRunList();
+  const list = useQuery({
+    queryKey: ["logs"],
+    queryFn: () => readSignedInReply(aiApi.logs.$get()),
+    enabled: tabIsShowing,
+    // Keeps the counts in the list fresh while the current run is open.
+    refetchInterval: ({ state }) => {
+      const currentRunId = state.data?.current ?? null;
+      return currentRunId && (pickedRunId ?? currentRunId) === currentRunId ? LIVE_REFRESH_MS : false;
     },
-    [currentRunId, loadRunList],
-  );
+  });
+  const currentRunId = list.data?.current ?? null;
+  const selectedRunId = pickedRunId ?? currentRunId; // the current run is open until you pick another
 
-  return { runs, currentRunId, selectedRunId, selectRun: setSelectedRunId, events, error, deleteRun };
+  const log = useQuery({
+    queryKey: ["logs", selectedRunId],
+    queryFn: () => readSignedInReply(aiApi.logs[":runId"].$get({ param: { runId: selectedRunId ?? "" } })),
+    enabled: tabIsShowing && selectedRunId !== null,
+    refetchInterval: ({ state }) => (state.data?.current ? LIVE_REFRESH_MS : false),
+  });
+
+  const deletion = useMutation({
+    mutationFn: (runId: string) => readSignedInReply(aiApi.logs[":runId"].$delete({ param: { runId } })),
+    onSuccess: async (_reply, runId) => {
+      if (runId === pickedRunId) setPickedRunId(null);
+      await queryClient.invalidateQueries({ queryKey: ["logs"], exact: true });
+    },
+  });
+
+  return {
+    runs: list.data?.logs ?? [],
+    currentRunId,
+    selectedRunId,
+    selectRun: setPickedRunId,
+    events: log.data?.events ?? [],
+    error: list.error ?? log.error,
+    /**
+     * Deletes a run for good, and goes back to the current one if it was open.
+     *
+     * @throws the server's message if it can't be deleted (like a run that's still going)
+     */
+    deleteRun: deletion.mutateAsync,
+  };
 }

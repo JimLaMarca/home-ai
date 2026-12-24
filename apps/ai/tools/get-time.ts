@@ -1,44 +1,31 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
+import { ToolError } from "../shared/tool-error.ts";
 
 /**
- * get_time: the current date and time, in the user's time zone or a named one.
- *
- * Why a tool at all? The model has no clock. Its sense of "now" comes from its training data,
- * so if you ask it the time it'll guess (or confidently make one up). This gives it the real one.
- *
- * @param server the MCP server to add the tool to
+ * get_time: the current date and time, in the user's time zone or a named one. The model has no clock, so
+ * without this it guesses.
  */
-export function registerGetTime(server: McpServer): void {
-  server.registerTool(
-    "get_time",
-    {
-      // The description is the model's only guide to when and how to use the tool, so say both.
-      description:
-        "Get the current date and time. Use it whenever the answer depends on today's date or the " +
-        `current time; you do not know them otherwise. Defaults to the user's time zone (${getSystemTimeZone()}).`,
-      annotations: { readOnlyHint: true }, // runs without asking the user
-      inputSchema: {
-        timeZone: z
-          .string()
-          .optional()
-          .describe("IANA time zone name, e.g. 'Asia/Tokyo'. Omit for the user's own time zone."),
-      },
+export function createGetTimeTool(): ToolDefinition {
+  return defineTool({
+    name: "get_time",
+    description:
+      "Get the current date and time. Use it whenever the answer depends on today's date or the " +
+      `current time; you do not know them otherwise. Defaults to the user's time zone (${getSystemTimeZone()}).`,
+    access: "everyone",
+    changesThings: false,
+    failure: "Couldn't get the time",
+    input: {
+      timeZone: z
+        .string()
+        .optional()
+        .describe("IANA time zone name, e.g. 'Asia/Tokyo'. Omit for the user's own time zone."),
     },
-    async ({ timeZone }) => {
-      try {
-        const info = describeTime(new Date(), timeZone);
-        // JSON is easy for the model to read field by field.
-        return { content: [{ type: "text", text: JSON.stringify(info) }] };
-      } catch (error) {
-        const message = error instanceof TimeZoneError ? error.message : `get_time failed: ${String(error)}`;
-        return { content: [{ type: "text", text: message }], isError: true };
-      }
-    },
-  );
+    run: ({ timeZone }) => JSON.stringify(describeTime(new Date(), timeZone)),
+  });
 }
 
-export class TimeZoneError extends Error {}
+export class TimeZoneError extends ToolError {}
 
 export type TimeInfo = {
   /**

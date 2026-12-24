@@ -18,6 +18,23 @@ export type ExternalApp = {
    */
   upstreamUrl: string;
   /**
+   * The app's container. `npm start` starts and stops it, and the server status checks on it.
+   */
+  container?: {
+    /**
+     * its container_name in the app's docker-compose.yml
+     */
+    name: string;
+    /**
+     * a page of the app's that answers with JSON when it's working
+     */
+    checkPath: string;
+    /**
+     * the full path of the script that starts it with "up" and stops it with "down"
+     */
+    composeScript: string;
+  };
+  /**
    * The cookies the app keeps its own login in. The gateway ties them to the home login, so one
    * person never ends up in another person's account on a shared browser. Leave it out for an app
    * without accounts: it gets no cookies at all, since browsers would send it other apps' ones too.
