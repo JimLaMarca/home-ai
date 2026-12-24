@@ -48,9 +48,6 @@ const scheme = tls ? "https" : "http";
 const accounts = await openAccountDatabase(config.dataDir);
 const users = new UserStore(accounts);
 const userCount = await users.count();
-if (userCount === 0 && existsSync(path.join(config.dataDir, "users.json"))) {
-  exitWithError("Your accounts need to be copied to the new login first. Run: npm run user -- import");
-}
 
 if (!isLoopback(host)) {
   // Never open the server to the network unencrypted or without accounts.

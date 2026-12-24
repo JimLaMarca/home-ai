@@ -11,21 +11,17 @@
 //   npm run user -- email <name> <address>   set the address apps like Kitchen see ("none" removes it)
 //   npm run user -- remove <name>    delete an account
 //   npm run user -- list             show accounts
-//   npm run user -- import           copy the accounts from before Better Auth (without passwords)
 //
 // Passwords are typed at a hidden prompt, never as an argument, so they stay out of your shell
 // history and the process list.
 
-import path from "node:path";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
-import { importOldAccounts } from "../src/auth/import-old-accounts.ts";
 import { apps } from "../src/apps.ts";
 import { config } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
 import { UserError, UserStore } from "../src/auth/users.ts";
 
-const accounts = await openAccountDatabase(config.dataDir);
-const users = new UserStore(accounts);
+const users = new UserStore(await openAccountDatabase(config.dataDir));
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((arg) => arg.startsWith("--")));
 const appsFlag = [...flags].find((flag) => flag.startsWith("--apps="))?.slice("--apps=".length);
@@ -121,14 +117,8 @@ try {
       }
       break;
     }
-    case "import": {
-      const copied = await importOldAccounts(path.join(config.dataDir, "users.json"), accounts);
-      if (copied.length === 0) console.log("Every account is already here.");
-      else console.log(`Copied ${copied.join(", ")}. Nobody can sign in until they have a new password: npm run user -- passwd <name>`);
-      break;
-    }
     default:
-      console.log("Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | email <name> <address> | list | import");
+      console.log("Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | email <name> <address> | list");
       process.exitCode = command ? 1 : 0;
   }
 } catch (error) {
