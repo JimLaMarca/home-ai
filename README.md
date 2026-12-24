@@ -9,16 +9,32 @@ A server for your home: one login, a home page, and apps behind it. It all runs 
 
 ## Running it
 
-You need Node 23.6 or newer, [Ollama](https://ollama.com) for the AI, and Docker (such as OrbStack)
-for Kitchen.
+### Before you start
+
+- **A Mac.** The AI uses Apple Reminders, and the server status reads the Mac's own numbers.
+- **[Node](https://nodejs.org)** 23.6 or newer.
+- **A container manager, open and running,** like [OrbStack](https://orbstack.dev), Docker Desktop or
+  Colima. Kitchen runs in a container, so open this first, every time. Without it, home-ai starts
+  without Kitchen.
+- **[Ollama](https://ollama.com), open and running,** for the AI. [Its README](apps/ai/README.md#models)
+  says which model to download.
+
+### The first time
 
 ```bash
 npm install
 npm run user -- add <name>   # the first account is an admin
 npm run cert                 # HTTPS, needed for Kitchen and for other devices
-npm run kitchen:up           # starts Mealie; it comes back by itself after a restart
+```
+
+### Every time
+
+```bash
 npm start
 ```
+
+This starts Kitchen and home-ai. **Ctrl+C stops both.** Your recipes stay. If home-ai crashes and leaves
+Kitchen running, the next `npm start` picks it up, or stop it with `npm run kitchen:down`.
 
 Settings go in `.env`. Copy `.env.example` to start; it explains each one.
 
@@ -27,12 +43,12 @@ To use the server from other devices, set `HOME_AI_HOST=0.0.0.0`, then install t
 
 | Command | What it does |
 |---|---|
-| `npm start` | Builds the pages and starts the server |
+| `npm start` | Builds the pages, then starts Kitchen and the server |
 | `npm run start-low` | The same, with a lighter AI model |
-| `npm run dev` | Development, with instant reloads, at http://localhost:5173 |
+| `npm run dev` | The same for development, with instant reloads, at http://localhost:5173 |
 | `npm run chat` | The AI in the terminal |
 | `npm run user` | Accounts: add, remove, passwords, who can open which app |
-| `npm run kitchen:up` / `kitchen:down` | Starts and stops Mealie |
+| `npm run kitchen:up` / `kitchen:down` | Starts and stops only Kitchen, by hand |
 | `npm run typecheck` / `npm test` | Checks |
 
 ## How login works
@@ -59,7 +75,7 @@ Always open the home page at the computer's `.local` name. Your login doesn't ca
 from `localhost` or an IP address, so you'd have to sign in again.
 
 If the server's name changes, for example when you host it somewhere, set `HOME_AI_PUBLIC_HOST` and
-run `npm run cert` and `npm run kitchen:up` again.
+run `npm run cert`, then `npm start` again.
 
 ### Adding and removing people
 

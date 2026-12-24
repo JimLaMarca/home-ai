@@ -1,4 +1,4 @@
-# Mealie, the recipe app behind Kitchen. Start it with `npm run kitchen:up`, which fills in the
+# Mealie, the recipe app behind Kitchen. `npm start` and `npm run kitchen:up` start it and fill in the
 # ${...} values. Only the variables named here reach the container, never the whole .env file.
 
 name: kitchen
@@ -7,7 +7,12 @@ services:
   mealie:
     image: ghcr.io/mealie-recipes/mealie:v3.33.0
     container_name: kitchen-mealie
-    restart: unless-stopped
+    # Comes back after a crash, but not by itself after a restart of the computer: `npm start` does that.
+    restart: on-failure
+    # Checks every second while it starts, so `npm start` isn't kept waiting half a minute.
+    healthcheck:
+      start_period: 60s
+      start_interval: 1s
     ports:
       # This machine only. Everyone else goes through the gateway, which checks the home login.
       - "127.0.0.1:9000:9000"

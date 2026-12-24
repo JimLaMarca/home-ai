@@ -3,12 +3,15 @@
 Recipes, meal plans and shopping lists. Kitchen is [Mealie](https://docs.mealie.io), running in
 Docker, with your home login in front of it.
 
+`npm start` starts it and Ctrl+C stops it, along with the rest of home-ai. A container manager like OrbStack
+has to be running first. To do it by hand:
+
 ```bash
 npm run kitchen:up     # start it, or apply changed settings
 npm run kitchen:down   # stop it; your recipes stay
 ```
 
-The first `kitchen:up` adds a login secret to `.env`. Restart the home server afterwards.
+The first start adds a login secret to `.env`.
 
 ## How it's protected
 

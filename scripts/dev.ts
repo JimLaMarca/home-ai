@@ -27,6 +27,7 @@ function stopAll(code: number): void {
 
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
+process.on("SIGHUP", () => stopAll(0)); // the terminal window was closed
 
 start("server", ["src/server.ts"]);
 start("home page", ["node_modules/vite/bin/vite.js", "--config", "web/vite.config.ts"]);
