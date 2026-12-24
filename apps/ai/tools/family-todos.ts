@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
-import { FAMILY_HUB_TOOL, FamilyHubError, MAX_TODO_LENGTH, type FamilyHub } from "./shared/family-hub.ts";
+import { FAMILY_HUB_TOOL, FamilyHubError, MAX_TODO_LENGTH, type FamilyHub, type Todo } from "./shared/family-hub.ts";
 
 /**
- * Most to-dos one call can add, so a confused model can't flood the list.
+ * Most to-dos one call can add or check off, so a confused model can't flood or empty the list.
  */
 const MAX_TODOS_PER_CALL = 20;
 
@@ -28,8 +28,8 @@ const todosSchema = {
 type RequestedTodo = { person: string; task: string };
 
 /**
- * read_family_todos and add_family_todos: the shared to-do list in Family Hub. That list doesn't keep
- * track of whose a to-do is, so the name goes in front: "Jim: Wash the car".
+ * The tools for the shared to-do list in Family Hub: read it, add to it, and check things off. That list
+ * doesn't keep track of whose a to-do is, so the name goes in front: "Jim: Wash the car".
  */
 export function createFamilyTodoTools(familyHub: FamilyHub): ToolDefinition[] {
   return [
@@ -77,6 +77,35 @@ export function createFamilyTodoTools(familyHub: FamilyHub): ToolDefinition[] {
         return `Added: ${newTitles.join("; ")}${skipped}`;
       },
     }),
+    defineTool({
+      ...FAMILY_HUB_TOOL,
+      name: "check_off_family_todos",
+      title: "Check this off the family to-do list?",
+      description:
+        'Check off, clear or remove to-dos from the family\'s list in Family Hub, such as "I washed the car" or ' +
+        '"clear my to-dos". Read the list with read_family_todos first, then call this right away. Don\'t ask "should ' +
+        'I clear these?", because the user sees the exact list and approves it first. "I" and "my" mean the ones with ' +
+        "the user's own name in front, even if someone else has the same to-do. Copy each one exactly as the list shows " +
+        "it. Groceries are checked off the grocery list instead.",
+      changesThings: true,
+      input: {
+        todos: z
+          .array(z.string())
+          .min(1)
+          .max(MAX_TODOS_PER_CALL)
+          .describe('The to-dos to check off, exactly as the list shows them, like "Jim: Wash the car"'),
+      },
+      async preview({ todos }) {
+        const { found } = await findOnList(familyHub, todos);
+        return found.map(({ title }) => `- ${title}`).join("\n");
+      },
+      async run({ todos }) {
+        const { found, missing } = await findOnList(familyHub, todos);
+        await checkOffEach(familyHub, found);
+        const notFound = missing.length > 0 ? `\nNot on the list: ${missing.join("; ")}` : "";
+        return `Checked off: ${joinTitles(found)}${notFound}`;
+      },
+    }),
   ];
 }
 
@@ -107,6 +136,59 @@ async function compareWithList(
   if (newTitles.length === 0)
     throw new FamilyHubError(`Already on the list, so there's nothing to add: ${alreadyThere.join("; ")}`);
   return { newTitles, alreadyThere };
+}
+
+/**
+ * Looks up to-dos by their full title. A title without its name in front doesn't count, since "Wash the car"
+ * could be anyone's. If the same to-do is on the list twice, it finds both.
+ *
+ * @throws FamilyHubError if none of them are on the list. It says what is, so the model can try again.
+ */
+async function findOnList(familyHub: FamilyHub, titles: string[]): Promise<{ found: Todo[]; missing: string[] }> {
+  const onList = await familyHub.listTodos();
+  const wanted = new Set(titles.map(normalizeTitle));
+  const found = onList.filter(({ title }) => wanted.has(normalizeTitle(title)));
+  const foundTitles = new Set(found.map(({ title }) => normalizeTitle(title)));
+  const missing = titles.filter((title) => !foundTitles.has(normalizeTitle(title)));
+  if (found.length === 0) {
+    const whatIsThere = onList.length > 0 ? `The list has: ${joinTitles(onList)}` : "The list is empty.";
+    throw new FamilyHubError(`Not on the to-do list: ${missing.join("; ")}. ${whatIsThere}`);
+  }
+  return { found, missing };
+}
+
+/**
+ * Checks off to-dos one by one. If one fails, the error also says which ones are already done.
+ */
+async function checkOffEach(familyHub: FamilyHub, todos: Todo[]): Promise<void> {
+  for (const [index, todo] of todos.entries()) {
+    try {
+      await familyHub.completeTodo(todo.id);
+    } catch (error) {
+      if (index === 0) throw error;
+      throw new FamilyHubError(
+        `Checked off: ${joinTitles(todos.slice(0, index))}\n` +
+          `Not checked off: ${joinTitles(todos.slice(index))}. ${(error as Error).message}`,
+      );
+    }
+  }
+}
+
+/**
+ * Makes titles easy to compare. Drops what read_family_todos puts around them, like "- " and " (later)", and the
+ * "everyone:" the model may put in front of a to-do without a name.
+ */
+function normalizeTitle(title: string): string {
+  return title
+    .trim()
+    .replace(/^- /, "")
+    .replace(/^everyone: /i, "")
+    .replace(/ \((soon|later)\)$/, "")
+    .toLowerCase();
+}
+
+function joinTitles(todos: Todo[]): string {
+  return todos.map(({ title }) => title).join("; ");
 }
 
 /**

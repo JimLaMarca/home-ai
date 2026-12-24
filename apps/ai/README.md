@@ -32,8 +32,8 @@ scratch, without an agent framework.
   old lines for as long as the logs.
 
 - **To-dos** go on the shared list in Family Hub, with the person's name in front. Only people who can
-  open Family Hub get those tools. The AI can read the list and add to it, but can't check off or delete
-  anything.
+  open Family Hub get those tools. The AI can read the list, add to it and check things off, but can't
+  delete anything. You approve each change, and can bring back what's checked off in Family Hub for 30 days.
 
 ## Add a tool
 
@@ -64,6 +64,7 @@ It needs no setup. Say things like:
 - "Add wash the car to my to-dos"
 - "Add pay the electric bill to Dani's to-dos"
 - "What's on the to-do list?"
+- "I washed the car, check it off"
 
 ## Your calendar
 

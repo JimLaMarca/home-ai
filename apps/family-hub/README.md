@@ -56,7 +56,7 @@ If a card says "unavailable", see why with `docker logs family-hub-feeds`.
 ## To-dos
 
 The AI adds to the shared **To-Do** list, with a name in front: "Jim: Wash the car". Things stay there
-until someone checks them off.
+until someone checks them off, here or by asking the AI.
 
 The list on each person's own card is for chores. A one-time chore there only shows on its day, and is
 gone the next day even if nobody did it.

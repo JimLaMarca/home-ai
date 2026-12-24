@@ -25,11 +25,11 @@ type Bucket = "now" | "soon" | "later";
 /**
  * Something that's still to do, like "Jim: Wash the car".
  */
-export type Todo = { title: string; when: Bucket };
+export type Todo = { id: number; title: string; when: Bucket };
 
 /**
- * The few things the AI may do in Family Hub: read the shared to-do list and add to it, and read the room
- * temperatures. There's nothing here to check off, change or delete to-dos.
+ * The few things the AI may do in Family Hub: read the shared to-do list, add to it and check things off, and
+ * read the room temperatures. There's nothing here to change or delete to-dos.
  */
 export class FamilyHub {
   #baseUrl: string;
@@ -42,15 +42,22 @@ export class FamilyHub {
    * @returns what's still to do, soonest first
    */
   async listTodos(): Promise<Todo[]> {
-    type SavedTodo = { title: string; done_at: string | null };
+    type SavedTodo = { id: number; title: string; done_at: string | null };
     const { buckets } = await this.#send<{ buckets: Record<Bucket, SavedTodo[]> }>("GET", "/api/todos");
     return (["now", "soon", "later"] as const).flatMap((when) =>
-      buckets[when].filter((todo) => todo.done_at === null).map(({ title }) => ({ title, when })),
+      buckets[when].filter((todo) => todo.done_at === null).map(({ id, title }) => ({ id, title, when })),
     );
   }
 
   async addTodo(title: string): Promise<void> {
     await this.#send("POST", "/api/todos", { title, bucket: "now" });
+  }
+
+  /**
+   * Checks a to-do off, the same as tapping it in Family Hub. It can be brought back there for 30 days.
+   */
+  async completeTodo(id: number): Promise<void> {
+    await this.#send("POST", `/api/todos/${id}/complete`);
   }
 
   /**
