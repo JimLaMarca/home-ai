@@ -26,24 +26,25 @@ export function App({ account }: { account: Account | null }) {
   const { data: status, error } = useStatus();
   const refreshStatus = useCallback(() => void queryClient.invalidateQueries(statusQuery), [queryClient]);
   const chat = useChat({ onSettled: refreshStatus });
+  const { addInfo, addError } = chat;
 
   // Print a welcome line once the server's status first comes in.
   const hasGreeted = useRef(false);
   useEffect(() => {
     if (status && !hasGreeted.current) {
       hasGreeted.current = true;
-      chat.addInfo(`home-ai · ${status.model} · tools: ${status.tools.join(", ")}\ntype a question, or /help`);
+      addInfo(`home-ai · ${status.model} · tools: ${status.tools.join(", ")}\ntype a question, or /help`);
     }
-  }, [status, chat]);
+  }, [status, addInfo]);
 
   const startNewChat = useCallback(async () => {
     try {
       queryClient.setQueryData(statusQuery.queryKey, await readSignedInReply(aiApi.new.$post()));
-      chat.addInfo("— new chat —");
+      addInfo("— new chat —");
     } catch (error) {
-      chat.addError((error as Error).message);
+      addError((error as Error).message);
     }
-  }, [chat, queryClient]);
+  }, [addInfo, addError, queryClient]);
 
   // With login off, whoever is at this computer counts as an admin.
   const isAdmin = !account || account.admin;

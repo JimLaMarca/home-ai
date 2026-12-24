@@ -1,20 +1,3 @@
-// `npm run user -- <command>`: manage web UI accounts. Changes take effect immediately, even
-// while the server is running.
-//
-//   npm run user -- add <name>       create an account (asks for the password); the first
-//                                    account is an admin. Add --admin to make another one, or
-//                                    --apps=ai to allow only some apps.
-//   npm run user -- passwd <name>    change a password (signs that user out everywhere)
-//   npm run user -- signout <name>   sign a user out on every device
-//   npm run user -- admin <name> on|off   make a user an admin, or not
-//   npm run user -- apps <name> ai,kitchen   choose which apps a user can open ("none" for none)
-//   npm run user -- email <name> <address>   set the address apps like Kitchen see ("none" removes it)
-//   npm run user -- remove <name>    delete an account
-//   npm run user -- list             show accounts
-//
-// Passwords are typed at a hidden prompt, never as an argument, so they stay out of your shell
-// history and the process list.
-
 import { normalizeUsername } from "../src/auth/account-rules.ts";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
 import { openPersonalCalendars } from "../src/calendars/open-calendars.ts";
@@ -23,6 +6,20 @@ import { config } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
 import { removePerson } from "../src/people/remove-person.ts";
 import { UserError, UserStore } from "../src/auth/users.ts";
+
+const HELP = `Manages accounts. Changes count right away, even while the server is running.
+
+npm run user -- add <name>                 make an account. The first one is an admin
+                                           (--admin makes another, --apps=ai allows only some apps)
+npm run user -- passwd <name>              choose a new password, which signs them out everywhere
+npm run user -- signout <name>             sign them out everywhere
+npm run user -- admin <name> on|off        make someone an admin, or not
+npm run user -- apps <name> ai,kitchen     choose which apps they can open ("none" for none)
+npm run user -- email <name> <address>     the address apps like Kitchen see ("none" removes it)
+npm run user -- remove <name>              delete an account
+npm run user -- list                       show the accounts
+
+You type passwords when asked, so they stay out of your terminal's history.`;
 
 const users = new UserStore(await openAccountDatabase(config.dataDir));
 const calendars = openPersonalCalendars();
@@ -127,9 +124,7 @@ try {
       break;
     }
     default:
-      console.log(
-        "Usage: npm run user -- add|passwd|signout|remove <name> | admin <name> on|off | apps <name> <apps> | email <name> <address> | list",
-      );
+      console.log(HELP);
       process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

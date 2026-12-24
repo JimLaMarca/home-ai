@@ -14,6 +14,7 @@ export async function startPretendModel() {
   };
 
   const server = http.createServer(async (request, response) => {
+    if (request.method === "GET") return void response.end("{}"); // the server status asking what's loaded
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const { messages } = JSON.parse(Buffer.concat(chunks).toString()) as { messages: Message[] };
