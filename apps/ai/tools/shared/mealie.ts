@@ -133,7 +133,7 @@ export class Mealie {
       });
     } catch (error) {
       if ((error as Error).name === "TimeoutError") throw new KitchenError("Kitchen took too long to answer.");
-      throw new KitchenError("Kitchen isn't running. Start it with `npm run kitchen:up`.");
+      throw new KitchenError("Kitchen isn't running. Open OrbStack or Docker Desktop, then restart home-ai.");
     }
     if (response.status === 403) throw new KitchenError("Kitchen didn't allow that. The recipe may be locked by its owner.");
     if (response.status === 401) throw new KitchenError("Kitchen no longer accepts the AI's token. Run `npm run kitchen:connect-ai` again, then restart the server.");

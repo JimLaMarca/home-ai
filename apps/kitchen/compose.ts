@@ -1,4 +1,4 @@
-// Starts and stops Mealie in Docker:
+// Starts and stops Mealie in Docker. `npm start` does this for you; these are for doing it by hand:
 //   npm run kitchen:up
 //   npm run kitchen:down      (your recipes stay in data/kitchen)
 
@@ -30,7 +30,7 @@ function createLoginSecret(): string {
     value: secret,
     comment: "Lets Kitchen use the home login. Made by `npm run kitchen:up`.",
   });
-  console.log("Saved a new login secret for Kitchen in .env. Restart the home server (npm start) to use it.");
+  console.log("Saved a new login secret for Kitchen in .env. If home-ai is running, restart it to use the secret.");
   return secret;
 }
 
@@ -59,5 +59,5 @@ const result = spawnSync("docker", ["compose", "--env-file", "/dev/null", "--fil
     KITCHEN_LOGIN_SECRET: kitchenConfig.loginSecret ?? (process.argv[2] === "up" ? createLoginSecret() : "not needed to stop"),
   },
 });
-if (result.error) console.error(`Couldn't run docker (${result.error.message}). Is OrbStack installed?`);
+if (result.error) console.error(`Couldn't run docker (${result.error.message}). Is OrbStack or Docker Desktop installed?`);
 process.exit(result.status ?? 1);
