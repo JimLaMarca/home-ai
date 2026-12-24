@@ -1,0 +1,64 @@
+# Family Hub, the calendar and to-do board. `npm start` and `npm run family-hub:up` start it and fill
+# in the ${...} values. Only the variables named here reach the container, never the whole .env file.
+
+name: family-hub
+
+services:
+  hub:
+    # It has no ready-made image, so this builds one, the first time only. The long number is the exact
+    # version of the code. To update, see "Updating Family Hub" in the README.
+    build:
+      context: https://github.com/drench44/family-hub.git#e286f94ca6625d5779f80b93a465da6552b554ba
+      dockerfile: web.Dockerfile
+    image: home-ai-family-hub:e286f94
+    container_name: family-hub
+    # Comes back after a crash, but not by itself after a restart of the computer: `npm start` does that.
+    restart: on-failure
+    # Starts it through guard.py, which turns away everything that isn't home-ai.
+    command: ["python", "-m", "uvicorn", "guard:app", "--host", "0.0.0.0", "--port", "8138"]
+    user: "${FAMILY_HUB_UID:?run npm run family-hub:up}:${FAMILY_HUB_GID:?run npm run family-hub:up}"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      start_period: 60s
+      start_interval: 1s
+    ports:
+      # This machine only. Everyone else goes through the gateway, which checks the home login.
+      - "127.0.0.1:8137:8138"
+    volumes:
+      - ${FAMILY_HUB_DATA:?run npm run family-hub:up}:/data
+      - ${FAMILY_HUB_SETTINGS:?run npm run family-hub:up}:/app/config.json:ro
+      - ./guard.py:/app/guard.py:ro
+      - ./sources.html:/app/sources.html:ro
+    environment:
+      TZ: America/New_York
+      GUARD_HOST: ${FAMILY_HUB_HOST:?run npm run family-hub:up}
+      GUARD_ORIGIN: ${FAMILY_HUB_ORIGIN:?run npm run family-hub:up}
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Fetches the weather and the Govee readings for Family Hub. It has its own container, so Family Hub
+  # never gets the Govee key. No ports: only Family Hub can reach it.
+  feeds:
+    profiles: [feeds]
+    image: node:26-slim
+    container_name: family-hub-feeds
+    restart: on-failure
+    command: ["node", "/feeds/server.ts"]
+    user: node
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    volumes:
+      - ./feeds:/feeds:ro
+    environment:
+      WEATHER_LOCATION: ${FAMILY_HUB_WEATHER_LOCATION-}
+      GOVEE_KEY: ${FAMILY_HUB_GOVEE_KEY-}
+    deploy:
+      resources:
+        limits:
+          memory: 128M

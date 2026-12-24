@@ -18,6 +18,8 @@
     "kitchen:up": "node --env-file-if-exists=.env apps/kitchen/compose.ts up",
     "kitchen:down": "node --env-file-if-exists=.env apps/kitchen/compose.ts down",
     "kitchen:connect-ai": "node --env-file-if-exists=.env apps/kitchen/connect-ai.ts",
+    "family-hub:up": "node --env-file-if-exists=.env apps/family-hub/compose.ts up",
+    "family-hub:down": "node --env-file-if-exists=.env apps/family-hub/compose.ts down",
     "user": "node --env-file-if-exists=.env scripts/user.ts",
     "typecheck": "tsc && tsc -p web && tsc -p apps/ai/web",
     "test": "node --test \"test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\""

@@ -14,7 +14,7 @@ export function registerCheckServer(server: McpServer): void {
     {
       description:
         "Check how the server (the computer you run on) is doing right now: CPU, memory, disk space, battery, uptime, " +
-        "whether Ollama and Kitchen are running, and which apps use the most. Use it for questions like " +
+        "whether Ollama, Kitchen and Family Hub are running, and which apps use the most. Use it for questions like " +
         "'how is the server doing?', 'why is it slow?' or 'is it plugged in?'. It only looks and can't fix or close anything. " +
         "It knows nothing about the past. Answer in a few plain sentences, and start with the problems if there are any. " +
         "If there are none, say it's doing fine; don't invent concerns.",
@@ -26,6 +26,7 @@ export function registerCheckServer(server: McpServer): void {
       const status = await readServerStatus({
         ollamaUrl: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
         kitchenUrl: process.env.HOME_AI_MEALIE_URL ?? "http://127.0.0.1:9000",
+        familyHubUrl: process.env.HOME_AI_FAMILY_HUB_URL ?? "http://127.0.0.1:8137",
       });
       return { content: [{ type: "text", text: JSON.stringify(describeStatus(status), null, 1) }] };
     },

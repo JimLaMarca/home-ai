@@ -13,13 +13,14 @@ export type ExternalApp = {
   upstreamUrl: string;
   /**
    * The cookies the app keeps its own login in. The gateway ties them to the home login, so one
-   * person never ends up in another person's account on a shared browser.
+   * person never ends up in another person's account on a shared browser. Leave it out for an app
+   * without accounts: it gets no cookies at all, since browsers would send it other apps' ones too.
    */
-  loginCookies: { name: string; path: string }[];
+  loginCookies?: { name: string; path: string }[];
   /**
    * the login cookie that the app's page also sends as an "Authorization: Bearer" header
    */
-  tokenCookie: string;
+  tokenCookie?: string;
   /**
    * Addresses the gateway refuses, like "/api/auth/token" for signing in with the app's own
    * password.
@@ -31,8 +32,8 @@ export type ExternalApp = {
    */
   topBarSelector?: string;
   /**
-   * Lets people into the app with their home login (src/oidc). Without it, the app asks for its
-   * own username and password.
+   * Lets people into the app with their home login (src/oidc). Without it, an app with
+   * accounts asks for its own username and password.
    */
   login?: {
     /**

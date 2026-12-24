@@ -2,9 +2,7 @@ import type { AppUsage, ServiceStatus } from "../http/protocol.ts";
 import { runCommand } from "./mac-readings.ts";
 
 const REPLY_TIMEOUT_MS = 3000;
-const KITCHEN_CONTAINER = "kitchen-mealie"; // from apps/kitchen/docker-compose.yml
-
-export type ServiceUrls = { ollamaUrl: string; kitchenUrl: string };
+export type ServiceUrls = { ollamaUrl: string; kitchenUrl: string; familyHubUrl: string };
 
 /**
  * Asks a service for a page.
@@ -52,10 +50,24 @@ export function parseDockerMemory(usage: string): number | null {
   return match ? Math.round(Number(match[1]) * UNIT_SIZES[match[2]!]!) : null;
 }
 
-export async function readKitchen(kitchenUrl: string): Promise<ServiceStatus> {
+/**
+ * Checks an app that runs in a container.
+ *
+ * @param checkUrl a page of the app's that answers with JSON when it's working
+ * @param containerName its name in the app's docker-compose.yml
+ */
+async function readContainerApp(name: string, checkUrl: URL, containerName: string): Promise<ServiceStatus> {
   const [reply, dockerUsage] = await Promise.all([
-    requestFrom(new URL("/api/app/about", kitchenUrl).href),
-    runCommand("docker", ["stats", "--no-stream", "--format", "{{.MemUsage}}", KITCHEN_CONTAINER]).catch(() => ""),
+    requestFrom(checkUrl.href),
+    runCommand("docker", ["stats", "--no-stream", "--format", "{{.MemUsage}}", containerName]).catch(() => ""),
   ]);
-  return { name: "Kitchen", running: reply !== null, memoryBytes: parseDockerMemory(dockerUsage) };
+  return { name, running: reply !== null, memoryBytes: parseDockerMemory(dockerUsage) };
+}
+
+export function readKitchen(kitchenUrl: string): Promise<ServiceStatus> {
+  return readContainerApp("Kitchen", new URL("/api/app/about", kitchenUrl), "kitchen-mealie");
+}
+
+export function readFamilyHub(familyHubUrl: string): Promise<ServiceStatus> {
+  return readContainerApp("Family Hub", new URL("/api/version", familyHubUrl), "family-hub");
 }
