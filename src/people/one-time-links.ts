@@ -1,44 +1,44 @@
-// Links that work once: invites (data/invites.json) and password resets (data/password-resets.json).
-//
-// Only a hash of each link's secret is saved, so someone who reads the file can't use what they
-// find there to make an account or change a password.
-
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { z } from "zod";
+import { JsonFile } from "../files/json-file.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 export const INVITE_TTL_MS = 7 * DAY_MS;
 export const PASSWORD_RESET_TTL_MS = DAY_MS;
 
-export type LinkRecord<Details> = Details & {
-  id: string;
-  tokenHash: string;
-  createdBy: string;
-  expiresAt: number; // epoch ms
-};
+const linkSchema = z.object({
+  id: z.string(),
+  tokenHash: z.string(),
+  createdBy: z.string(),
+  expiresAt: z.number(), // epoch ms
+});
+export type SavedLink = z.infer<typeof linkSchema>;
+const inviteLinkSchema = linkSchema.extend({ note: z.string(), apps: z.array(z.string()) });
+const passwordResetLinkSchema = linkSchema.extend({ userId: z.string(), username: z.string() });
 
 /**
  * What an invite is for. The note says who it's for, so the admin can tell them apart.
  */
-export type InviteLink = LinkRecord<{ note: string; apps: string[] }>;
+export type InviteLink = z.infer<typeof inviteLinkSchema>;
 
 /**
  * Whose password it changes. It has the account's ID because a removed account's username can be
  * used again, and an old link shouldn't work on the new account.
  */
-export type PasswordResetLink = LinkRecord<{ userId: string; username: string }>;
+export type PasswordResetLink = z.infer<typeof passwordResetLinkSchema>;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
 /**
- * Keeps one kind of link.
+ * Keeps one kind of link that works once: invites, or password resets.
+ *
+ * Only a hash of each link's secret is saved, so someone who reads the file can't use what they
+ * find there to make an account or change a password.
  */
-export class LinkStore<Link extends LinkRecord<object>> {
-  readonly file: string;
-  #links: Link[] = [];
+export class LinkStore<Link extends SavedLink> {
+  #saved: JsonFile<Link[]>;
   #beingUsed = new Set<string>(); // link IDs
   #lifetimeMs: number;
   #now: () => number;
@@ -46,22 +46,17 @@ export class LinkStore<Link extends LinkRecord<object>> {
   /**
    * @param lifetimeMs how long a new link works
    */
-  constructor(file: string, lifetimeMs: number, now: () => number = Date.now) {
-    this.file = file;
+  constructor(saved: JsonFile<Link[]>, lifetimeMs: number, now: () => number = Date.now) {
+    this.#saved = saved;
     this.#lifetimeMs = lifetimeMs;
     this.#now = now;
-    try {
-      this.#links = JSON.parse(readFileSync(file, "utf8")) as Link[];
-    } catch {
-      // no file yet, or unreadable: start with no links
-    }
   }
 
   /**
    * Every link that can still be used.
    */
   list(): Link[] {
-    return this.#links.filter((link) => link.expiresAt > this.#now());
+    return this.#saved.read().filter((link) => link.expiresAt > this.#now());
   }
 
   /**
@@ -77,7 +72,7 @@ export class LinkStore<Link extends LinkRecord<object>> {
       tokenHash: hashToken(token),
       expiresAt: this.#now() + this.#lifetimeMs,
     } as Link;
-    this.#save([...this.list(), link]);
+    this.#saved.save([...this.list(), link]);
     return { link, token };
   }
 
@@ -111,16 +106,15 @@ export class LinkStore<Link extends LinkRecord<object>> {
   cancel(id: string): boolean {
     const remaining = this.list().filter((link) => link.id !== id);
     const wasFound = remaining.length < this.list().length;
-    if (wasFound) this.#save(remaining);
+    if (wasFound) this.#saved.save(remaining);
     return wasFound;
   }
+}
 
-  // Small file, rare writes, so a synchronous atomic write is fine. Only your account can read it.
-  #save(links: Link[]): void {
-    mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporaryFile = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporaryFile, `${JSON.stringify(links, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporaryFile, this.file);
-    this.#links = links;
-  }
+export function openInvites(file: string, now?: () => number): LinkStore<InviteLink> {
+  return new LinkStore(new JsonFile(file, z.array(inviteLinkSchema), []), INVITE_TTL_MS, now);
+}
+
+export function openPasswordResets(file: string, now?: () => number): LinkStore<PasswordResetLink> {
+  return new LinkStore(new JsonFile(file, z.array(passwordResetLinkSchema), []), PASSWORD_RESET_TTL_MS, now);
 }

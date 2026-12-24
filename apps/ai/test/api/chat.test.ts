@@ -68,7 +68,7 @@ beforeEach(() => {
   folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-chat-api-"));
   options = {
     tools: registry,
-    jobEditor: new JobEditor({ folder, peopleNames: [] }),
+    jobEditor: new JobEditor({ folder, listPeople: async () => [] }),
     calendars: new PersonalCalendars(path.join(folder, "calendars.json")),
     config: {
       ...config,

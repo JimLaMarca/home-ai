@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { z } from "zod";
+import { JsonFile } from "../files/json-file.ts";
 import type { CalendarEvent, PersonCalendar } from "./calendar-event.ts";
 import { CalendarError, cleanCalendarLink, downloadCalendar } from "./download-calendar.ts";
 import { readCalendarName, readIcs } from "./read-ics.ts";
@@ -24,7 +24,11 @@ const MAX_WAIT_MS = 5_000;
 const PAST_DAYS = 45;
 const FUTURE_DAYS = 400;
 
-type SavedCalendar = { link: string; name?: string; isShared: boolean };
+const savedSchema = z.record(
+  z.string(),
+  z.object({ link: z.string(), name: z.string().optional(), isShared: z.boolean() }),
+);
+type SavedCalendars = Partial<z.infer<typeof savedSchema>>;
 
 type Copy = { link: string; events: CalendarEvent[]; updatedAt: number; triedAt: number; update: Promise<void> | null };
 
@@ -43,7 +47,7 @@ type PersonalCalendarsOptions = {
  * nothing here ever gives one back. The events are only kept in memory.
  */
 export class PersonalCalendars {
-  readonly file: string;
+  #saved: JsonFile<z.infer<typeof savedSchema>>;
   #copies = new Map<string, Copy>();
   #download: (link: string) => Promise<string>;
   #getNow: () => Date;
@@ -65,7 +69,7 @@ export class PersonalCalendars {
       holidaysLink = "",
     }: PersonalCalendarsOptions = {},
   ) {
-    this.file = file;
+    this.#saved = new JsonFile(file, savedSchema, {});
     this.#download = download;
     this.#getNow = getNow;
     this.#maxWaitMs = maxWaitMs;
@@ -101,13 +105,13 @@ export class PersonalCalendars {
       const now = this.#getNow().getTime();
       this.#copies.set(username, { link: address, events, updatedAt: now, triedAt: now, update: null });
     }
-    this.#writeSaved({ ...this.#readSaved(), [username]: { link: address, name, isShared } });
+    this.#saved.save({ ...this.#saved.read(), [username]: { link: address, name, isShared } });
   }
 
   remove(username: string): void {
     this.#copies.delete(username);
-    const { [username]: removed, ...others } = this.#readSaved();
-    if (removed) this.#writeSaved(others);
+    const { [username]: removed, ...others } = this.#saved.read();
+    if (removed) this.#saved.save(others);
   }
 
   /**
@@ -182,18 +186,8 @@ export class PersonalCalendars {
   }
 
   // Read each time, since `npm run user` can change the file while the server is running.
-  #readSaved(): Partial<Record<string, SavedCalendar>> {
-    const saved: Partial<Record<string, SavedCalendar>> = existsSync(this.file)
-      ? JSON.parse(readFileSync(this.file, "utf8"))
-      : {};
-    return Object.assign(Object.create(null), saved); // so a name like "constructor" isn't found by accident
-  }
-
-  #writeSaved(calendars: Partial<Record<string, SavedCalendar>>): void {
-    mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporaryFile = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporaryFile, `${JSON.stringify(calendars, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporaryFile, this.file);
+  #readSaved(): SavedCalendars {
+    return Object.assign(Object.create(null), this.#saved.read()); // so a name like "constructor" isn't found by accident
   }
 }
 

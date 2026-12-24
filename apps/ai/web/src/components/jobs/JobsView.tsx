@@ -2,6 +2,7 @@ import AddIcon from "@mui/icons-material/Add";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useJobs } from "../../hooks/useJobs";
@@ -44,8 +45,8 @@ export function JobsView({ tabIsShowing }: { tabIsShowing: boolean }) {
         {error && <Alert severity="error">{error.message}</Alert>}
         {data && !canText && (
           <Alert severity="info">
-            Nobody is set up to get texts yet. Add <code>HOME_AI_TEXT_PEOPLE=Jim=207-555-0123</code> to the .env file,
-            with your own name and number, then restart home-ai.
+            Nobody is set up to get texts yet. On the <Link href="/admin">People page</Link>, edit someone and add their
+            phone number.
           </Alert>
         )}
         {data && canText && data.jobs.length === 0 && (

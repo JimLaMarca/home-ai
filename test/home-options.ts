@@ -4,7 +4,7 @@ import { PersonalCalendars } from "../src/calendars/personal-calendars.ts";
 import type { HomeOptions } from "../src/home.ts";
 import type { HomeEnvironment } from "../src/http/api.ts";
 import type { MountedAppEntry } from "../src/http/app-entry.ts";
-import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../src/people/one-time-links.ts";
+import { openInvites, openPasswordResets } from "../src/people/one-time-links.ts";
 
 type NeededOptions = Pick<HomeOptions, "auth" | "users" | "apps" | "port"> & {
   /**
@@ -19,8 +19,8 @@ type NeededOptions = Pick<HomeOptions, "auth" | "users" | "apps" | "port"> & {
 export function makeHomeOptions({ folder, ...needed }: NeededOptions, changes: Partial<HomeOptions> = {}): HomeOptions {
   return {
     calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json")),
-    invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS),
-    passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS),
+    invites: openInvites(path.join(folder, "invites.json")),
+    passwordResets: openPasswordResets(path.join(folder, "password-resets.json")),
     linkOrigin: null,
     appRoutes: new Map(needed.apps.map((app) => [app.id, makeAppRoutes(app.id)])),
     unavailableApps: new Set(),

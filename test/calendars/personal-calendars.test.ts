@@ -61,15 +61,18 @@ test("your calendar is only for you until you share it", async () => {
   calendars.remove("dani");
   assert.deepEqual(await listTitles("dani"), []);
   assert.equal(calendars.getSettings("dani"), null);
-  assert.ok(!readFileSync(calendars.file, "utf8").includes("dani"), "the link is gone too");
-  assert.equal(statSync(calendars.file).mode & 0o777, 0o600);
+  assert.ok(
+    !readFileSync(path.join(folder, "personal-calendars.json"), "utf8").includes("dani"),
+    "the link is gone too",
+  );
+  assert.equal(statSync(path.join(folder, "personal-calendars.json")).mode & 0o777, 0o600);
 });
 
 test("a link that doesn't work is never saved", async () => {
   await assert.rejects(calendars.save("jim", "https://jim.example/page", true), /isn't a calendar/);
   await assert.rejects(calendars.save("jim", "", true), /isn't a calendar link/);
   await assert.rejects(calendars.save("jim", "webcal://family.example/a.ics", true), /That's the family calendar/);
-  assert.equal(existsSync(calendars.file), false);
+  assert.equal(existsSync(path.join(folder, "personal-calendars.json")), false);
 });
 
 test("it updates in the background, and says when it's behind", async () => {

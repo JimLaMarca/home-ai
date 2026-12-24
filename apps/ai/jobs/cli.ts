@@ -6,9 +6,12 @@ import { openPersonalCalendars } from "../../../src/calendars/open-calendars.ts"
 import { config as homeConfig } from "../../../src/config.ts";
 import { readServerStatus } from "../../../src/server-status/read-status.ts";
 import { config } from "../config.ts";
-import { toLocalTool } from "../harness/define-tool.ts";
+import { openAccountDatabase } from "../../../src/auth/account-database.ts";
+import { UserStore } from "../../../src/auth/users.ts";
 import { startToolServer } from "../harness/tool-server.ts";
-import { createCheckServerTool } from "../tools/check-server.ts";
+import { createHomeTools } from "../tools/home-tools.ts";
+import { JobEditor } from "./job-editor.ts";
+import { createPeopleLister } from "./people.ts";
 import { writeRealMessage } from "./index.ts";
 import { dropUsedNotes, JobStore, ProgressStore } from "./job-files.ts";
 import { describeJob } from "./job.ts";
@@ -27,11 +30,19 @@ if (action === "preview") {
     process.exit(1);
   }
   const tools = await startToolServer(config);
-  const serverTool = toLocalTool(createCheckServerTool(() => readServerStatus(homeConfig.ollamaUrl, [])));
+  const listPeople = createPeopleLister(
+    new UserStore(await openAccountDatabase(homeConfig.dataDir)),
+    config.textPeople,
+  );
+  const homeTools = createHomeTools({
+    readServerStatus: () => readServerStatus(homeConfig.ollamaUrl, []),
+    jobEditor: new JobEditor({ folder: config.jobsFolder, listPeople }),
+  });
   const { text } = await writeRealMessage(dropUsedNotes(job, progress.get(job.name)), {
-    tools: tools.registry.with([serverTool]),
+    tools: tools.registry.with(homeTools),
     calendars: openPersonalCalendars(),
     config,
+    listPeople,
   });
   console.log(`\n${text}\n`);
   await tools.close();

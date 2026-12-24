@@ -12,11 +12,8 @@ import { JobStore, PageStore, ProgressStore } from "../../jobs/job-files.ts";
 import type { Job } from "../../jobs/job.ts";
 import { Scheduler } from "../../jobs/scheduler.ts";
 import { buildSampleJob } from "./sample-job.ts";
+import { listSamplePeople, samplePeople } from "./sample-people.ts";
 
-const people = [
-  { name: "Jim", address: "+12075550123" },
-  { name: "Dani", address: "+12075550124" },
-];
 /**
  * A time on Monday, December 28, 2026
  */
@@ -55,7 +52,7 @@ async function checkAt(time: Date): Promise<void> {
     jobs,
     progress: new ProgressStore(folder),
     pages: new PageStore(folder),
-    people,
+    listPeople: listSamplePeople,
     getNow: () => now,
     write: async (job) => {
       written.push(job);
@@ -188,17 +185,17 @@ test("a fresh install starts with no jobs", () => {
   const scheduler = startJobs({
     tools: new ToolRegistry(),
     calendars: new PersonalCalendars(path.join(folder, "calendars.json")),
-    config: { ...config, jobsFolder: folder, textPeople: "Jim=207-555-0123" },
+    config: { ...config, jobsFolder: folder },
+    listPeople: listSamplePeople,
   });
-  scheduler?.stop();
-  assert.ok(scheduler, "it runs, ready for the first job");
+  scheduler.stop();
   assert.deepEqual(new JobStore(folder).list(), []);
 });
 
 test("pages are remembered once everyone has the text", async () => {
   const pages = new PageStore(folder);
   saveBriefing({ sendTo: ["Jim", "Dani"] });
-  failFor = people[1]!.address;
+  failFor = samplePeople[1]!.address;
   await checkAt(monday(7));
   assert.deepEqual(pages.get("Weekly briefing", now), {}, "Dani's text still needs what's new");
   failFor = "";

@@ -5,6 +5,7 @@
 import type { AccountDatabase } from "./account-database.ts";
 import { RequestError } from "../http/request-error.ts";
 import { getPasswordProblem, getUsernameProblem, normalizeUsername } from "./account-rules.ts";
+import { cleanTextAddress } from "./text-address.ts";
 
 export type UserRecord = {
   id: string; // stays with the account; a new account with the same name gets another one
@@ -13,12 +14,21 @@ export type UserRecord = {
   createdAt: string; // ISO time
   email?: string; // given to apps with their own accounts; missing means a stand-in address
   apps?: string[]; // apps this user may open; missing means every app
+  textAddress?: string; // where jobs text them: a phone number, or an iMessage email
 };
 
 /**
  * An account the way the database has it. Everyone has an email there, even if it's a stand-in.
  */
-type UserRow = { id: string; username: string; admin: boolean; createdAt: Date; email: string; apps: string[] | null };
+type UserRow = {
+  id: string;
+  username: string;
+  admin: boolean;
+  createdAt: Date;
+  email: string;
+  apps: string[] | null;
+  textAddress: string | null;
+};
 
 // Accounts in Kitchen that aren't people: its built-in admin, and the AI's own account. Kitchen
 // finds your account by name, so an invited person with one of these names could end up in it.
@@ -34,7 +44,7 @@ export function getStandInEmail(username: string): string {
   return `${username}@home.local`;
 }
 
-function toUserRecord({ id, username, admin, createdAt, email, apps }: UserRow): UserRecord {
+function toUserRecord({ id, username, admin, createdAt, email, apps, textAddress }: UserRow): UserRecord {
   return {
     id,
     username,
@@ -42,6 +52,7 @@ function toUserRecord({ id, username, admin, createdAt, email, apps }: UserRow):
     createdAt: createdAt.toISOString(),
     ...(email === getStandInEmail(username) ? {} : { email }),
     ...(apps ? { apps } : {}),
+    ...(textAddress ? { textAddress } : {}),
   };
 }
 
@@ -192,6 +203,18 @@ export class UserStore {
   }
 
   /**
+   * Sets where jobs text someone. Works from the next text on.
+   *
+   * @param text a phone number or an iMessage email, or "" for no texts
+   * @throws UserError if it isn't one of those
+   */
+  async setTextAddress(username: string, text: string): Promise<void> {
+    const textAddress = text.trim() ? cleanTextAddress(text) : null;
+    if (text.trim() && !textAddress) throw new UserError("That isn't a phone number. Write it like 207-555-0123.");
+    await this.#updateUser(username, { textAddress });
+  }
+
+  /**
    * Deletes an account, which signs them out. Remembers the name so nobody invited later can
    * take it.
    */
@@ -231,7 +254,10 @@ export class UserStore {
     return user;
   }
 
-  async #updateUser(username: string, changes: Partial<Pick<UserRow, "admin" | "apps" | "email">>): Promise<void> {
+  async #updateUser(
+    username: string,
+    changes: Partial<Pick<UserRow, "admin" | "apps" | "email" | "textAddress">>,
+  ): Promise<void> {
     const { id } = await this.#getExisting(username);
     await (await this.#accounts.$context).internalAdapter.updateUser(id, changes);
   }

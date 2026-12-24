@@ -2,6 +2,7 @@ import { ToolError } from "../shared/tool-error.ts";
 import { z } from "zod";
 import { dropUsedNotes, JobStore, ProgressStore } from "./job-files.ts";
 import { dateSchema, describeJob, isSameName, timeSchema, WEEKDAYS, type Job, type JobDetails } from "./job.ts";
+import { findPerson, type ListPeople } from "./people.ts";
 import { findNextTime } from "./schedule.ts";
 
 const MAX_JOBS = 20;
@@ -54,9 +55,9 @@ export type JobEditorOptions = {
    */
   folder: string;
   /**
-   * Names of the people jobs may text. The phone numbers never come here.
+   * Finds the people jobs may text
    */
-  peopleNames: string[];
+  listPeople: ListPeople;
 };
 
 /**
@@ -66,12 +67,12 @@ export type JobEditorOptions = {
 export class JobEditor {
   #jobs: JobStore;
   #progress: ProgressStore;
-  #peopleNames: string[];
+  #listPeople: ListPeople;
 
-  constructor({ folder, peopleNames }: JobEditorOptions) {
+  constructor({ folder, listPeople }: JobEditorOptions) {
     this.#jobs = new JobStore(folder);
     this.#progress = new ProgressStore(folder);
-    this.#peopleNames = peopleNames;
+    this.#listPeople = listPeople;
   }
 
   list(): string {
@@ -95,7 +96,7 @@ export class JobEditor {
   /**
    * @throws JobError if it can't be added like this
    */
-  buildNew(input: AddInput): Job {
+  async buildNew(input: AddInput): Promise<Job> {
     if (this.#jobs.list().length >= MAX_JOBS)
       throw new JobError(`There are already ${MAX_JOBS} jobs. Delete one first.`);
     this.#checkNameIsFree(input.name);
@@ -105,15 +106,15 @@ export class JobEditor {
       time: input.time,
       instructions: input.instructions,
       nextTimeOnly: [],
-      sendTo: this.#findPeople(input.send_to),
+      sendTo: await this.#findPeople(input.send_to),
       scheduledAt: Date.now(),
     };
     checkSchedule(job);
     return job;
   }
 
-  add(input: AddInput): string {
-    const job = this.buildNew(input);
+  async add(input: AddInput): Promise<string> {
+    const job = await this.buildNew(input);
     this.#jobs.save(job);
     return `Added:\n${describeJob(job).join("\n")}`;
   }
@@ -123,8 +124,8 @@ export class JobEditor {
    *
    * @returns those lines, and the whole job as it would be
    */
-  describeChange(input: ChangeInput): { summary: string; job: Job } {
-    const job = this.#buildChanged(input);
+  async describeChange(input: ChangeInput): Promise<{ summary: string; job: Job }> {
+    const job = await this.#buildChanged(input);
     const before = describeJob(this.get(input.job));
     const after = describeJob(job);
     const removed = before.filter((line) => !after.includes(line)).map((line) => `- ${line}`);
@@ -135,8 +136,8 @@ export class JobEditor {
     return { summary, job };
   }
 
-  change(input: ChangeInput): string {
-    const job = this.#buildChanged(input);
+  async change(input: ChangeInput): Promise<string> {
+    const job = await this.#buildChanged(input);
     this.#jobs.save(job, input.job);
     return `Changed. "${job.name}" is now:\n${describeJob(job).join("\n")}`;
   }
@@ -146,11 +147,11 @@ export class JobEditor {
    *
    * @param replacedName the job being edited, or null for a new one
    */
-  saveForm(form: JobForm, replacedName: string | null): void {
+  async saveForm(form: JobForm, replacedName: string | null): Promise<void> {
     const input = { ...form, date: form.date ?? undefined, send_to: form.sendTo };
     if (replacedName === null) {
       const now = Date.now();
-      const job = this.buildNew(input);
+      const job = await this.buildNew(input);
       this.#jobs.save({ ...job, nextTimeOnly: form.nextTimeOnly.map((text) => ({ text, addedAt: now })) });
       return;
     }
@@ -163,7 +164,7 @@ export class JobEditor {
       name: form.name,
       time: form.time,
       instructions: form.instructions,
-      sendTo: this.#findPeople(form.sendTo),
+      sendTo: await this.#findPeople(form.sendTo),
       nextTimeOnly: form.nextTimeOnly.map(
         (text) => job.nextTimeOnly.find((note) => note.text === text) ?? { text, addedAt: Date.now() },
       ),
@@ -174,12 +175,14 @@ export class JobEditor {
   /**
    * Every job, with when it last went out and when it will next.
    */
-  listDetails(now = new Date()): JobDetails[] {
+  async listDetails(now = new Date()): Promise<JobDetails[]> {
+    const people = await this.#listPeople();
     return this.#jobs.list().map((job) => {
       const { name, days, date, time, instructions, nextTimeOnly, sendTo } = this.#withoutUsedNotes(job);
       const progress = this.#progress.get(job.name);
       return {
-        ...{ name, days, time, instructions, sendTo },
+        ...{ name, days, time, instructions },
+        sendTo: sendTo.map((person) => findPerson(people, person)?.name ?? person),
         date: date ?? null,
         nextTimeOnly: nextTimeOnly.map((note) => note.text),
         lastSentAt: progress?.notesUsedUntil || null,
@@ -189,10 +192,10 @@ export class JobEditor {
   }
 
   /**
-   * Names of the people jobs may text
+   * The names of the people jobs may text. Never their numbers.
    */
-  get peopleNames(): string[] {
-    return this.#peopleNames;
+  async listPeopleNames(): Promise<string[]> {
+    return (await this.#listPeople()).map((person) => person.name);
   }
 
   remove(name: string): string {
@@ -201,9 +204,9 @@ export class JobEditor {
     return `Deleted "${job.name}". It won't go out anymore.`;
   }
 
-  sendNow(name: string): string {
+  async sendNow(name: string): Promise<string> {
     const job = this.get(name);
-    this.#findPeople(job.sendTo);
+    await this.#findPeople(job.sendTo);
     this.#jobs.save({ ...job, sendNowAt: Date.now() });
     return `"${job.name}" will arrive in the next minute or two. If it doesn't, the reason is in the terminal where home-ai runs.`;
   }
@@ -211,7 +214,7 @@ export class JobEditor {
   /**
    * @throws JobError if nothing would change, or the change doesn't make sense
    */
-  #buildChanged(input: ChangeInput): Job {
+  async #buildChanged(input: ChangeInput): Promise<Job> {
     const job = this.get(input.job);
     if (input.new_name && !isSameName(input.new_name, job.name)) this.#checkNameIsFree(input.new_name);
     const isRemoved = (text: string) =>
@@ -232,7 +235,7 @@ export class JobEditor {
         ...job.nextTimeOnly.filter((note) => !isRemoved(note.text)),
         ...(input.add_next_time_only ?? []).map((text) => ({ text, addedAt: now })),
       ],
-      sendTo: input.send_to ? this.#findPeople(input.send_to) : job.sendTo,
+      sendTo: input.send_to ? await this.#findPeople(input.send_to) : job.sendTo,
     };
     const before = describeJob(job).join("\n");
     if (describeJob(changed).join("\n") === before)
@@ -250,21 +253,19 @@ export class JobEditor {
   }
 
   /**
-   * @returns the names the way the setting spells them
-   * @throws JobError if someone isn't in the setting
+   * @returns the names the way they're spelled in the list
+   * @throws JobError if someone isn't in it
    */
-  #findPeople(names: string[]): string[] {
-    if (this.#peopleNames.length === 0)
-      throw new JobError(
-        "Nobody is set up to get texts. The user has to add HOME_AI_TEXT_PEOPLE to the .env file and restart home-ai.",
-      );
+  async #findPeople(names: string[]): Promise<string[]> {
+    const people = await this.#listPeople();
+    if (people.length === 0)
+      throw new JobError("Nobody is set up to get texts. An admin has to add a phone number on the People page first.");
     const found = names.map((name) => {
-      const known = this.#peopleNames.find((person) => isSameName(person, name));
-      if (!known)
-        throw new JobError(
-          `${name} isn't set up to get texts. Only ${this.#peopleNames.join(", ")} can. The user can add people to HOME_AI_TEXT_PEOPLE in the .env file.`,
-        );
-      return known;
+      const known = findPerson(people, name);
+      if (known) return known.name;
+      throw new JobError(
+        `${name} isn't set up to get texts. Only ${people.map((person) => person.name).join(", ")} can. An admin can add a phone number on the People page.`,
+      );
     });
     return [...new Set(found)];
   }

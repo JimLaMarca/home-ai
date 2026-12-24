@@ -1,10 +1,6 @@
-// Jobs are kept in two files, because two programs use them. The tool server changes the jobs when
-// you ask the AI to, and the web server writes down what it has sent. With a file each, sending a text
-// can't undo a change. (The Jobs tab changes jobs.json from the web server too, but only when you save.)
-
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { JsonFile } from "../../../src/files/json-file.ts";
 import type { RememberedPage } from "./page-changes.ts";
 import { isSameName, jobSchema, type Job } from "./job.ts";
 
@@ -42,28 +38,18 @@ const pagesSchema = z.record(
 );
 
 /**
- * Saves a file in one step, so a crash halfway can't leave half a file.
- */
-function saveJson(file: string, data: unknown): void {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const unfinishedFile = `${file}.${process.pid}.tmp`;
-  writeFileSync(unfinishedFile, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
-  renameSync(unfinishedFile, file);
-}
-
-/**
- * The jobs themselves, in jobs.json.
+ * The jobs themselves, in jobs.json. What has been sent is in a file of its own, so sending a text can't undo a
+ * change you make in the meantime.
  */
 export class JobStore {
-  #file: string;
+  #saved: JsonFile<Job[]>;
 
   constructor(folder: string) {
-    this.#file = path.join(folder, "jobs.json");
+    this.#saved = new JsonFile(path.join(folder, "jobs.json"), z.array(jobSchema), []);
   }
 
   list(): Job[] {
-    if (!existsSync(this.#file)) return [];
-    return z.array(jobSchema).parse(JSON.parse(readFileSync(this.#file, "utf8")));
+    return this.#saved.read();
   }
 
   find(name: string): Job | undefined {
@@ -80,15 +66,11 @@ export class JobStore {
     const position = jobs.findIndex((other) => isSameName(other.name, replacedName));
     if (position === -1) jobs.push(job);
     else jobs[position] = job;
-    this.#saveAll(jobs);
+    this.#saved.save(jobs);
   }
 
   remove(name: string): void {
-    this.#saveAll(this.list().filter((job) => !isSameName(job.name, name)));
-  }
-
-  #saveAll(jobs: Job[]): void {
-    saveJson(this.#file, jobs);
+    this.#saved.save(this.list().filter((job) => !isSameName(job.name, name)));
   }
 }
 
@@ -96,23 +78,18 @@ export class JobStore {
  * What has been sent, in jobs-progress.json. Only the scheduler changes it.
  */
 export class ProgressStore {
-  #file: string;
+  #saved: JsonFile<Record<string, JobProgress>>;
 
   constructor(folder: string) {
-    this.#file = path.join(folder, "jobs-progress.json");
+    this.#saved = new JsonFile(path.join(folder, "jobs-progress.json"), progressSchema, {});
   }
 
   get(jobName: string): JobProgress | undefined {
-    return this.#readAll()[jobName.toLowerCase()];
+    return this.#saved.read()[jobName.toLowerCase()];
   }
 
   save(jobName: string, progress: JobProgress): void {
-    saveJson(this.#file, { ...this.#readAll(), [jobName.toLowerCase()]: progress });
-  }
-
-  #readAll(): Record<string, JobProgress> {
-    if (!existsSync(this.#file)) return {};
-    return progressSchema.parse(JSON.parse(readFileSync(this.#file, "utf8")));
+    this.#saved.save({ ...this.#saved.read(), [jobName.toLowerCase()]: progress });
   }
 }
 
@@ -126,31 +103,31 @@ const PAGE_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
  * scheduler changes it: it saves pages once a text has gone out, and deletes old ones.
  */
 export class PageStore {
-  #file: string;
+  #saved: JsonFile<Record<string, Record<string, RememberedPage>>>;
 
   constructor(folder: string) {
-    this.#file = path.join(folder, "jobs-pages.json");
+    this.#saved = new JsonFile(path.join(folder, "jobs-pages.json"), pagesSchema, {});
   }
 
   /**
    * @returns the job's pages by address
    */
   get(jobName: string, now = new Date()): Record<string, RememberedPage> {
-    return keepRecent(this.#readAll()[jobName.toLowerCase()] ?? {}, now);
+    return keepRecent(this.#saved.read()[jobName.toLowerCase()] ?? {}, now);
   }
 
   /**
    * Remembers what a job read. Its other pages are forgotten.
    */
   save(jobName: string, pages: Record<string, RememberedPage>): void {
-    saveJson(this.#file, { ...this.#readAll(), [jobName.toLowerCase()]: pages });
+    this.#saved.save({ ...this.#saved.read(), [jobName.toLowerCase()]: pages });
   }
 
   /**
    * Deletes pages that are too old, and those of jobs that are gone.
    */
   cleanUp(currentJobNames: string[], now: Date): void {
-    const saved = this.#readAll();
+    const saved = this.#saved.read();
     const currentKeys = new Set(currentJobNames.map((name) => name.toLowerCase()));
     const kept = Object.entries(saved)
       .map(([key, pages]) => [key, currentKeys.has(key) ? keepRecent(pages, now) : {}] as const)
@@ -158,13 +135,8 @@ export class PageStore {
     const countPages = (jobs: Record<string, RememberedPage>[]) =>
       jobs.reduce((total, pages) => total + Object.keys(pages).length, 0);
     if (countPages(Object.values(saved)) === countPages(kept.map(([, pages]) => pages))) return;
-    if (kept.length === 0) rmSync(this.#file, { force: true });
-    else saveJson(this.#file, Object.fromEntries(kept));
-  }
-
-  #readAll(): Record<string, Record<string, RememberedPage>> {
-    if (!existsSync(this.#file)) return {};
-    return pagesSchema.parse(JSON.parse(readFileSync(this.#file, "utf8")));
+    if (kept.length === 0) this.#saved.delete();
+    else this.#saved.save(Object.fromEntries(kept));
   }
 }
 

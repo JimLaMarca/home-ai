@@ -8,8 +8,7 @@ import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 import { existsSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { createApps } from "../src/apps.ts";
-import { openPersonalCalendars } from "../src/calendars/open-calendars.ts";
+import { describeApps } from "../src/apps.ts";
 import { config, projectRoot } from "../src/config.ts";
 
 const DOCKER_CHECK_MS = 10_000;
@@ -17,10 +16,7 @@ const isDevelopment = process.argv[2] === "dev";
 
 type ContainerApp = { name: string; script: string; stopCommand: string };
 // Only their names and scripts are used here. The apps themselves start in src/server.ts.
-const containerApps: ContainerApp[] = createApps({
-  calendars: openPersonalCalendars(),
-  readServerStatus: () => Promise.reject(new Error("not used here")),
-}).flatMap(({ id, name, kind, app }) =>
+const containerApps: ContainerApp[] = describeApps().flatMap(({ id, name, kind, app }) =>
   kind === "external" && app.container
     ? [{ name, script: app.container.composeScript, stopCommand: `npm run ${id}:down` }]
     : [],

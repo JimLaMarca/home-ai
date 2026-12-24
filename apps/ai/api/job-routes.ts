@@ -20,28 +20,31 @@ const getHint = ({ path }: z.core.$ZodIssue) => HINTS[String(path[0])] ?? "Somet
  * The Jobs tab. All of it is only for admins, and every answer has the whole list in it.
  */
 export function createJobRoutes(editor: JobEditor) {
-  const listJobs = (): JobsResponse => ({ jobs: editor.listDetails(), people: editor.peopleNames });
+  const listJobs = async (): Promise<JobsResponse> => ({
+    jobs: await editor.listDetails(),
+    people: await editor.listPeopleNames(),
+  });
 
   return new Hono<HomeEnvironment>()
     .onError((error, context) =>
       handleError(error instanceof JobError ? new RequestError(error.message) : error, context),
     )
     .use(requireAdmin("Only admins can use jobs."))
-    .get("/", (context) => context.json(listJobs()))
-    .post("/", readBody(jobFormSchema, getHint), (context) => {
-      editor.saveForm(context.req.valid("json"), null);
-      return context.json(listJobs());
+    .get("/", async (context) => context.json(await listJobs()))
+    .post("/", readBody(jobFormSchema, getHint), async (context) => {
+      await editor.saveForm(context.req.valid("json"), null);
+      return context.json(await listJobs());
     })
-    .put("/:name", readBody(jobFormSchema, getHint), (context) => {
-      editor.saveForm(context.req.valid("json"), context.req.param("name"));
-      return context.json(listJobs());
+    .put("/:name", readBody(jobFormSchema, getHint), async (context) => {
+      await editor.saveForm(context.req.valid("json"), context.req.param("name"));
+      return context.json(await listJobs());
     })
-    .delete("/:name", (context) => {
+    .delete("/:name", async (context) => {
       editor.remove(context.req.param("name"));
-      return context.json(listJobs());
+      return context.json(await listJobs());
     })
-    .post("/:name/send", (context) => {
-      editor.sendNow(context.req.param("name"));
-      return context.json(listJobs());
+    .post("/:name/send", async (context) => {
+      await editor.sendNow(context.req.param("name"));
+      return context.json(await listJobs());
     });
 }

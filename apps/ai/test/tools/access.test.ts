@@ -5,13 +5,17 @@ import { toLocalTool } from "../../harness/define-tool.ts";
 import type { ToolRegistry } from "../../harness/registry.ts";
 import { CalendarReader } from "../../shared/calendar-reader.ts";
 import { createCalendarTools } from "../../tools/calendar.ts";
-import { createCheckServerTool } from "../../tools/check-server.ts";
+import { JobEditor } from "../../jobs/job-editor.ts";
+import { createHomeTools } from "../../tools/home-tools.ts";
 import { createTools } from "../../tools/index.ts";
 import { connectTools } from "./connect-tools.ts";
 
 const calendarTools = createCalendarTools(new CalendarReader("http://127.0.0.1:1")).map(toLocalTool);
-const serverTool = toLocalTool(createCheckServerTool(() => Promise.reject(new Error("not used here"))));
-const allTools = (await connectTools(createTools(config.tools))).with([...calendarTools, serverTool]);
+const homeTools = createHomeTools({
+  readServerStatus: () => Promise.reject(new Error("not used here")),
+  jobEditor: new JobEditor({ folder: "not-used", listPeople: async () => [] }),
+});
+const allTools = (await connectTools(createTools(config.tools))).with([...calendarTools, ...homeTools]);
 
 const forEveryone = [
   "get_time",

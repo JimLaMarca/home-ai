@@ -8,7 +8,6 @@ import { createFetchPageTool } from "./fetch-page.ts";
 import { createGetTimeTool } from "./get-time.ts";
 import { createGroceryTools } from "./grocery-list.ts";
 import { createHouseTemperatureTool } from "./house-temperature.ts";
-import { createJobTools } from "./jobs.ts";
 import { createMealPlanTools } from "./kitchen-meal-plan.ts";
 import { createRecipeTools } from "./kitchen-recipes.ts";
 import { createListFilesTool } from "./list-files.ts";
@@ -23,9 +22,8 @@ import { createWeatherTools } from "./weather.ts";
  * Every tool in the tool server. To add one, copy get-time.ts, fill in who may use it, and add it here. Set its
  * jobLabel if jobs may use it too. Nothing else needs to change.
  *
- * Two kinds run inside home-ai instead. The calendar tools (calendar.ts) need to know who's asking, and this program
- * also reads web pages, so it never gets people's private calendar links. And only home knows which apps there are,
- * which check_server needs.
+ * Some run inside home-ai instead. The calendar tools (calendar.ts) need to know who's asking, and this program
+ * also reads web pages, so it never gets people's private calendar links. The others are in home-tools.ts.
  */
 export function createTools(settings: ToolSettings): ToolDefinition[] {
   const mealie = new Mealie(settings.mealieUrl, settings.kitchenToken);
@@ -46,6 +44,5 @@ export function createTools(settings: ToolSettings): ToolDefinition[] {
     ...createFamilyTodoTools(familyHub),
     createHouseTemperatureTool(familyHub),
     ...createWeatherTools(new WeatherReader({ location: settings.weatherLocation })),
-    ...createJobTools({ folder: settings.jobsFolder, peopleNames: settings.textNames }),
   ];
 }

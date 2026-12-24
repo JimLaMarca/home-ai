@@ -26,7 +26,16 @@ export type Me = { user: string | null; admin: boolean; apps: AppTile[] };
 /**
  * One account on the admin page. apps is null when they can open every app, including new ones.
  */
-export type Person = { username: string; admin: boolean; apps: string[] | null; createdAt: string };
+export type Person = {
+  username: string;
+  admin: boolean;
+  apps: string[] | null;
+  createdAt: string;
+  /**
+   * where jobs text them, or "" for no texts
+   */
+  textAddress: string;
+};
 
 /**
  * An invite nobody has used yet. The link itself is only shown once, when it's made.
@@ -37,7 +46,7 @@ export type Invite = { id: string; note: string; apps: string[]; createdBy: stri
  * GET /api/people: everything the admin page shows.
  */
 export type PeopleList = { people: Person[]; invites: Invite[]; apps: { id: string; name: string }[] };
-export type ChangePersonRequest = { admin?: boolean; apps?: string[] | null };
+export type ChangePersonRequest = { admin?: boolean; apps?: string[] | null; textAddress?: string };
 export type CreateInviteRequest = { note: string; apps: string[] };
 
 /**

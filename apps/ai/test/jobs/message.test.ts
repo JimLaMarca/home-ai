@@ -16,7 +16,6 @@ import { FamilyHub } from "../../tools/shared/family-hub.ts";
 import { createWeatherTools } from "../../tools/weather.ts";
 import type { Job } from "../../jobs/job.ts";
 import type { RememberedPage } from "../../jobs/page-changes.ts";
-import { parsePeople } from "../../jobs/people.ts";
 import { cleanMessage, removeTitle, writeMessage } from "../../jobs/write-message.ts";
 import { buildSampleJob } from "./sample-job.ts";
 
@@ -334,20 +333,6 @@ test("the job's name isn't in the text twice", () => {
 
 test("Markdown is taken out of the text", () => {
   assert.equal(cleanMessage("## **This week:**\n* Dentist\n\n\n\nBye "), "This week:\n- Dentist\n\nBye");
-});
-
-test("phone numbers are read the way people write them, and a wrong one is never shown", () => {
-  assert.deepEqual(
-    parsePeople("Jim=(207) 555-0123, Dani=+44 20 7946 0958,Kid=kid@example.com").map((person) => person.address),
-    ["+12075550123", "+442079460958", "kid@example.com"],
-  );
-  assert.deepEqual(parsePeople(""), []);
-  for (const wrong of ["Jim=867-5309", "2075550123", "Jim="])
-    assert.throws(
-      () => parsePeople(wrong),
-      (error: Error) => !error.message.includes("5309"),
-      wrong,
-    );
 });
 
 test("a calendar that couldn't be checked is called out, even when others could", async () => {

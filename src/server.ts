@@ -12,7 +12,7 @@ import { createGatewayHandler } from "./gateway/gateway.ts";
 import { createHomeHandler } from "./home.ts";
 import type { HomeEnvironment } from "./http/api.ts";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
-import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "./people/one-time-links.ts";
+import { openInvites, openPasswordResets } from "./people/one-time-links.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
 import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
@@ -74,7 +74,7 @@ const auth = new Auth({ accounts, users, alwaysRequired: isOpenToOthers });
 
 const calendars = openPersonalCalendars();
 const readStatus = shareReadings(() => readServerStatus(config.ollamaUrl, listContainerApps(apps)));
-const apps = createApps({ calendars, readServerStatus: readStatus });
+const apps = createApps({ calendars, users, readServerStatus: readStatus });
 
 const mountedApps = apps.filter((app) => app.kind === "mounted");
 const unavailableApps = new Set<string>();
@@ -111,8 +111,8 @@ const server = createListener({
     auth,
     users,
     calendars,
-    invites: new LinkStore(path.join(config.dataDir, "invites.json"), INVITE_TTL_MS),
-    passwordResets: new LinkStore(path.join(config.dataDir, "password-resets.json"), PASSWORD_RESET_TTL_MS),
+    invites: openInvites(path.join(config.dataDir, "invites.json")),
+    passwordResets: openPasswordResets(path.join(config.dataDir, "password-resets.json")),
     linkOrigin: usesHttps && isOpenToOthers ? homeOrigin : null,
     apps,
     appRoutes,

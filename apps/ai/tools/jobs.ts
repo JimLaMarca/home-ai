@@ -1,13 +1,6 @@
 import { z } from "zod";
 import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
-import {
-  JobEditor,
-  JobError,
-  instructionsSchema,
-  jobNameSchema,
-  noteSchema,
-  type JobEditorOptions,
-} from "../jobs/job-editor.ts";
+import { type JobEditor, JobError, instructionsSchema, jobNameSchema, noteSchema } from "../jobs/job-editor.ts";
 import { findDay } from "../jobs/find-day.ts";
 import { listAddresses } from "../jobs/job-links.ts";
 import { describeJob, timeSchema, WEEKDAYS, type Job } from "../jobs/job.ts";
@@ -65,10 +58,9 @@ const changeSchema = {
 
 /**
  * list_jobs, add_job, change_job, remove_job and send_job_now: texts that home-ai writes and sends
- * on a schedule. These only change the saved jobs. The web server does the sending (jobs/scheduler.ts).
+ * on a schedule. These only change the saved jobs. The scheduler does the sending (jobs/scheduler.ts).
  */
-export function createJobTools(options: JobEditorOptions): ToolDefinition[] {
-  const editor = new JobEditor(options);
+export function createJobTools(editor: JobEditor): ToolDefinition[] {
   const jobOnlySchema = { job: jobNameSchema.describe("The name of the job") };
 
   return [
@@ -90,8 +82,8 @@ export function createJobTools(options: JobEditorOptions): ToolDefinition[] {
         'Add a new job: a text that home-ai writes and sends on a schedule, like "every Friday at 5, text me what\'s for dinner this weekend", or once, like "next Friday, text me my to-dos". ' +
         "The user approves it first, so call this directly instead of asking. If the user didn't say what time, ask.",
       input: addSchema,
-      preview(input) {
-        const job = editor.buildNew(readDate(input));
+      async preview(input) {
+        const job = await editor.buildNew(readDate(input));
         return addLinkWarning(
           describeJob(job)
             .map((line) => `+ ${line}`)
@@ -109,8 +101,8 @@ export function createJobTools(options: JobEditorOptions): ToolDefinition[] {
         'Change a job: its instructions, when it goes out, who gets it, or its name. For "always include this" or "put the weather first", call list_jobs and then pass the new instructions. For "next time, include this", use add_next_time_only. ' +
         "Only pass what should change. The user approves it first, so call this directly instead of asking.",
       input: changeSchema,
-      preview(input) {
-        const { job, summary } = editor.describeChange(readDate(input));
+      async preview(input) {
+        const { job, summary } = await editor.describeChange(readDate(input));
         return addLinkWarning(summary, job, editor.get(input.job));
       },
       run: (input) => editor.change(readDate(input)),

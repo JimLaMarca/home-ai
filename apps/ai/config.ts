@@ -1,11 +1,11 @@
 // The AI app's settings. Environment variables override the defaults. Home-level settings (port,
 // HTTPS, accounts) are in src/config.ts.
 
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { config as homeConfig, projectRoot, readPositiveNumber, roundLocation } from "../../src/config.ts";
 import type { ModelSettings } from "./harness/model-client.ts";
-import { readPeople } from "./jobs/people.ts";
 
 /**
  * Reads a setting that has to be one of a few words.
@@ -46,12 +46,20 @@ function readWeatherLocation(): string {
   }
 }
 
+/**
+ * Your own rules in data/rules.md, or the example ones that come with home-ai until you have some.
+ */
+function findRulesFile(): string {
+  const ownRules = path.join(homeConfig.dataDir, "rules.md");
+  return existsSync(ownRules) ? ownRules : path.join(import.meta.dirname, "rules.example.md");
+}
+
 const settings = {
   model: readModelSettings(),
   docsRoot: path.resolve(process.env.HOME_AI_DOCS ?? path.join(os.homedir(), "home-ai-docs")),
   logDir: process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"),
   logKeepDays: readPositiveNumber("HOME_AI_LOG_KEEP_DAYS", 30), // older logs, and the changes in them, get deleted
-  rulesFile: process.env.HOME_AI_RULES ?? path.join(import.meta.dirname, "rules.md"), // your own instructions for the model
+  rulesFile: process.env.HOME_AI_RULES ?? findRulesFile(), // instructions for the model
 
   // Google Sheets (read_sheet) and Apple Reminders (the grocery tools)
   sheets: process.env.HOME_AI_SHEETS ?? "", // "name (what it holds)=<sheet link or id>; ..."; only these can be read
@@ -69,7 +77,7 @@ const settings = {
 
   // Jobs: texts on a schedule, like the weekly briefing
   jobsFolder: homeConfig.dataDir,
-  textPeople: process.env.HOME_AI_TEXT_PEOPLE ?? "", // "Jim=207-555-0123, Dani=..."; only these people can get a text
+  textPeople: process.env.HOME_AI_TEXT_PEOPLE ?? "", // people without an account who can get texts, like "Grandma=207-555-0123"
 
   maxTurns: readPositiveNumber("HOME_AI_MAX_TURNS", 15), // model calls per question
   modelTimeoutMs: readPositiveNumber("HOME_AI_MODEL_TIMEOUT_MS", 180_000), // first call also loads the model
@@ -93,21 +101,14 @@ export type ToolSettings = Pick<
   | "kitchenToken"
   | "familyHubUrl"
   | "weatherLocation"
-  | "jobsFolder"
-> & {
-  /**
-   * Who can get texts. Only the names, never the numbers.
-   */
-  textNames: string[];
-};
+>;
 
 function pickToolSettings(): ToolSettings {
   const { docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters } = settings;
-  const { mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder } = settings;
+  const { mealieUrl, kitchenToken, familyHubUrl, weatherLocation } = settings;
   return {
     ...{ docsRoot, sheets, googleCredentials, groceryList, remindersLists, maxResultCharacters },
-    ...{ mealieUrl, kitchenToken, familyHubUrl, weatherLocation, jobsFolder },
-    textNames: readPeople(settings.textPeople).map((person) => person.name),
+    ...{ mealieUrl, kitchenToken, familyHubUrl, weatherLocation },
   };
 }
 

@@ -1,6 +1,7 @@
 import FormControlLabel from "@mui/material/FormControlLabel";
 import FormHelperText from "@mui/material/FormHelperText";
 import Switch from "@mui/material/Switch";
+import TextField from "@mui/material/TextField";
 import Box from "@mui/material/Box";
 import { useState } from "react";
 import type { ChangePersonRequest, PeopleList, Person } from "../../../src/http/protocol.ts";
@@ -16,15 +17,16 @@ type EditPersonDialogProps = {
 };
 
 /**
- * Changes which apps someone can open, and whether they're an admin.
+ * Changes which apps someone can open, where they get texts, and whether they're an admin.
  */
 export function EditPersonDialog({ person, isYou, apps, onSave, onClose }: EditPersonDialogProps) {
+  const [textAddress, setTextAddress] = useState(person.textAddress);
   const [isAdmin, setIsAdmin] = useState(person.admin);
   const [opensEveryApp, setOpensEveryApp] = useState(person.apps === null);
   const [chosenApps, setChosenApps] = useState(person.apps ?? apps.map((app) => app.id));
 
   const save = async () => {
-    await onSave({ apps: opensEveryApp ? null : chosenApps, ...(isYou ? {} : { admin: isAdmin }) });
+    await onSave({ textAddress, apps: opensEveryApp ? null : chosenApps, ...(isYou ? {} : { admin: isAdmin }) });
     onClose();
   };
 
@@ -35,6 +37,14 @@ export function EditPersonDialog({ person, isYou, apps, onSave, onClose }: EditP
         control={<Switch checked={opensEveryApp} onChange={(event) => setOpensEveryApp(event.target.checked)} />}
       />
       {!opensEveryApp && <AppChoices apps={apps} chosen={chosenApps} onChange={setChosenApps} />}
+      <TextField
+        label="Phone number"
+        type="tel"
+        helperText="For the texts that jobs send. Leave it empty for no texts."
+        value={textAddress}
+        onChange={(event) => setTextAddress(event.target.value)}
+        slotProps={{ htmlInput: { autoComplete: "off" } }}
+      />
       <Box>
         <FormControlLabel
           label="Admin"

@@ -10,6 +10,7 @@ import { test } from "node:test";
 const SHARED_WITH_APPS = [
   "src/config.ts",
   "src/containers/",
+  "src/files/",
   "src/auth/",
   "src/calendars/",
   "src/http/",

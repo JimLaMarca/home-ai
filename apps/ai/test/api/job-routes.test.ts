@@ -1,3 +1,4 @@
+import { listSamplePeople } from "../jobs/sample-people.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -25,7 +26,7 @@ const form = {
 let isAdmin = true;
 const routes = new Hono<HomeEnvironment>().route(
   "/jobs",
-  createJobRoutes(new JobEditor({ folder, peopleNames: ["Jim", "Dani"] })),
+  createJobRoutes(new JobEditor({ folder, listPeople: listSamplePeople })),
 );
 const api = serveApi(() => ({ required: true, user: "jim", admin: isAdmin, apps: [] }), routes);
 after(() => rmSync(folder, { recursive: true, force: true }));

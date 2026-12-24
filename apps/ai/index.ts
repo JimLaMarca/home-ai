@@ -8,13 +8,14 @@ import type { ServerStatus } from "../../src/http/protocol.ts";
 import { readWebFile } from "../../src/http/web-files.ts";
 import { type AiRoutes, createAiApi } from "./api/ai-api.ts";
 import { config } from "./config.ts";
-import { toLocalTool } from "./harness/define-tool.ts";
 import { startLogCleanup } from "./harness/log-cleanup.ts";
 import { startToolServer, type ToolServer } from "./harness/tool-server.ts";
 import { startJobs } from "./jobs/index.ts";
 import { JobEditor } from "./jobs/job-editor.ts";
 import type { Scheduler } from "./jobs/scheduler.ts";
-import { createCheckServerTool } from "./tools/check-server.ts";
+import { createPeopleLister } from "./jobs/people.ts";
+import { createHomeTools } from "./tools/home-tools.ts";
+import type { UserStore } from "../../src/auth/users.ts";
 
 export type { AiRoutes };
 
@@ -22,6 +23,7 @@ const WEB_FOLDER = path.join(projectRoot, "dist", "ai");
 
 export type AiAppOptions = {
   calendars: PersonalCalendars;
+  users: UserStore;
   /**
    * checks how this computer is doing, for the check_server tool
    */
@@ -31,7 +33,7 @@ export type AiAppOptions = {
 /**
  * The AI app: the chat agent, its API, and its web page. This is the only file home imports.
  */
-export function createAiApp({ calendars, readServerStatus }: AiAppOptions): MountedAppEntry {
+export function createAiApp({ calendars, users, readServerStatus }: AiAppOptions): MountedAppEntry {
   let toolServer: ToolServer | null = null;
   let jobs: Scheduler | null = null;
   let api: ReturnType<typeof createAiApi> | null = null;
@@ -45,11 +47,12 @@ export function createAiApp({ calendars, readServerStatus }: AiAppOptions): Moun
     app: {
       async start() {
         toolServer = await startToolServer(config);
-        const tools = toolServer.registry.with([toLocalTool(createCheckServerTool(readServerStatus))]);
-        const jobEditor = new JobEditor({ folder: config.jobsFolder, peopleNames: config.tools.textNames });
+        const listPeople = createPeopleLister(users, config.textPeople);
+        const jobEditor = new JobEditor({ folder: config.jobsFolder, listPeople });
+        const tools = toolServer.registry.with(createHomeTools({ readServerStatus, jobEditor }));
         api = createAiApi({ tools, calendars, config, jobEditor });
         startLogCleanup(config.logDir, config.logKeepDays);
-        jobs = startJobs({ tools, calendars, config });
+        jobs = startJobs({ tools, calendars, config, listPeople });
         return new Hono<HomeEnvironment>().route("/api", api.routes).get("*", (context) => {
           const pathInApp = context.req.path.slice("/ai".length);
           if (pathInApp.startsWith("/api/")) return context.notFound();

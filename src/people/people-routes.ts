@@ -39,7 +39,11 @@ export function createPeopleRoutes(options: PeopleRoutesOptions) {
     .refine((appIds) => appIds.every((appId) => apps.some((app) => app.id === appId)))
     .transform((appIds) => [...new Set(appIds)]);
   const inviteSchema = z.object({ note: z.string().default(""), apps: appIdsSchema });
-  const changeSchema = z.object({ admin: z.boolean().optional(), apps: appIdsSchema.nullable().optional() });
+  const changeSchema = z.object({
+    admin: z.boolean().optional(),
+    apps: appIdsSchema.nullable().optional(),
+    textAddress: z.string().optional(),
+  });
   const getHint = (issue: z.core.$ZodIssue) =>
     issue.path[0] === "apps" ? "Pick from the apps on this server." : issue.message;
 
@@ -87,9 +91,10 @@ export function createPeopleRoutes(options: PeopleRoutesOptions) {
       .post("/people/:name", readBody(changeSchema, getHint), async (context) => {
         const admin = getAdmin(context);
         const username = normalizeUsername(context.req.param("name"));
-        const { admin: isAdmin, apps: newApps } = context.req.valid("json");
+        const { admin: isAdmin, apps: newApps, textAddress } = context.req.valid("json");
         if (username === admin && isAdmin === false)
           throw new RequestError("You can't stop being an admin yourself. Another admin can do it.");
+        if (textAddress !== undefined) await users.setTextAddress(username, textAddress); // first, since it can be wrong
         if (isAdmin !== undefined) await users.setAdmin(username, isAdmin);
         if (newApps !== undefined) await users.setApps(username, newApps);
         console.log(`[people] ${admin} changed what ${username} can do`);
@@ -139,8 +144,8 @@ export function createPeopleRoutes(options: PeopleRoutesOptions) {
   );
 }
 
-function describePerson({ username, admin, apps, createdAt }: UserRecord): Person {
-  return { username, admin, apps: apps ?? null, createdAt };
+function describePerson({ username, admin, apps, createdAt, textAddress }: UserRecord): Person {
+  return { username, admin, apps: apps ?? null, createdAt, textAddress: textAddress ?? "" };
 }
 
 function describeInvite({ id, note, apps, createdBy, expiresAt }: InviteLink): Invite {

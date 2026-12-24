@@ -98,7 +98,7 @@ export type ChangeEntry = {
 export type ChangesResponse = { changes: ChangeEntry[] };
 
 /**
- * The Jobs tab: every job, and the names it can text (from HOME_AI_TEXT_PEOPLE).
+ * The Jobs tab: every job, and the names it can text (never their numbers).
  */
 export type JobsResponse = { jobs: JobDetails[]; people: string[] };
 export type JobFormBody = Omit<JobDetails, "lastSentAt" | "nextSendAt">;

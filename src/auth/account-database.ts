@@ -52,6 +52,7 @@ export async function openAccountDatabase(folder: string) {
       additionalFields: {
         admin: { type: "boolean", required: true, defaultValue: false, input: false },
         apps: { type: "string[]", required: false, input: false }, // empty means every app
+        textAddress: { type: "string", required: false, input: false },
       },
     },
     plugins: [

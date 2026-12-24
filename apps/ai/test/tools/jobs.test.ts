@@ -5,6 +5,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import type { ToolRegistry } from "../../harness/registry.ts";
 import { JobStore, ProgressStore } from "../../jobs/job-files.ts";
+import { JobEditor } from "../../jobs/job-editor.ts";
+import { listSamplePeople } from "../jobs/sample-people.ts";
 import { createJobTools } from "../../tools/jobs.ts";
 import { connectTools } from "./connect-tools.ts";
 
@@ -21,7 +23,7 @@ const weekend = {
 };
 
 before(async () => {
-  registry = await connectTools(createJobTools({ folder, peopleNames: ["Jim", "Dani"] }));
+  registry = await connectTools(createJobTools(new JobEditor({ folder, listPeople: listSamplePeople })));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

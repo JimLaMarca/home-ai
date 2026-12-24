@@ -15,7 +15,11 @@ import { startToolServer, type ToolServer } from "./harness/tool-server.ts";
 import { describeCalendarDate } from "./shared/calendar-date.ts";
 import { CalendarReader } from "./shared/calendar-reader.ts";
 import { createCalendarTools } from "./tools/calendar.ts";
-import { createCheckServerTool } from "./tools/check-server.ts";
+import { openAccountDatabase } from "../../src/auth/account-database.ts";
+import { UserStore } from "../../src/auth/users.ts";
+import { JobEditor } from "./jobs/job-editor.ts";
+import { createPeopleLister } from "./jobs/people.ts";
+import { createHomeTools } from "./tools/home-tools.ts";
 
 let toolServer: ToolServer;
 try {
@@ -27,8 +31,12 @@ try {
 startLogCleanup(config.logDir, config.logKeepDays);
 // Nobody signs in here, so it only has the family's calendar.
 const calendarTools = createCalendarTools(new CalendarReader(config.familyHubUrl)).map(toLocalTool);
-const serverTool = toLocalTool(createCheckServerTool(() => readServerStatus(homeConfig.ollamaUrl, [])));
-const tools = toolServer.registry.with([...calendarTools, serverTool]);
+const users = new UserStore(await openAccountDatabase(homeConfig.dataDir));
+const homeTools = createHomeTools({
+  readServerStatus: () => readServerStatus(homeConfig.ollamaUrl, []),
+  jobEditor: new JobEditor({ folder: config.jobsFolder, listPeople: createPeopleLister(users, config.textPeople) }),
+});
+const tools = toolServer.registry.with([...calendarTools, ...homeTools]);
 const session = new ChatSession(tools, config);
 
 /**

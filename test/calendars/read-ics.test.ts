@@ -84,7 +84,7 @@ test("canceled events and declined invites are left out", () => {
 test("something that isn't a calendar is refused, and a silly repeat rule ends", () => {
   assert.throws(() => readIcs("<html>hi</html>", new Date(), new Date()));
   assert.throws(() => readIcs("", new Date(), new Date()));
-  assert.ok(read("UID:a\nSUMMARY:Spam\nDTSTART:20270210T000000Z\nRRULE:FREQ=SECONDLY").length <= 10_000);
+  assert.equal(read("UID:a\nSUMMARY:Spam\nDTSTART:20270210T000000Z\nRRULE:FREQ=SECONDLY").length, 0);
 });
 
 test("events are picked by day, and copies of family events are dropped", () => {

@@ -7,7 +7,7 @@ import type { UserRecord, UserStore } from "../auth/users.ts";
 import { type HomeEnvironment, readBody } from "../http/api.ts";
 import type { AuthStatus, InviteDetails, PasswordResetDetails, UsernameCheck } from "../http/protocol.ts";
 import { RequestError } from "../http/request-error.ts";
-import type { InviteLink, LinkRecord, LinkStore, PasswordResetLink } from "./one-time-links.ts";
+import type { InviteLink, LinkStore, PasswordResetLink, SavedLink } from "./one-time-links.ts";
 
 export type LinkRoutesOptions = {
   auth: Auth;
@@ -31,7 +31,7 @@ export function createLinkRoutes({ auth, users, invites, passwordResets, apps, s
    * Finds the invite or password reset with this secret. It stops working if whoever sent it
    * isn't an admin anymore.
    */
-  async function findWorkingLink<Link extends LinkRecord<object>>(
+  async function findWorkingLink<Link extends SavedLink>(
     links: LinkStore<Link>,
     secret: string,
   ): Promise<Link | undefined> {

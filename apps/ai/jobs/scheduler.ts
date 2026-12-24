@@ -1,7 +1,7 @@
 import { describeError } from "../harness/logger.ts";
 import { dropUsedNotes, type JobStore, type PageStore, type ProgressStore } from "./job-files.ts";
 import type { Job } from "./job.ts";
-import { findPerson, type Person } from "./people.ts";
+import { findPerson, type ListPeople, type Person } from "./people.ts";
 import { findDueTime, MAX_TRIES } from "./schedule.ts";
 import type { SendText } from "./send-text.ts";
 import type { WrittenMessage } from "./write-message.ts";
@@ -12,7 +12,7 @@ export type SchedulerOptions = {
   jobs: JobStore;
   progress: ProgressStore;
   pages: PageStore;
-  people: Person[];
+  listPeople: ListPeople;
   /**
    * Writes the text for a job
    */
@@ -53,6 +53,8 @@ export class Scheduler {
     if (this.#isChecking) return; // the model can take longer than the time between checks
     this.#isChecking = true;
     try {
+      const people = await this.#options.listPeople();
+      if (people.length === 0) return; // nobody to text
       const jobs = this.#options.jobs.list();
       this.#options.pages.cleanUp(
         jobs.map((job) => job.name),
@@ -60,7 +62,7 @@ export class Scheduler {
       );
       for (const job of jobs) {
         const dueTime = findDueTime(job, this.#options.progress.get(job.name), this.#getNow());
-        if (dueTime !== null) await this.#run(job, dueTime);
+        if (dueTime !== null) await this.#run(job, dueTime, people);
       }
     } catch (error) {
       console.error(`[jobs] ${describeError(error)}`);
@@ -73,8 +75,8 @@ export class Scheduler {
    * Writes a job's message and texts everyone who hasn't gotten it yet. Every step is saved right
    * away, so a restart halfway never sends it to someone twice.
    */
-  async #run(job: Job, sendTime: number): Promise<void> {
-    const { progress, pages, people, write, sendText } = this.#options;
+  async #run(job: Job, sendTime: number, people: Person[]): Promise<void> {
+    const { progress, pages, write, sendText } = this.#options;
     const earlier = progress.get(job.name);
     const startedAt = this.#getNow().getTime();
     const isRetry = earlier?.sendTime === sendTime;
@@ -104,7 +106,7 @@ export class Scheduler {
     for (const name of job.sendTo.filter((person) => !current.sentTo.includes(person))) {
       const person = findPerson(people, name);
       if (!person) {
-        console.error(`[jobs] ${job.name}: ${name} isn't in HOME_AI_TEXT_PEOPLE`);
+        console.error(`[jobs] ${job.name}: ${name} has no phone number on the People page`);
         continue;
       }
       try {

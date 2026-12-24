@@ -6,7 +6,7 @@
 //                                    --apps=ai to allow only some apps.
 //   npm run user -- passwd <name>    change a password (signs that user out everywhere)
 //   npm run user -- signout <name>   sign a user out on every device
-//   npm run user -- admin <name> on|off   let a user see everyone's run logs, or not
+//   npm run user -- admin <name> on|off   make a user an admin, or not
 //   npm run user -- apps <name> ai,kitchen   choose which apps a user can open ("none" for none)
 //   npm run user -- email <name> <address>   set the address apps like Kitchen see ("none" removes it)
 //   npm run user -- remove <name>    delete an account
@@ -18,7 +18,7 @@
 import { normalizeUsername } from "../src/auth/account-rules.ts";
 import { openAccountDatabase } from "../src/auth/account-database.ts";
 import { openPersonalCalendars } from "../src/calendars/open-calendars.ts";
-import { createApps } from "../src/apps.ts";
+import { describeApps as listApps } from "../src/apps.ts";
 import { config } from "../src/config.ts";
 import { promptHidden } from "../src/auth/prompt-hidden.ts";
 import { removePerson } from "../src/people/remove-person.ts";
@@ -26,7 +26,7 @@ import { UserError, UserStore } from "../src/auth/users.ts";
 
 const users = new UserStore(await openAccountDatabase(config.dataDir));
 const calendars = openPersonalCalendars();
-const apps = createApps({ calendars, readServerStatus: () => Promise.reject(new Error("not used here")) });
+const apps = listApps();
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((arg) => arg.startsWith("--")));
 const appsFlag = [...flags].find((flag) => flag.startsWith("--apps="))?.slice("--apps=".length);

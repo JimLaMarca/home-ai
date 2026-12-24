@@ -8,7 +8,12 @@ import { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
 import type { UserStore } from "../../src/auth/users.ts";
 import { createHomeHandler } from "../../src/home.ts";
 import type { CreatedLink, PeopleList, ServerStatus } from "../../src/http/protocol.ts";
-import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../../src/people/one-time-links.ts";
+import {
+  INVITE_TTL_MS,
+  openInvites,
+  openPasswordResets,
+  PASSWORD_RESET_TTL_MS,
+} from "../../src/people/one-time-links.ts";
 import { makeHomeOptions, makeMountedApp } from "../home-options.ts";
 import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
@@ -49,8 +54,8 @@ beforeEach(async () => {
         calendars: new PersonalCalendars(path.join(folder, "personal-calendars.json"), {
           download: async () => "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
         }),
-        invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS, () => clock),
-        passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS, () => clock),
+        invites: openInvites(path.join(folder, "invites.json"), () => clock),
+        passwordResets: openPasswordResets(path.join(folder, "password-resets.json"), () => clock),
         linkOrigin: LINK_ORIGIN,
         readServerStatus: async () => ({}) as ServerStatus,
       },

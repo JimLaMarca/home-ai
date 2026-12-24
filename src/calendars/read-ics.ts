@@ -2,9 +2,10 @@ import ICAL from "ical.js";
 import type { CalendarEvent } from "./calendar-event.ts";
 
 /**
- * Stops a broken repeat rule, like "every second", from running forever. Every day for 50 years fits.
+ * How many dates to work out for all repeating events together, so one calendar can't keep home-ai busy. That's
+ * about a second of work, and enough for 40 events that repeated every day for 10 years.
  */
-const MAX_REPEATS = 20_000;
+const MAX_REPEATS = 150_000;
 const MAX_EVENTS = 10_000;
 
 /**
@@ -26,6 +27,7 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
       events.push(buildEvent(item, start, end));
   };
 
+  let repeatsLeft = MAX_REPEATS;
   for (const component of mainEvents) {
     if (!component.hasProperty("dtstart")) continue;
     const uid = String(component.getFirstPropertyValue("uid") ?? "");
@@ -35,8 +37,9 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
       addEvent(event, event.startDate, event.endDate);
       continue;
     }
+    if (repeatsTooOften(component)) continue;
     const dates = event.iterator();
-    for (let count = 0; count < MAX_REPEATS; count++) {
+    while (repeatsLeft-- > 0) {
       const date = dates.next();
       if (!date || date.toJSDate() > to) break;
       const { item, startDate, endDate } = event.getOccurrenceDetails(date);
@@ -49,6 +52,16 @@ export function readIcs(text: string, from: Date, to: Date): CalendarEvent[] {
     addEvent(event, event.startDate, event.endDate);
   }
   return events;
+}
+
+/**
+ * Nobody has an event every second or minute. Only broken or harmful calendars do.
+ */
+function repeatsTooOften(component: ICAL.Component): boolean {
+  return component.getAllProperties("rrule").some((rule) => {
+    const { freq } = rule.getFirstValue() as ICAL.Recur;
+    return freq === "SECONDLY" || freq === "MINUTELY";
+  });
 }
 
 /**
