@@ -1,5 +1,4 @@
 import path from "node:path";
-import { config } from "../../src/config.ts";
 import type { ExternalAppEntry } from "../../src/http/app-entry.ts";
 import { kitchenConfig } from "./config.ts";
 
@@ -7,12 +6,12 @@ import { kitchenConfig } from "./config.ts";
  * Kitchen, as the home server sees it. It's Mealie, behind the gateway.
  */
 export function createKitchenApp(): ExternalAppEntry {
-  const { port, mealieUrl, loginSecret } = kitchenConfig;
+  const { port, address, mealieUrl, loginSecret } = kitchenConfig;
   return {
     id: "kitchen",
     name: "Kitchen",
     description: "Recipes, meal plans and shopping lists.",
-    href: `https://${config.publicHost}:${port}/`,
+    href: `${address}/`,
     kind: "external",
     app: {
       port,

@@ -183,7 +183,17 @@ To give the AI a new tool, see [its README](apps/ai/README.md#add-a-tool).
 
 ## Hosting it on a real domain
 
-Put a proxy that handles HTTPS in front, like [Caddy](https://caddyserver.com), and let it be the only way in. Then set
-`HOME_AI_BEHIND_PROXY`, `HOME_AI_PUBLIC_HOST` and `HOME_AI_PUBLIC_PORT`, as `.env.example` explains. Kitchen and Family
-Hub still have ports of their own, so the proxy has to pass those on too. Before you open it to the internet, add a
-second sign-in step: a password alone isn't enough there.
+Put something that handles HTTPS in front, like [Caddy](https://caddyserver.com) or a Cloudflare Tunnel, and let it be
+the only way in. Each app gets a name of its own, and the proxy sends each name to a port on this computer:
+
+| Name                  | Goes to                 |
+| --------------------- | ----------------------- |
+| `home.example.com`    | `http://127.0.0.1:4321` |
+| `kitchen.example.com` | `http://127.0.0.1:9925` |
+| `family.example.com`  | `http://127.0.0.1:8138` |
+
+Then fill in the proxy settings in `.env`, which `.env.example` explains. The proxy has to pass on the name people typed
+(the `Host` header), which both do by default. Kitchen looks up `home.example.com` like everyone else, so this computer
+has to be able to open that address too.
+
+Before you open it to the internet, add a second sign-in step: a password alone isn't enough there.

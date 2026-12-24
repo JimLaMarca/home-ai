@@ -2,20 +2,19 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEntry } from "../http/app-entry.ts";
 import type { Auth } from "../auth/auth.ts";
-import { buildSessionCookie } from "../auth/session-cookie.ts";
+import { buildSessionCookies, type SessionCookieOptions } from "../auth/session-cookie.ts";
 import type { UserRecord, UserStore } from "../auth/users.ts";
 import { type HomeEnvironment, readBody } from "../http/api.ts";
 import type { AuthStatus, InviteDetails, PasswordResetDetails, UsernameCheck } from "../http/protocol.ts";
 import { RequestError } from "../http/request-error.ts";
 import type { InviteLink, LinkStore, PasswordResetLink, SavedLink } from "./one-time-links.ts";
 
-export type LinkRoutesOptions = {
+export type LinkRoutesOptions = SessionCookieOptions & {
   auth: Auth;
   users: UserStore;
   invites: LinkStore<InviteLink>;
   passwordResets: LinkStore<PasswordResetLink>;
   apps: AppEntry[];
-  secure: boolean;
 };
 
 const DEAD_INVITE = "This invite link doesn't work anymore. Ask for a new one.";
@@ -26,7 +25,9 @@ const token = z.string();
 /**
  * What invite and password reset links do. Anyone with a link can use these, so each one checks the link first.
  */
-export function createLinkRoutes({ auth, users, invites, passwordResets, apps, secure }: LinkRoutesOptions) {
+export function createLinkRoutes(options: LinkRoutesOptions) {
+  const { auth, users, invites, passwordResets, apps } = options;
+
   /**
    * Finds the invite or password reset with this secret. It stops working if whoever sent it
    * isn't an admin anymore.
@@ -60,7 +61,8 @@ export function createLinkRoutes({ auth, users, invites, passwordResets, apps, s
    * Signs someone in with the password they just picked.
    */
   async function signIn(context: Context, user: UserRecord, password: string): Promise<AuthStatus> {
-    context.header("set-cookie", buildSessionCookie(await auth.startSession(user.username, password), secure));
+    const session = await auth.startSession(user.username, password);
+    for (const cookie of buildSessionCookies(session, options)) context.header("set-cookie", cookie, { append: true });
     return { required: true, authenticated: true, user: user.username, admin: user.admin };
   }
 

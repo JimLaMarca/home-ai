@@ -119,6 +119,7 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
   };
 
   const provider = new Provider(homeOrigin + MOUNT_PATH, configuration);
+  provider.proxy = true; // believe the header that handleRequest sets
   const handleProtocol = provider.callback();
   provider.on("server_error", (_context, error) => console.error(`[oidc] ${String(error)}`));
 
@@ -159,6 +160,10 @@ export function createLoginService({ homeOrigin, apps, auth, users, keys }: Logi
     // login always decides, even when two people share a browser.
     const cookies = (request.headers.cookie ?? "").split(";").filter((cookie) => !cookie.trim().startsWith("_session"));
     request.headers.cookie = cookies.join(";");
+
+    // The library builds its addresses from these. Behind a proxy that handles HTTPS, it would write "http://".
+    request.headers["x-forwarded-proto"] = new URL(homeOrigin).protocol.slice(0, -1);
+    delete request.headers["x-forwarded-host"];
 
     // The library works out where it's mounted by comparing these two.
     Object.assign(request, { originalUrl: request.url });

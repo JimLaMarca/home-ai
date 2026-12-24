@@ -1,6 +1,5 @@
 import path from "node:path";
 import type { PersonalCalendars } from "../../src/calendars/personal-calendars.ts";
-import { config } from "../../src/config.ts";
 import type { ExternalAppEntry } from "../../src/http/app-entry.ts";
 import { familyHubConfig } from "./config.ts";
 import { addSharedCalendars, CALENDAR_PATHS } from "./shared-calendars.ts";
@@ -10,12 +9,12 @@ import { addSharedCalendars, CALENDAR_PATHS } from "./shared-calendars.ts";
  * only one.
  */
 export function createFamilyHubApp({ calendars }: { calendars: PersonalCalendars }): ExternalAppEntry {
-  const { port, url } = familyHubConfig;
+  const { port, address, url } = familyHubConfig;
   return {
     id: "family-hub",
     name: "Family Hub",
     description: "The family calendar and to-dos.",
-    href: `https://${config.publicHost}:${port}/`,
+    href: `${address}/`,
     kind: "external",
     app: {
       port,

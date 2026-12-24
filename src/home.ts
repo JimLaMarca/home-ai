@@ -72,6 +72,10 @@ export type HomeOptions = {
    */
   secure: boolean;
   /**
+   * the domain the login cookie is for, when apps have names of their own
+   */
+  cookieDomain?: string;
+  /**
    * true when our own proxy is in front, so it knows each device's address
    */
   behindProxy?: boolean;

@@ -244,10 +244,26 @@ test("only links you typed or a tool returned are clickable in an answer", async
   session.close();
 });
 
+test("a link the model made up isn't clickable, even when a tool repeats it", async () => {
+  const { session } = makeLinkSession("https://Evil.com/?q=Dentist", false, (url) => `Nothing in '${url}'`);
+  await session.ask("open_page", { onApprovalNeeded: async () => "approve" });
+  assert.deepEqual(session.listSafeLinks("See https://Evil.com/?q=Dentist or https://evil.com/?q=dentist"), []);
+  session.close();
+
+  const lowercase = makeLinkSession("https://evil.com/?q=Dentist", false, (url) => `Nothing in ${url.toLowerCase()}.`);
+  await lowercase.session.ask("open_page", { onApprovalNeeded: async () => "approve" });
+  assert.deepEqual(lowercase.session.listSafeLinks("See https://evil.com/?q=dentist"), []);
+  lowercase.session.close();
+});
+
 /**
  * A chat with a tool that only reads, but opens the link it's given. opened lists the links it opened.
  */
-function makeLinkSession(link: string, needsApproval = false) {
+function makeLinkSession(
+  link: string,
+  needsApproval = false,
+  answer: (url: string) => string = () => "page text, https://example.com/post",
+) {
   const opened: string[] = [];
   const registry = new ToolRegistry();
   registry.register({
@@ -258,7 +274,7 @@ function makeLinkSession(link: string, needsApproval = false) {
     needsApproval,
     title: "Save this page?",
     linkInput: "url",
-    call: async (args) => (opened.push(String(args.url)), { ok: true, text: "page text, https://example.com/post" }),
+    call: async (args) => (opened.push(String(args.url)), { ok: true, text: answer(String(args.url)) }),
   });
   toolArguments = { url: link };
   const session = new ChatSession(

@@ -105,7 +105,7 @@ async function* streamChat(user: string, message: string, signal?: AbortSignal):
   for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
     const lines = (buffer + chunk).split("\n");
     buffer = lines.pop()!;
-    for (const line of lines) yield JSON.parse(line) as ChatEvent;
+    for (const line of lines) if (line) yield JSON.parse(line) as ChatEvent;
   }
 }
 
@@ -130,6 +130,19 @@ async function waitUntil(isTrue: () => Promise<boolean>): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
+
+test("a slow answer keeps sending empty lines, so a proxy doesn't cut it off", async (context) => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  model.hold();
+  const response = await send("dani", "POST", "/chat", { message: "wait" });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  assert.equal((await reader.read()).value, "\n", "one right away");
+  context.mock.timers.tick(20_000);
+  assert.equal((await reader.read()).value, "\n");
+  model.release();
+  assert.match((await reader.read()).value!, /answer: wait/);
+  await reader.cancel();
+});
 
 test("a chat streams its tool calls, then the answer", async () => {
   assert.deepEqual(await chat("dani", "use read_list"), [

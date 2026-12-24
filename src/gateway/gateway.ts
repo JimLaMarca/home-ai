@@ -32,7 +32,7 @@ type GatewayOptions = {
   app: ExternalAppEntry;
   auth: Auth;
   /**
-   * hostnames to accept; the port has to be the app's
+   * hostnames to accept; the port has to be the one in the app's address
    */
   allowedHosts: Set<string>;
   /**
@@ -89,7 +89,6 @@ function isBlockedPath(pathname: string, blockedPaths: string[]): boolean {
  */
 export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: GatewayOptions): http.RequestListener {
   const {
-    port,
     upstreamUrl,
     loginCookies,
     tokenCookie,
@@ -98,7 +97,8 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     changedReplies,
     blockedPaths = [],
   } = app.app;
-  const appOrigin = new URL(app.href).origin;
+  const { origin: appOrigin, port: publicPort } = new URL(app.href);
+  const port = Number(publicPort || 443); // the one people use, which a proxy in front can change
   const homeUrl = `${homeOrigin}/`;
   const proxy = createProxyServer({ target: upstreamUrl, proxyTimeout: APP_TIMEOUT_MS });
 

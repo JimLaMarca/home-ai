@@ -66,7 +66,7 @@ async function isDockerRunning(): Promise<boolean> {
  * @returns what to do about it, or null if they can start
  */
 async function getContainerProblem(): Promise<string | null> {
-  if (!existsSync(path.join(config.certDir, "ca.crt")))
+  if (!config.behindProxy && !existsSync(path.join(config.certDir, "ca.crt")))
     return "They need HTTPS. Run `npm run cert` once, then start again.";
   if (!(await isDockerRunning()))
     return "Open OrbStack (or Docker Desktop), wait until it's running, then start again.";

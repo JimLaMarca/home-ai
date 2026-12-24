@@ -344,3 +344,27 @@ test("when the app is down, people get a readable page", async () => {
   assert.match(reply.body, /Kitchen isn't running/);
   assert.equal((await send("/api/recipes", { headers: { cookie: homeLogin(jim) } })).status, 502);
 });
+
+test("behind a proxy, an app answers to its own name without a port", async () => {
+  const app: AppEntry & { kind: "external" } = {
+    id: "kitchen",
+    name: "Kitchen",
+    description: "recipes",
+    href: "https://kitchen.example.com/",
+    kind: "external",
+    app: { port: 9925, upstreamUrl: "http://127.0.0.1:1" },
+  };
+  const allowedHosts = new Set(["kitchen.example.com"]);
+  const server = http.createServer(
+    createGatewayHandler({ app, auth, allowedHosts, homeOrigin: "https://home.example.com" }),
+  );
+  const port = await listenAnywhere(server);
+  const open = (host: string) =>
+    new Promise<http.IncomingMessage>((resolve) =>
+      http.get({ port, host: "127.0.0.1", path: "/r", headers: { ...page, host } }, (reply) => resolve(reply.resume())),
+    );
+  const reply = await open("kitchen.example.com");
+  assert.equal(reply.headers.location, "https://home.example.com/login?next=https%3A%2F%2Fkitchen.example.com%2Fr");
+  assert.equal((await open("kitchen.example.com:9925")).statusCode, 403);
+  server.close().closeAllConnections();
+});

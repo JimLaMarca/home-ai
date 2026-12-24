@@ -4,7 +4,7 @@ import type { ApprovalAnswer, ApprovalRequest } from "./approval-gate.ts";
 import type { Config } from "../config.ts";
 import { describeCalendarDate, toCalendarDate } from "../shared/calendar-date.ts";
 import { ContextBudget } from "./context-budget.ts";
-import { KnownLinks } from "./known-links.ts";
+import { KnownLinks, listTexts } from "./known-links.ts";
 import { Logger } from "./logger.ts";
 import type { Message } from "./model-client.ts";
 import type { ToolRegistry, ToolResult } from "./registry.ts";
@@ -111,6 +111,10 @@ export class ChatSession {
    */
   #linksToShow = new KnownLinks();
   /**
+   * Everything the model has sent to tools in this chat, so a tool that repeats it doesn't make its links clickable
+   */
+  #sentToTools = new Set<string>();
+  /**
    * The signed-in user this run belongs to; null for the terminal chat or open local mode.
    */
   readonly user: string | null;
@@ -203,9 +207,12 @@ export class ChatSession {
         runSignal: AbortSignal.any([this.#run.signal, stopper.signal]),
         registry: tools,
         logger: this.logger,
-        onToolCall: events.onToolCall,
+        onToolCall: (name, args) => {
+          for (const text of listTexts(args)) this.#sentToTools.add(text);
+          events.onToolCall?.(name, args);
+        },
         onToolResult: (name: string, result: ToolResult) => {
-          this.#linksToShow.addFromMessage(result.text);
+          this.#linksToShow.addFromTool(result.text, this.#sentToTools);
           events.onToolResult?.(name, result);
         },
         approveToolCall: (request, runSignal) => this.#askForApproval(request, runSignal, events),
@@ -283,6 +290,7 @@ export class ChatSession {
     this.#allowedForChat.clear();
     this.#knownLinks.clear();
     this.#linksToShow.clear();
+    this.#sentToTools.clear();
     this.#messages.length = 1;
     this.logger.log("reset");
   }

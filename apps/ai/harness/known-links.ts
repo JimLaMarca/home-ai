@@ -46,6 +46,21 @@ export class KnownLinks {
     return [...new Set(addresses.map((address) => URL.parse(address)!.href))];
   }
 
+  /**
+   * Remembers the links in what a tool returned, except ones the model sent to a tool itself. Some tools repeat what
+   * they were asked, like `No recipes in "https://…"`, and that would let the model get its own link in here.
+   *
+   * @param sentByModel everything the model has sent to tools, in small letters
+   */
+  addFromTool(text: string, sentByModel: Iterable<string>): void {
+    const sent = [...sentByModel];
+    for (const link of findLinks(text)) {
+      const written = link.replace(/^https?:\/\//i, "").toLowerCase();
+      const address = simplifyAddress(link)?.toLowerCase();
+      if (!sent.some((value) => value.includes(written) || (address && value.includes(address)))) this.add(link);
+    }
+  }
+
   add(link: string): void {
     const address = simplifyAddress(link);
     if (!address) return;
@@ -83,6 +98,15 @@ function findLinks(text: string): string[] {
     }
     return versions;
   });
+}
+
+/**
+ * Finds every piece of text in a tool call's arguments, however deep, in small letters.
+ */
+export function listTexts(value: unknown): string[] {
+  if (typeof value === "string") return [value.toLowerCase()];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => [key.toLowerCase(), ...listTexts(inner)]);
 }
 
 function readSection(link: string): string {

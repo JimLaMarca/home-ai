@@ -6,14 +6,10 @@ import { getSafeNextUrl } from "../http/next-url.ts";
 import type { AuthStatus, LoginTarget } from "../http/protocol.ts";
 import { RequestError } from "../http/request-error.ts";
 import type { Auth, Identity } from "./auth.ts";
-import { buildClearedSessionCookie, buildSessionCookie } from "./session-cookie.ts";
+import { buildSessionCookies, SESSION_COOKIE, type SessionCookieOptions } from "./session-cookie.ts";
 
-export type AuthRoutesOptions = {
+export type AuthRoutesOptions = SessionCookieOptions & {
   auth: Auth;
-  /**
-   * true when people use HTTPS, so cookies are marked Secure
-   */
-  secure: boolean;
   /**
    * the exact origins of apps on other ports, which the login page may go back to
    */
@@ -26,9 +22,13 @@ const loginSchema = z.object({ username: z.string(), password: z.string() });
 /**
  * Signing in and out. These are open to everyone, except signing out everywhere.
  */
-export function createAuthRoutes({ auth, secure, appOrigins, behindProxy }: AuthRoutesOptions) {
+export function createAuthRoutes({ auth, appOrigins, behindProxy, ...cookieOptions }: AuthRoutesOptions) {
+  const setSessionCookie = (context: Context, token: string) => {
+    for (const cookie of buildSessionCookies(token, cookieOptions))
+      context.header("set-cookie", cookie, { append: true });
+  };
   const sendSignedOut = (context: Context, required: boolean) => {
-    context.header("set-cookie", buildClearedSessionCookie(secure));
+    setSessionCookie(context, "");
     return { required, authenticated: false, user: null, admin: false } satisfies AuthStatus;
   };
 
@@ -51,9 +51,8 @@ export function createAuthRoutes({ auth, secure, appOrigins, behindProxy }: Auth
         throw new RequestError(result.error, result.status);
       }
       console.log(`[auth] ${result.user} signed in from ${address}`);
-      const cookie = buildSessionCookie(result.token, secure);
-      context.header("set-cookie", cookie);
-      return context.json(buildAuthStatus(await auth.identify(cookie)));
+      setSessionCookie(context, result.token);
+      return context.json(buildAuthStatus(await auth.identify(`${SESSION_COOKIE}=${result.token}`)));
     })
     .post("/logout", async (context) => {
       await auth.logout(context.req.header("cookie"));

@@ -57,9 +57,9 @@ runCompose({
     FAMILY_HUB_DATA: hubDataFolder,
     FAMILY_HUB_UID: String(process.getuid!()), // files it writes belong to you
     FAMILY_HUB_GID: String(process.getgid!()),
-    FAMILY_HUB_HOST: config.publicHost,
+    FAMILY_HUB_HOST: new URL(familyHubConfig.address).hostname,
     FAMILY_HUB_WEATHER_LOCATION: weatherLocation,
     FAMILY_HUB_GOVEE_KEY: familyHubConfig.goveeKey,
-    FAMILY_HUB_ORIGIN: `https://${config.publicHost}:${familyHubConfig.port}`,
+    FAMILY_HUB_ORIGIN: familyHubConfig.address,
   },
 });

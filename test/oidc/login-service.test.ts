@@ -242,3 +242,11 @@ test("email addresses: set, shown to apps, removed, never shared", async () => {
   await users.setEmail("jim", undefined);
   assert.equal((await users.get("jim"))!.email, undefined);
 });
+
+test("the addresses it hands out are home's own, whatever the request claims", async () => {
+  const response = await fetch(`${origin}/oidc/.well-known/openid-configuration`, {
+    headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+  });
+  const { authorization_endpoint: address } = (await response.json()) as { authorization_endpoint: string };
+  assert.equal(address, `${origin}/oidc/auth`);
+});

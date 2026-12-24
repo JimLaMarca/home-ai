@@ -45,6 +45,21 @@ function readHolidaysLink(): string {
   return setting === "off" ? "" : setting || usHolidays;
 }
 
+/**
+ * Reads the address people use for an app that has a name of its own, like "https://kitchen.example.com".
+ *
+ * @param name the environment variable, like "HOME_AI_KITCHEN_ADDRESS"
+ * @param fallback the address to use when it isn't set
+ * @returns just the origin, without an ending slash
+ * @throws if it isn't an https address, or has more than a name and a port
+ */
+export function readAppAddress(name: string, fallback: string): string {
+  const url = URL.parse(process.env[name]?.trim() || fallback);
+  if (url?.protocol !== "https:" || url.href !== `${url.origin}/`)
+    throw new Error(`${name} should be an address like "https://kitchen.example.com"`);
+  return url.origin;
+}
+
 export const projectRoot = path.resolve(import.meta.dirname, "..");
 
 const webPort = readPositiveNumber("HOME_AI_PORT", 4321);
@@ -82,6 +97,10 @@ export const config = {
   // The one name to use for this server in links between apps. A login only carries over between
   // apps on the same name.
   publicHost: (process.env.HOME_AI_PUBLIC_HOST ?? getLocalHostname()).trim().toLowerCase(),
+
+  // The domain the login cookie is for, like "example.com". Only needed when Kitchen or Family Hub have names of
+  // their own. Everything on that domain gets the cookie, so nothing else should run there.
+  cookieDomain: (process.env.HOME_AI_COOKIE_DOMAIN ?? "").trim().toLowerCase().replace(/^\./, ""),
 
   // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
   // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your

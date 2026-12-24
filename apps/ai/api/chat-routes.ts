@@ -16,6 +16,11 @@ import type { ApprovalOutcome, ChatEvent, Status } from "./protocol.ts";
  * Longest "change this" answer to an approval.
  */
 const MAX_CHANGE_REQUEST_LENGTH = 1000;
+/**
+ * How often to send an empty line while the AI is thinking. Proxies like Cloudflare cut off an answer that's quiet for
+ * too long.
+ */
+const KEEP_ALIVE_MS = 20_000;
 const STILL_WORKING = "Still working on the previous message.";
 
 const chatSchema = z.object({
@@ -101,7 +106,8 @@ function readApproval(answer: z.infer<typeof approvalSchema>): [ApprovalReply, A
 type SendEvent = (event: ChatEvent) => void;
 
 /**
- * Answers with one JSON object per line as things happen, so the page can show tool calls live.
+ * Answers with one JSON object per line as things happen, so the page can show tool calls live. The page skips the
+ * empty lines.
  *
  * @param run gets a function that sends an event, and a signal that's aborted when the page closes
  */
@@ -114,7 +120,14 @@ function streamEvents(
     const page = new AbortController();
     response.onAbort(() => page.abort(new Error("The page was closed.")));
     // Lines go out in order without waiting: the stream keeps them until the page reads them.
-    await run((event) => void response.write(`${JSON.stringify(event)}\n`), page.signal);
+    const sendLine = (line: string) => void response.write(`${line}\n`);
+    sendLine("");
+    const keepAlive = setInterval(sendLine, KEEP_ALIVE_MS, "");
+    try {
+      await run((event) => sendLine(JSON.stringify(event)), page.signal);
+    } finally {
+      clearInterval(keepAlive);
+    }
   });
 }
 

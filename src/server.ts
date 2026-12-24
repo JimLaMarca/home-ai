@@ -5,6 +5,7 @@ import type { Hono } from "hono";
 import { createApps } from "./apps.ts";
 import { openAccountDatabase } from "./auth/account-database.ts";
 import { Auth } from "./auth/auth.ts";
+import { findCookieDomainProblem } from "./auth/session-cookie.ts";
 import { UserStore } from "./auth/users.ts";
 import { openPersonalCalendars } from "./calendars/open-calendars.ts";
 import { config, projectRoot } from "./config.ts";
@@ -89,6 +90,9 @@ for (const { id, name, app } of mountedApps) {
   }
 }
 
+const appHostnames = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).hostname);
+const cookieProblem = findCookieDomainProblem([publicHost, ...appHostnames], config.cookieDomain);
+if (cookieProblem) exitWithError(cookieProblem);
 const allowedHosts = getAllowedHostnames([...config.webAllowedHosts, publicHost]);
 const usesHttps = tls !== null || behindProxy;
 const homeOrigin = new URL(`https://${publicHost}:${publicPort}`).origin; // leaves out the port when it's 443
@@ -123,6 +127,7 @@ const server = createListener({
     allowedHosts,
     publicHost,
     secure: usesHttps,
+    cookieDomain: config.cookieDomain,
     behindProxy,
     caCertificate: existsSync(caFile) ? readFileSync(caFile) : null,
     webFolder: path.join(projectRoot, "dist", "home"),
@@ -166,8 +171,15 @@ async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
     try {
       if (!usesHttps) throw new Error("needs HTTPS (run `npm run cert`)");
       if (!hasLogin) throw new Error("needs an account (run `npm run user -- add <name>`)");
-      const onRequest = createGatewayHandler({ app, auth, allowedHosts, homeOrigin });
-      const gateway = createListener({ port: app.app.port, allowedHosts, tls, onRequest });
+      const { hostname, port: publicAppPort } = new URL(app.href);
+      const appHosts = new Set([...allowedHosts, hostname]);
+      const onRequest = createGatewayHandler({ app, auth, allowedHosts: appHosts, homeOrigin });
+      const gateway = createListener({
+        port: Number(publicAppPort || 443),
+        allowedHosts: appHosts,
+        tls,
+        onRequest,
+      });
       await listen(gateway, app.app.port, host);
       started.push(gateway);
       console.log(

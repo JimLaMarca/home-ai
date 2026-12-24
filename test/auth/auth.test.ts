@@ -5,7 +5,13 @@ import { mock, test } from "node:test";
 import { openAccountDatabase } from "../../src/auth/account-database.ts";
 import { getPasswordProblem } from "../../src/auth/account-rules.ts";
 import { Auth } from "../../src/auth/auth.ts";
-import { buildSessionCookie, readCookie, SESSION_COOKIE, SESSION_TTL_MS } from "../../src/auth/session-cookie.ts";
+import {
+  buildSessionCookies,
+  findCookieDomainProblem,
+  readCookie,
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+} from "../../src/auth/session-cookie.ts";
 import { SignInLimits } from "../../src/auth/sign-in-limits.ts";
 import { UserError, UserStore } from "../../src/auth/users.ts";
 import { makeTestAccounts, PASSWORD as PW } from "./test-accounts.ts";
@@ -227,11 +233,26 @@ test("weak and oversized passwords are refused", () => {
 });
 
 test("cookies: HttpOnly and SameSite always, Secure over HTTPS", () => {
-  const plain = buildSessionCookie("tok", false, 60);
+  const [plain] = buildSessionCookies("tok", { secure: false }) as [string];
   assert.match(plain, /HttpOnly/);
   assert.match(plain, /SameSite=Strict/);
   assert.doesNotMatch(plain, /Secure/);
-  assert.match(buildSessionCookie("tok", true, 60), /; Secure$/);
+  assert.match(buildSessionCookies("tok", { secure: true })[0]!, /; Secure$/);
   assert.equal(readCookie(`a=1; ${SESSION_COOKIE}=xyz; b=2`, SESSION_COOKIE), "xyz");
   assert.equal(readCookie(undefined, SESSION_COOKIE), undefined);
+});
+
+test("a login cookie for a whole domain also clears the one from before", () => {
+  const [old, shared] = buildSessionCookies("tok", { secure: true, cookieDomain: "example.com" }) as [string, string];
+  assert.match(old, /^home_ai_session=;.*Max-Age=0/);
+  assert.doesNotMatch(old, /Domain/);
+  assert.match(shared, /^home_ai_session=tok;.*Domain=example\.com/);
+});
+
+test("apps with names of their own need a cookie domain that covers them", () => {
+  const names = ["home.example.com", "kitchen.example.com"];
+  assert.equal(findCookieDomainProblem(["mac.local", "mac.local"], ""), null);
+  assert.match(findCookieDomainProblem(names, "")!, /Set HOME_AI_COOKIE_DOMAIN/);
+  assert.equal(findCookieDomainProblem(names, "example.com"), null);
+  assert.match(findCookieDomainProblem([...names, "badexample.com"], "example.com")!, /badexample\.com isn't on it/);
 });

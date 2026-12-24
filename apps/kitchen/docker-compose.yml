@@ -20,7 +20,7 @@ services:
       - ${KITCHEN_DATA:?run npm run kitchen:up}:/app/data/
       - ${KITCHEN_CA:?run npm run kitchen:up}:/certs/ca.crt:ro
     extra_hosts:
-      # So Mealie can reach the home server by the same name browsers use.
+      # So Mealie can reach the home server by the same name browsers use (compose.ts).
       - ${KITCHEN_HOME_HOST:?run npm run kitchen:up}:host-gateway
     environment:
       BASE_URL: ${KITCHEN_URL:?run npm run kitchen:up}
@@ -41,7 +41,7 @@ services:
       OIDC_AUTO_REDIRECT: "true"
       OIDC_REMEMBER_ME: "true"
       OIDC_PROVIDER_NAME: Home
-      OIDC_TLS_CACERTFILE: /certs/ca.crt
+      OIDC_TLS_CACERTFILE: ${KITCHEN_CA_PATH-/certs/ca.crt}
       # Hides Mealie's own password form. The gateway is what refuses passwords (index.ts). If the
       # home login ever breaks, set this to "true", run `npm run kitchen:up`, and use the form on
       # this computer at http://127.0.0.1:9000/login?direct=1.
