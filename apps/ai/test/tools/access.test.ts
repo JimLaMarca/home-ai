@@ -37,6 +37,7 @@ const forKitchen = [
 const forFamilyHub = [
   "read_family_todos",
   "add_family_todos",
+  "check_off_family_todos",
   "read_house_temperature",
   "read_calendar",
   "find_calendar_conflicts",
@@ -101,6 +102,7 @@ test("everything that changes something asks first, with a clear question", () =
     "add_recipe_from_link",
     "add_to_meal_plan",
     "change_job",
+    "check_off_family_todos",
     "check_off_grocery_items",
     "edit_recipe",
     "remove_job",
