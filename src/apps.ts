@@ -1,6 +1,7 @@
 // Every app on this server. To add one, see "Add a new app" in the README.
 
 import { createAiApp } from "../apps/ai/index.ts";
+import { familyHubApp } from "../apps/family-hub/index.ts";
 import { kitchenApp } from "../apps/kitchen/index.ts";
 import type { AccessRule } from "./auth/access.ts";
 import { config } from "./config.ts";
@@ -45,5 +46,14 @@ export const apps: AppEntry[] = [
     access: { kind: "signed-in", app: "kitchen" },
     kind: "external",
     app: kitchenApp,
+  },
+  {
+    id: "family-hub",
+    name: "Family Hub",
+    description: "The family calendar and to-dos.",
+    href: `https://${config.publicHost}:${familyHubApp.port}/`,
+    access: { kind: "signed-in", app: "family-hub" },
+    kind: "external",
+    app: familyHubApp,
   },
 ];

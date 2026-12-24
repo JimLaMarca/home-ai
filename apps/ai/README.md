@@ -27,6 +27,10 @@ scratch, without an agent framework.
   off the plan. Edits change the recipe itself unless you ask for a copy. The Changes tab keeps the
   old lines for as long as the logs.
 
+- **To-dos** go on the shared list in Family Hub, with the person's name in front. Only people who can
+  open Family Hub get those tools. The AI can read the list and add to it, but can't check off or delete
+  anything.
+
 ## Using Kitchen
 
 Connect it once, as described in the [Kitchen README](../kitchen/README.md#letting-the-ai-use-kitchen).
@@ -43,6 +47,16 @@ would change, add a preview tool too, like in `tools/edit-recipe.ts`.
 
 A new tool that uses Kitchen needs `_meta: KITCHEN_TOOL` (`tools/shared/mealie.ts`), or everyone who can
 open the AI gets it.
+
+## Using Family Hub
+
+It needs no setup. Say things like:
+
+- "Add wash the car to my to-dos"
+- "Add pay the electric bill to Dani's to-dos"
+- "What's on the to-do list?"
+
+A new tool that uses Family Hub needs `_meta: FAMILY_HUB_TOOL` (`tools/shared/family-hub.ts`).
 
 ## Models
 

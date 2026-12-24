@@ -6,7 +6,7 @@ import { findProblems } from "../../src/server-status/find-problems.ts";
 import { formatUptime } from "../../src/server-status/format.ts";
 import { parseAppUsage, parseBattery, parseMemory } from "../../src/server-status/mac-readings.ts";
 import { shareReadings } from "../../src/server-status/read-status.ts";
-import { getOllamaMemory, parseDockerMemory, readKitchen, readOllama } from "../../src/server-status/services.ts";
+import { getOllamaMemory, parseDockerMemory, readFamilyHub, readKitchen, readOllama } from "../../src/server-status/services.ts";
 
 const GB = 1024 ** 3;
 const healthy: ServerStatus = {
@@ -66,6 +66,7 @@ test("an app's processes are counted together, by name only", () => {
 test("services that are off are reported, not thrown", async () => {
   assert.deepEqual(await readOllama("http://127.0.0.1:1"), { service: { name: "Ollama", running: false, memoryBytes: null }, loadedModels: [] });
   assert.equal((await readKitchen("http://127.0.0.1:1")).running, false);
+  assert.equal((await readFamilyHub("http://127.0.0.1:1")).running, false);
   assert.equal(parseDockerMemory("343.5MiB / 1000MiB"), 343.5 * 1024 ** 2);
   assert.equal(parseDockerMemory(""), null);
   const programs = parseAppUsage("17830752 9.0 /Applications/Ollama.app/Contents/Resources/llama-server\n39952 0.0 /Applications/Ollama.app/Contents/Resources/ollama", 10);

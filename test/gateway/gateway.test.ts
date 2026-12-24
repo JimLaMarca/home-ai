@@ -18,6 +18,8 @@ type SeenRequest = { url: string; headers: http.IncomingHttpHeaders; bodyLength:
 let app: http.Server;
 let gateway: http.Server;
 let gatewayPort = 0;
+let boardGateway: http.Server; // the same pretend app, set up as one without accounts
+let boardPort = 0;
 let seen: SeenRequest | null = null; // the last request that reached the pretend app
 let jim = "";
 let dani = "";
@@ -72,9 +74,22 @@ before(async () => {
     },
   };
   const handler = createGatewayHandler({ app: kitchen, auth, allowedHosts: new Set(["mac.local", "127.0.0.1"]), homeOrigin: HOME });
+
+  boardGateway = http.createServer((request, response) => boardHandler(request, response));
+  boardPort = await listenAnywhere(boardGateway);
+  const board: AppEntry & { kind: "external" } = {
+    ...kitchen,
+    id: "board",
+    name: "Board",
+    href: `https://mac.local:${boardPort}/`,
+    access: { kind: "signed-in", app: "board" },
+    app: { port: boardPort, upstreamUrl: `http://127.0.0.1:${appPort}` },
+  };
+  const boardHandler = createGatewayHandler({ app: board, auth, allowedHosts: new Set(["mac.local"]), homeOrigin: HOME });
 });
 after(() => {
   gateway.close();
+  boardGateway.close();
   app.close();
   rmSync(folder, { recursive: true, force: true });
 });
@@ -82,11 +97,12 @@ after(() => {
 /**
  * Sends a request to the gateway. Uses node:http because fetch won't let us set Host.
  */
-function send(urlPath: string, options: { method?: string; headers?: http.OutgoingHttpHeaders; body?: Buffer } = {}): Promise<Reply> {
+function send(urlPath: string, options: { method?: string; headers?: http.OutgoingHttpHeaders; body?: Buffer; port?: number } = {}): Promise<Reply> {
+  const port = options.port ?? gatewayPort;
   seen = null;
   return new Promise((resolve, reject) => {
     const request = http.request(
-      { host: "127.0.0.1", port: gatewayPort, path: urlPath, method: options.method ?? "GET", headers: { host: `mac.local:${gatewayPort}`, ...options.headers } },
+      { host: "127.0.0.1", port, path: urlPath, method: options.method ?? "GET", headers: { host: `mac.local:${port}`, ...options.headers } },
       async (response) => {
         let body = "";
         for await (const chunk of response) body += String(chunk);
@@ -173,6 +189,19 @@ test("the app's login works only with the home login it was made under", async (
   const danisOwner = getOwnerCookie(reply);
   await send("/api/recipes", { headers: { cookie: `${homeLogin(dani)}; ${danisOwner}; mealie.access_token=danis`, authorization: "Bearer jims" } });
   assert.equal(seen!.headers.authorization, undefined);
+});
+
+test("an app without accounts gets no cookies, sets none, and still needs the home login", async () => {
+  const cookie = `${homeLogin(jim)}; mealie.access_token=jims; theme=dark`;
+  const reply = await send("/", { port: boardPort, headers: { cookie, authorization: "Bearer jims" } });
+  assert.equal(reply.status, 200);
+  assert.equal(seen!.headers.cookie, undefined);
+  assert.equal(seen!.headers.authorization, undefined);
+  // Not even the owner cookie: Kitchen uses it to notice an earlier person's login.
+  assert.equal(reply.headers["set-cookie"], undefined);
+
+  assert.equal((await send("/", { port: boardPort })).status, 401);
+  assert.equal((await send("/", { port: boardPort, headers: { cookie: homeLogin(dani) } })).status, 403);
 });
 
 test("the app's offline script is replaced with one that keeps no pages, even when signed out", async () => {

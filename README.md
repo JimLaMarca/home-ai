@@ -6,6 +6,7 @@ A server for your home: one login, a home page, and apps behind it. It all runs 
 |---|---|---|
 | [AI](apps/ai/README.md) | A chat assistant that runs on a local model | `/ai/` |
 | [Kitchen](apps/kitchen/README.md) | Recipes, meal plans and shopping lists, using [Mealie](https://mealie.io) | port 9925 |
+| [Family Hub](apps/family-hub/README.md) | The family calendar and to-dos, using [Family Hub](https://github.com/drench44/family-hub) | port 8138 |
 
 ## Running it
 
@@ -14,8 +15,8 @@ A server for your home: one login, a home page, and apps behind it. It all runs 
 - **A Mac.** The AI uses Apple Reminders, and the server status reads the Mac's own numbers.
 - **[Node](https://nodejs.org)** 23.6 or newer.
 - **A container manager, open and running,** like [OrbStack](https://orbstack.dev), Docker Desktop or
-  Colima. Kitchen runs in a container, so open this first, every time. Without it, home-ai starts
-  without Kitchen.
+  Colima. Kitchen and Family Hub run in containers, so open this first, every time. Without it,
+  home-ai starts without them.
 - **[Ollama](https://ollama.com), open and running,** for the AI. [Its README](apps/ai/README.md#models)
   says which model to download.
 
@@ -24,7 +25,7 @@ A server for your home: one login, a home page, and apps behind it. It all runs 
 ```bash
 npm install
 npm run user -- add <name>   # the first account is an admin
-npm run cert                 # HTTPS, needed for Kitchen and for other devices
+npm run cert                 # HTTPS, needed for Kitchen, Family Hub and other devices
 ```
 
 ### Every time
@@ -33,8 +34,10 @@ npm run cert                 # HTTPS, needed for Kitchen and for other devices
 npm start
 ```
 
-This starts Kitchen and home-ai. **Ctrl+C stops both.** Your recipes stay. If home-ai crashes and leaves
-Kitchen running, the next `npm start` picks it up, or stop it with `npm run kitchen:down`.
+This starts Kitchen, Family Hub and home-ai. **Ctrl+C stops them all.** Your recipes and to-dos stay. If
+home-ai crashes and leaves the others running, the next `npm start` picks them up, or stop them with
+`npm run kitchen:down` and `npm run family-hub:down`. The first start takes longer, because it builds
+Family Hub.
 
 Settings go in `.env`. Copy `.env.example` to start; it explains each one.
 
@@ -43,12 +46,13 @@ To use the server from other devices, set `HOME_AI_HOST=0.0.0.0`, then install t
 
 | Command | What it does |
 |---|---|
-| `npm start` | Builds the pages, then starts Kitchen and the server |
+| `npm start` | Builds the pages, then starts Kitchen, Family Hub and the server |
 | `npm run start-low` | The same, with a lighter AI model |
 | `npm run dev` | The same for development, with instant reloads, at http://localhost:5173 |
 | `npm run chat` | The AI in the terminal |
 | `npm run user` | Accounts: add, remove, passwords, who can open which app |
 | `npm run kitchen:up` / `kitchen:down` | Starts and stops only Kitchen, by hand |
+| `npm run family-hub:up` / `family-hub:down` | The same for Family Hub |
 | `npm run typecheck` / `npm test` | Checks |
 
 ## How login works
@@ -57,19 +61,20 @@ You sign in once, on the home page. Every request to an app is then checked on t
 signed in, and are you allowed to open this app?
 
 ```bash
-npm run user -- apps dani ai,kitchen   # choose what dani can open
+npm run user -- apps dani ai,kitchen,family-hub   # choose what dani can open
 npm run user -- list
 ```
 
 - **Apps inside the server**, like the AI, get the checked username with each request.
 - **Apps with their own server**, like Kitchen, sit behind a gateway (`src/gateway`) that makes the
   same check. Mealie keeps its own accounts, so `src/oidc` signs you in to yours automatically.
+  Family Hub has no accounts, so the home login is the only one.
 - **Accounts, passwords and logins** are handled by [Better Auth](https://better-auth.com), a library
   that runs inside this server (`src/auth`). They're in `data/auth.db` on this computer, and nothing
   is sent anywhere. Only our own code calls it: its web addresses aren't open.
 - **Signing out at home** locks everything right away.
 - **Admins see how the server is doing** on the home page: CPU, memory, disk, battery, and whether
-  Ollama and Kitchen are running (`src/server-status`). It only looks, and it needs a Mac: elsewhere,
+  Ollama, Kitchen and Family Hub are running (`src/server-status`). It only looks, and it needs a Mac: elsewhere,
   the readings it can't take are left out.
 - **Changing who can open an app** takes effect on their next click. Making someone an admin reaches
   Kitchen the next time they sign in.
@@ -110,8 +115,9 @@ src/          the home server: login, home page, gateway, app list
 web/          the home and login pages; web/shared is for every app's pages
 apps/ai/      the AI
 apps/kitchen/ Mealie's setup
+apps/family-hub/ Family Hub's setup
 scripts/      certificates, accounts, development
-data/         accounts, logins, Mealie's recipes and photos (never in git)
+data/         accounts, logins, recipes and photos, to-dos (never in git)
 ```
 
 Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
@@ -127,7 +133,9 @@ Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
    - **To run inside the server,** export a `MountedApp` (`src/http/mounted-app.ts`), with functions
      to start, stop and answer requests. `apps/ai/index.ts` is an example.
    - **To run as its own server,** export an `ExternalApp` (`src/http/external-app.ts`), with its port
-     and address. `apps/kitchen/index.ts` is an example.
+     and address. `apps/kitchen/index.ts` is an example, and
+     `apps/family-hub/index.ts` is one without accounts. If it runs in a container, add it to
+     `scripts/start.ts` too.
 2. Add it to the list in `src/apps.ts`, with an access rule: `{ kind: "signed-in", app: "<name>" }`.
 3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the
    `build` and `typecheck` scripts and to `scripts/dev.ts`.

@@ -83,7 +83,7 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
   // Cookies to send along with the app's own reply to each request.
   const extraCookies = new WeakMap<http.IncomingMessage, string[]>();
   proxy.on("proxyRes", (appResponse, request, response) => {
-    const cookies = [...(extraCookies.get(request) ?? []), ...filterResponseCookies(appResponse.headers["set-cookie"])];
+    const cookies = [...(extraCookies.get(request) ?? []), ...(loginCookies ? filterResponseCookies(appResponse.headers["set-cookie"]) : [])];
     if (cookies.length > 0) appResponse.headers["set-cookie"] = cookies;
     else delete appResponse.headers["set-cookie"];
 
@@ -110,6 +110,13 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
    * different home login. That one is cleared in the browser too.
    */
   function filterLogins(request: http.IncomingMessage, sessionToken: string): void {
+    // An app without accounts must not touch the owner cookie. All gateways share it, so changing it
+    // here would make Kitchen think an earlier person's login there is yours.
+    if (!loginCookies) {
+      delete request.headers.cookie;
+      delete request.headers.authorization;
+      return;
+    }
     const ownerId = getOwnerId(sessionToken);
     const isSameLogin = readCookie(request.headers.cookie, OWNER_COOKIE) === ownerId;
     if (!isSameLogin) extraCookies.set(request, [buildOwnerCookie(ownerId), ...loginCookies.map(buildClearedCookie)]);
@@ -119,7 +126,7 @@ export function createGatewayHandler({ app, auth, allowedHosts, homeOrigin }: Ga
     else delete request.headers.cookie;
 
     // An old tab can still hold someone else's token, so the header has to match the cookie.
-    const token = readCookie(cookies, tokenCookie);
+    const token = tokenCookie && readCookie(cookies, tokenCookie);
     if (!token || request.headers.authorization !== `Bearer ${token}`) delete request.headers.authorization;
   }
 

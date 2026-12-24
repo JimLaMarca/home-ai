@@ -98,7 +98,7 @@ const server = createListener({
     apps,
     unavailableApps,
     loginService,
-    readServerStatus: shareReadings(() => readServerStatus({ ollamaUrl: config.ollamaUrl, kitchenUrl: config.mealieUrl })),
+    readServerStatus: shareReadings(() => readServerStatus({ ollamaUrl: config.ollamaUrl, kitchenUrl: config.mealieUrl, familyHubUrl: config.familyHubUrl })),
     port,
     allowedHosts,
     secure: tls !== null,
@@ -146,7 +146,7 @@ async function startGateways(hasLogin: boolean): Promise<net.Server[]> {
       const gateway = createListener({ port: app.app.port, allowedHosts, tls, onRequest });
       await listen(gateway, app.app.port, host);
       started.push(gateway);
-      console.log(`  ${app.name}: ${app.href}${app.app.login ? "" : " (with its own login; `npm run kitchen:up` connects it to yours)"}`);
+      console.log(`  ${app.name}: ${app.href}${app.app.loginCookies && !app.app.login ? " (with its own login; `npm run kitchen:up` connects it to yours)" : ""}`);
     } catch (error) {
       unavailableApps.add(app.id);
       console.log(`  ${app.name}: off, ${(error as Error).message}`);

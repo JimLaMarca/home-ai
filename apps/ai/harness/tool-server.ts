@@ -29,6 +29,7 @@ export async function startToolServer(config: Config): Promise<ToolServer> {
       OLLAMA_HOST: config.ollamaHost,
       HOME_AI_MEALIE_URL: config.mealieUrl,
       HOME_AI_KITCHEN_TOKEN: config.kitchenToken,
+      HOME_AI_FAMILY_HUB_URL: config.familyHubUrl,
     },
     stderr: "ignore", // the server's stderr is just diagnostics
   });

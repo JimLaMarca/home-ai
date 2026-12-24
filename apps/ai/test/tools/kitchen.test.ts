@@ -257,13 +257,13 @@ test("only people who can open Kitchen get its tools, and its changes need appro
   const kitchenOnly = allNames.filter((name) => !withoutKitchen.listToolNames().includes(name));
   assert.deepEqual(kitchenOnly, allNames.filter((name) => /recipe|meal/.test(name)));
   assert.ok(kitchenOnly.length >= 4);
-  assert.deepEqual(registry.limitToPerson({ admin: true, canOpenApp: (app) => app === "kitchen" }).listToolNames(), allNames);
+  assert.deepEqual(registry.limitToPerson({ admin: true, canOpenApp: (app) => app === "kitchen" }).listToolNames(), allNames.filter((name) => !name.includes("family")));
   assert.ok(!(await withoutKitchen.callTool("search_recipes", {}, AbortSignal.timeout(1000))).ok, "calling it anyway fails");
   const notAdmin = registry.limitToPerson({ admin: false, canOpenApp: () => true });
   assert.deepEqual(allNames.filter((name) => !notAdmin.listToolNames().includes(name)), ["check_server"], "only admins get the server check");
   assert.ok(!(await notAdmin.callTool("check_server", {}, AbortSignal.timeout(1000))).ok, "calling it anyway fails");
   const needApproval = allNames.filter((name) => registry.needsApproval(name));
-  assert.deepEqual(needApproval.sort(), ["add_grocery_items", "add_recipe_from_link", "add_to_meal_plan", "check_off_grocery_items", "edit_recipe"]);
+  assert.deepEqual(needApproval.sort(), ["add_family_todos", "add_grocery_items", "add_recipe_from_link", "add_to_meal_plan", "check_off_grocery_items", "edit_recipe"]);
   for (const name of needApproval) assert.match(registry.getTitle(name), /^(Add|Check|Change) .*\?$/, "asks a clear question");
   assert.equal(registry.getTimeoutMs("add_recipe_from_link"), 90_000);
   assert.equal(registry.getTimeoutMs("read_recipe"), undefined);
