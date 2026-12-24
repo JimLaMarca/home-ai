@@ -15,6 +15,7 @@ import { EditPersonDialog } from "./EditPersonDialog";
 import { InviteDialog } from "./InviteDialog";
 import { InviteList } from "./InviteList";
 import { PersonRow, type PersonAction } from "./PersonRow";
+import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { usePeople } from "./usePeople";
 
 type OpenDialog = { kind: "invite" } | { kind: "cancel-invite"; invite: Invite } | { kind: PersonAction; person: Person };
@@ -78,6 +79,13 @@ export function AdminPage({ account }: { account: Account }) {
           isYou={dialog.person.username === account.user}
           apps={list.apps}
           onSave={(change) => actions.changePerson(dialog.person.username, change)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === "reset-password" && (
+        <ResetPasswordDialog
+          username={dialog.person.username}
+          onCreate={() => actions.createPasswordReset(dialog.person.username)}
           onClose={closeDialog}
         />
       )}

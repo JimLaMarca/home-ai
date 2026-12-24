@@ -30,6 +30,7 @@
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "axios": "^1.22.0",
+    "better-auth": "1.7.32",
     "defuddle": "^0.19.13",
     "google-auth-library": "^11.4.1",
     "http-proxy-3": "^2.0.2",

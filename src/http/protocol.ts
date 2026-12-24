@@ -40,7 +40,11 @@ export type Invite = { id: string; note: string; apps: string[]; createdBy: stri
 export type PeopleList = { people: Person[]; invites: Invite[]; apps: { id: string; name: string }[] };
 export type ChangePersonRequest = { admin?: boolean; apps?: string[] | null };
 export type CreateInviteRequest = { note: string; apps: string[] };
-export type CreatedInvite = { url: string; expiresAt: string };
+
+/**
+ * The reply to POST /api/invites and /api/people/<name>/reset-password: a link to send someone.
+ */
+export type CreatedLink = { url: string; expiresAt: string };
 
 /**
  * POST /api/invites/check, /check-username and /accept, from the page an invite link opens.
@@ -50,6 +54,13 @@ export type InviteDetails = { invitedBy: string; appNames: string[] };
 export type CheckUsernameRequest = { token: string; username: string };
 export type UsernameCheck = { problem: string | null }; // null when it's free
 export type AcceptInviteRequest = { token: string; username: string; password: string };
+
+/**
+ * POST /api/password-resets/check and /accept, from the page a password reset link opens.
+ */
+export type CheckPasswordResetRequest = { token: string };
+export type PasswordResetDetails = { username: string };
+export type AcceptPasswordResetRequest = { token: string; password: string };
 
 /**
  * What every failed API call answers with, in home and in the apps.

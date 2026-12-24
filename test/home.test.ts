@@ -1,24 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import type { AppEntry } from "../src/apps.ts";
-import { Auth, SESSION_COOKIE } from "../src/auth/auth.ts";
-import { SessionStore } from "../src/auth/sessions.ts";
-import { UserStore } from "../src/auth/users.ts";
-import { InviteStore } from "../src/people/invites.ts";
+import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../src/people/one-time-links.ts";
 import { createHomeHandler } from "../src/home.ts";
 import { sendJson } from "../src/http/json.ts";
 import type { Me, ServerStatus } from "../src/http/protocol.ts";
+import { makeTestAccounts, PASSWORD } from "./auth/test-accounts.ts";
 
-const PASSWORD = "a long test passphrase";
-const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-home-"));
-const users = new UserStore(path.join(folder, "users.json"));
-const sessions = new SessionStore(path.join(folder, "sessions.json"));
-const auth = new Auth({ users, sessions, alwaysRequired: true });
+const { folder, users, auth, signIn } = await makeTestAccounts();
 
 /**
  * A pretend app that answers with the path it was given and who asked.
@@ -61,7 +54,7 @@ before(async () => {
   await users.add("onlyai", PASSWORD, false, ["ai"]);
   await users.add("nothing", PASSWORD, false, []);
   await users.add("boss", PASSWORD, true);
-  for (const { username } of await users.list()) cookies[username] = `${SESSION_COOKIE}=${sessions.create(username)}`;
+  for (const { username } of await users.list()) cookies[username] = await signIn(username);
 
   server = http.createServer((request, response) => handler(request, response));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -70,8 +63,9 @@ before(async () => {
   const handler = createHomeHandler({
     auth,
     users,
-    invites: new InviteStore(path.join(folder, "invites.json")),
-    inviteOrigin: null,
+    invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS),
+    passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS),
+    linkOrigin: null,
     apps: [makeApp("ai"), makeApp("broken"), kitchen],
     unavailableApps: new Set(["broken"]),
     loginService: null,

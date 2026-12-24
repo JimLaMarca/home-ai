@@ -1,32 +1,23 @@
-// User accounts, stored in data/users.json (readable only by your user account on this
-// machine). Managed on the admin page, or with `npm run user` (scripts/user.ts).
-//
-// The server re-reads the file when it changes, so adding a user, changing a password or
-// signing someone out from the command line takes effect immediately, without a restart.
-//
-// sessionsValidAfter: sessions created before this time are rejected. Changing a password or
-// running `npm run user -- signout <name>` moves it to now, signing that user out everywhere.
+// User accounts, stored by Better Auth in data/auth.db (see ./account-database.ts). Managed on
+// the People page, or with `npm run user` (scripts/user.ts). Changes work right away, even when
+// they come from the command line while the server is running.
 
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
+import type { AccountDatabase } from "./account-database.ts";
 import { getPasswordProblem, getUsernameProblem, normalizeUsername } from "./account-rules.ts";
-import { hashPassword } from "./passwords.ts";
 
 export type UserRecord = {
+  id: string; // stays with the account; a new account with the same name gets another one
   username: string;
-  passwordHash: string;
   admin: boolean; // admins see every user's run logs, plus the terminal chat's
   createdAt: string; // ISO time
-  sessionsValidAfter: number; // epoch ms
   email?: string; // given to apps with their own accounts; missing means a stand-in address
-  apps?: string[]; // apps this user may open; missing (older accounts) means every app
+  apps?: string[]; // apps this user may open; missing means every app
 };
 
-type UsersFile = {
-  version: 1;
-  users: UserRecord[];
-  formerUsernames?: string[]; // names of removed accounts, which invited people can't take
-};
+/**
+ * An account the way the database has it. Everyone has an email there, even if it's a stand-in.
+ */
+type UserRow = { id: string; username: string; admin: boolean; createdAt: Date; email: string; apps: string[] | null };
 
 // Accounts in Kitchen that aren't people: its built-in admin, and the AI's own account. Kitchen
 // finds your account by name, so an invited person with one of these names could end up in it.
@@ -34,28 +25,51 @@ const RESERVED_USERNAMES = new Set(["admin", "changeme", "home-ai"]);
 
 export class UserError extends Error {}
 
-export class UserStore {
-  readonly file: string;
-  #cache: { mtimeMs: number; contents: UsersFile } | null = null;
-  #lastChange: Promise<unknown> = Promise.resolve();
-  #now: () => number;
+/**
+ * The address for someone who didn't give one. It can't receive mail, and stays the same if the
+ * server's name changes.
+ */
+export function getStandInEmail(username: string): string {
+  return `${username}@home.local`;
+}
 
-  constructor(file: string, now: () => number = Date.now) {
-    this.file = file;
-    this.#now = now;
+function toUserRecord({ id, username, admin, createdAt, email, apps }: UserRow): UserRecord {
+  return {
+    id,
+    username,
+    admin,
+    createdAt: createdAt.toISOString(),
+    ...(email === getStandInEmail(username) ? {} : { email }),
+    ...(apps ? { apps } : {}),
+  };
+}
+
+export class UserStore {
+  #accounts: AccountDatabase;
+  #lastChange: Promise<unknown> = Promise.resolve();
+
+  constructor(accounts: AccountDatabase) {
+    this.#accounts = accounts;
   }
 
+  /**
+   * Every account, oldest first.
+   */
   async list(): Promise<UserRecord[]> {
-    return (await this.#readFile()).users;
+    const { adapter } = await this.#accounts.$context;
+    const limit = Math.max(await this.count(), 1); // without one, it stops at 100
+    const rows = await adapter.findMany<UserRow>({ model: "user", limit, sortBy: { field: "createdAt", direction: "asc" } });
+    return rows.map(toUserRecord);
   }
 
   async count(): Promise<number> {
-    return (await this.list()).length;
+    return (await this.#accounts.$context).internalAdapter.countTotalUsers();
   }
 
   async get(username: string): Promise<UserRecord | undefined> {
-    const name = normalizeUsername(username);
-    return (await this.list()).find((user) => user.username === name);
+    const { adapter } = await this.#accounts.$context;
+    const row = await adapter.findOne<UserRow>({ model: "user", where: [{ field: "username", value: normalizeUsername(username) }] });
+    return row ? toUserRecord(row) : undefined;
   }
 
   /**
@@ -64,7 +78,7 @@ export class UserStore {
    * @param admin make this account an admin (the first account always is)
    * @param apps the apps they may open; leave it out for every app
    * @returns the new account
-   * @throws UserError if the username is taken or invalid, or the password is too weak
+   * @throws UserError if the username is taken or invalid, or the password isn't allowed
    */
   add(username: string, password: string, admin = false, apps?: string[]): Promise<UserRecord> {
     return this.#changeInTurn(() => this.#addUser(username, password, admin, apps));
@@ -78,16 +92,15 @@ export class UserStore {
    */
   async getInvitedNameProblem(username: string): Promise<string | null> {
     const name = normalizeUsername(username);
-    const { users, formerUsernames = [] } = await this.#readFile();
-    const isTaken = users.some((user) => user.username === name || user.email === `${name}@home.local`);
-    if (isTaken || RESERVED_USERNAMES.has(name) || formerUsernames.includes(name)) return `"${name}" is taken. Pick another username.`;
+    const isTaken = (await this.get(name)) || (await this.#findEmailOwner(getStandInEmail(name)));
+    if (isTaken || RESERVED_USERNAMES.has(name) || (await this.#isFormerUsername(name))) return `"${name}" is taken. Pick another username.`;
     return getUsernameProblem(name);
   }
 
   /**
    * Adds someone who picked their own username from an invite.
    *
-   * @throws UserError if the username is taken, reserved or invalid, or the password is too weak
+   * @throws UserError if the username is taken, reserved or invalid, or the password isn't allowed
    */
   addInvited(username: string, password: string, apps: string[]): Promise<UserRecord> {
     return this.#changeInTurn(async () => {
@@ -99,45 +112,45 @@ export class UserStore {
 
   async #addUser(username: string, password: string, admin: boolean, apps?: string[]): Promise<UserRecord> {
     const name = normalizeUsername(username);
-    const nameProblem = getUsernameProblem(name);
-    if (nameProblem) throw new UserError(nameProblem);
-    if (await this.get(name)) throw new UserError(`User "${name}" already exists.`);
-    const problem = getPasswordProblem(password);
+    const problem = getUsernameProblem(name) ?? getPasswordProblem(password);
     if (problem) throw new UserError(problem);
+    if (await this.get(name)) throw new UserError(`User "${name}" already exists.`);
+    const email = getStandInEmail(name);
+    const emailOwner = await this.#findEmailOwner(email);
+    if (emailOwner) throw new UserError(`${emailOwner} has the address ${email}. Change that first.`);
 
-    const user: UserRecord = {
-      username: name,
-      passwordHash: await hashPassword(password),
-      admin: admin || (await this.count()) === 0,
-      createdAt: new Date(this.#now()).toISOString(),
-      sessionsValidAfter: this.#now(),
-      ...(apps ? { apps } : {}),
-    };
-    await this.#saveUsers([...(await this.list()), user]);
-    return user;
+    const { internalAdapter, password: passwords } = await this.#accounts.$context;
+    const passwordHash = await passwords.hash(password); // first, so nothing is saved if it fails
+    const isAdmin = admin || (await this.count()) === 0;
+    const { id } = await internalAdapter.createUser({ username: name, name, email, admin: isAdmin, apps: apps ?? null }, { method: "admin" });
+    await internalAdapter.linkAccount({ userId: id, accountId: id, providerId: "credential", password: passwordHash });
+    return (await this.get(name))!;
   }
 
   /**
    * Sets a new password and signs the user out everywhere.
    *
-   * @throws UserError if there's no such user or the password is too weak
+   * @throws UserError if there's no such user or the password isn't allowed
    */
   async setPassword(username: string, password: string): Promise<void> {
     const problem = getPasswordProblem(password);
     if (problem) throw new UserError(problem);
-    const passwordHash = await hashPassword(password);
-    await this.#updateUser(username, (user) => ({ ...user, passwordHash, sessionsValidAfter: this.#now() }));
+    const { id } = await this.#getExisting(username);
+    const { internalAdapter, password: passwords } = await this.#accounts.$context;
+    await internalAdapter.updatePassword(id, await passwords.hash(password));
+    await internalAdapter.deleteUserSessions(id);
   }
 
   /**
    * Signs the user out on every device.
    */
   async signOutEverywhere(username: string): Promise<void> {
-    await this.#updateUser(username, (user) => ({ ...user, sessionsValidAfter: this.#now() }));
+    const { id } = await this.#getExisting(username);
+    await (await this.#accounts.$context).internalAdapter.deleteUserSessions(id);
   }
 
   async setAdmin(username: string, admin: boolean): Promise<void> {
-    await this.#updateUser(username, (user) => ({ ...user, admin }));
+    await this.#updateUser(username, { admin });
   }
 
   /**
@@ -146,7 +159,7 @@ export class UserStore {
    * @param apps app IDs, or null for every app, including ones added later
    */
   async setApps(username: string, apps: string[] | null): Promise<void> {
-    await this.#updateUser(username, ({ apps: _oldApps, ...user }) => (apps ? { ...user, apps } : user));
+    await this.#updateUser(username, { apps });
   }
 
   /**
@@ -156,13 +169,14 @@ export class UserStore {
    *   find an account, so two people can't share one.
    */
   async setEmail(username: string, email: string | undefined): Promise<void> {
-    const address = email?.trim().toLowerCase();
-    if (address !== undefined) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new UserError(`"${address}" isn't an email address.`);
-      const owner = (await this.list()).find((user) => user.email === address);
-      if (owner && owner.username !== normalizeUsername(username)) throw new UserError(`${owner.username} already has that address.`);
-    }
-    await this.#updateUser(username, ({ email: _oldEmail, ...user }) => (address ? { ...user, email: address } : user));
+    const name = normalizeUsername(username);
+    const address = email?.trim().toLowerCase() ?? getStandInEmail(name);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new UserError(`"${address}" isn't an email address.`);
+    await this.#changeInTurn(async () => {
+      const owner = await this.#findEmailOwner(address);
+      if (owner && owner !== name) throw new UserError(`${owner} already has the address ${address}.`);
+      await this.#updateUser(name, { email: address });
+    });
   }
 
   /**
@@ -170,64 +184,53 @@ export class UserStore {
    * take it.
    */
   async remove(username: string): Promise<void> {
-    const name = normalizeUsername(username);
-    await this.#changeInTurn(async () => {
-      const { users, formerUsernames = [] } = await this.#readFile();
-      if (!users.some((user) => user.username === name)) throw new UserError(`No user "${name}".`);
-      await this.#saveUsers(
-        users.filter((user) => user.username !== name),
-        [...new Set([...formerUsernames, name])],
-      );
-    });
-  }
-
-  async #updateUser(username: string, makeChange: (user: UserRecord) => UserRecord): Promise<void> {
-    const name = normalizeUsername(username);
-    await this.#changeInTurn(async () => {
-      const users = await this.list();
-      const index = users.findIndex((user) => user.username === name);
-      if (index === -1) throw new UserError(`No user "${name}".`);
-      const updatedUsers = [...users];
-      updatedUsers[index] = makeChange(users[index]!);
-      await this.#saveUsers(updatedUsers);
-    });
+    const { id, username: name } = await this.#getExisting(username);
+    await this.reserveUsername(name);
+    await (await this.#accounts.$context).internalAdapter.deleteUser(id);
   }
 
   /**
-   * Runs one change at a time. Two at once would both start from the same list, and the second
-   * one saved would undo the first.
+   * Remembers a name that belonged to someone, so nobody invited later can take it.
+   */
+  async reserveUsername(username: string): Promise<void> {
+    const name = normalizeUsername(username);
+    await this.#changeInTurn(async () => {
+      if (await this.#isFormerUsername(name)) return;
+      await (await this.#accounts.$context).adapter.create({ model: "formerUsername", data: { username: name } });
+    });
+  }
+
+  async #isFormerUsername(name: string): Promise<boolean> {
+    const { adapter } = await this.#accounts.$context;
+    return (await adapter.findOne({ model: "formerUsername", where: [{ field: "username", value: name }] })) !== null;
+  }
+
+  /**
+   * @returns the username of whoever has this address, stand-ins included
+   */
+  async #findEmailOwner(email: string): Promise<string | undefined> {
+    const { adapter } = await this.#accounts.$context;
+    return (await adapter.findOne<UserRow>({ model: "user", where: [{ field: "email", value: email }] }))?.username;
+  }
+
+  async #getExisting(username: string): Promise<UserRecord> {
+    const user = await this.get(username);
+    if (!user) throw new UserError(`No user "${normalizeUsername(username)}".`);
+    return user;
+  }
+
+  async #updateUser(username: string, changes: Partial<Pick<UserRow, "admin" | "apps" | "email">>): Promise<void> {
+    const { id } = await this.#getExisting(username);
+    await (await this.#accounts.$context).internalAdapter.updateUser(id, changes);
+  }
+
+  /**
+   * Runs one change at a time, for changes that first check a name or address is free. Two at
+   * once could both find it free.
    */
   #changeInTurn<Result>(makeChange: () => Promise<Result>): Promise<Result> {
     const change = this.#lastChange.then(makeChange);
     this.#lastChange = change.catch(() => {}); // a failed change doesn't hold up the next one
     return change;
-  }
-
-  /**
-   * What's in users.json. Only re-reads it when it has changed.
-   */
-  async #readFile(): Promise<UsersFile> {
-    let info;
-    try {
-      info = await stat(this.file);
-    } catch {
-      return { version: 1, users: [] }; // no file yet: no users
-    }
-    if (this.#cache?.mtimeMs !== info.mtimeMs) {
-      const contents = JSON.parse(await readFile(this.file, "utf8")) as UsersFile;
-      this.#cache = { mtimeMs: info.mtimeMs, contents: { ...contents, users: contents.users ?? [] } };
-    }
-    return this.#cache.contents;
-  }
-
-  // Write a temp file, then rename it over the old one, so a crash mid-write can never leave a
-  // half-written users.json. Mode 0600: only your user account can read it.
-  async #saveUsers(users: UserRecord[], formerUsernames?: string[]): Promise<void> {
-    const contents: UsersFile = { ...(await this.#readFile()), users, ...(formerUsernames ? { formerUsernames } : {}) };
-    await mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(contents, null, 2) + "\n", { mode: 0o600 });
-    await rename(tmp, this.file);
-    this.#cache = null;
   }
 }

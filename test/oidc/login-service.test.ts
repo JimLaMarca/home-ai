@@ -1,27 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import * as openid from "openid-client";
 import type { AppEntry } from "../../src/apps.ts";
-import { Auth, SESSION_COOKIE } from "../../src/auth/auth.ts";
-import { SessionStore } from "../../src/auth/sessions.ts";
-import { UserError, UserStore } from "../../src/auth/users.ts";
-import { InviteStore } from "../../src/people/invites.ts";
+import { SESSION_COOKIE } from "../../src/auth/session-cookie.ts";
+import { UserError } from "../../src/auth/users.ts";
+import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "../../src/people/one-time-links.ts";
 import { createHomeHandler } from "../../src/home.ts";
 import { loadOidcKeys } from "../../src/oidc/keys.ts";
 import { createLoginService } from "../../src/oidc/login-service.ts";
+import { makeTestAccounts, PASSWORD } from "../auth/test-accounts.ts";
 
-const PASSWORD = "a long test passphrase";
 const SECRET = "a-test-secret-shared-with-the-app";
 const RETURN_URL = "https://mac.local:9925/login";
-const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-oidc-"));
-const users = new UserStore(path.join(folder, "users.json"));
-const sessions = new SessionStore(path.join(folder, "sessions.json"));
-const auth = new Auth({ users, sessions, alwaysRequired: true });
+const { folder, users, auth, signIn } = await makeTestAccounts();
 const keysFile = path.join(folder, "oidc", "keys.json");
 
 const kitchen: AppEntry = {
@@ -50,8 +45,9 @@ before(async () => {
   const handler = createHomeHandler({
     auth,
     users,
-    invites: new InviteStore(path.join(folder, "invites.json")),
-    inviteOrigin: null,
+    invites: new LinkStore(path.join(folder, "invites.json"), INVITE_TTL_MS),
+    passwordResets: new LinkStore(path.join(folder, "password-resets.json"), PASSWORD_RESET_TTL_MS),
+    linkOrigin: null,
     apps: [kitchen],
     unavailableApps: new Set(),
     loginService,
@@ -77,8 +73,8 @@ after(() => {
 class Browser {
   cookies = new Map<string, string>();
 
-  signIn(username: string): void {
-    this.cookies.set(SESSION_COOKIE, sessions.create(username));
+  async signIn(username: string): Promise<void> {
+    this.cookies.set(SESSION_COOKIE, await auth.startSession(username, PASSWORD));
   }
 
   /**
@@ -131,7 +127,7 @@ async function getClaims(browser: Browser) {
 
 test("someone signed in at home gets straight in, with the right details", async () => {
   const browser = new Browser();
-  browser.signIn("jim");
+  await browser.signIn("jim");
   const claims = await getClaims(browser);
   assert.equal(claims.sub, "jim");
   assert.equal(claims.preferred_username, "jim");
@@ -147,14 +143,14 @@ test("signed out: the login page comes first, then the login carries on", async 
   const loginPage = await browser.open(url);
   const next = loginPage.searchParams.get("next")!;
   assert.match(next, /^\/oidc\/interaction\//);
-  browser.signIn("dani");
+  await browser.signIn("dani");
   const tokens = await openid.authorizationCodeGrant(client, await browser.open(origin + next), checks);
   assert.deepEqual(tokens.claims()!.groups, ["kitchen"], "not an admin");
 });
 
 test("without access to the app, the login is refused", async () => {
   const browser = new Browser();
-  browser.signIn("guest");
+  await browser.signIn("guest");
   const { url } = await startLogin();
   const result = await browser.open(url);
   assert.equal(result.searchParams.get("error"), "access_denied");
@@ -163,9 +159,9 @@ test("without access to the app, the login is refused", async () => {
 
 test("two people sharing a browser each get their own account", async () => {
   const browser = new Browser();
-  browser.signIn("jim");
+  await browser.signIn("jim");
   assert.equal((await getClaims(browser)).sub, "jim");
-  browser.signIn("dani");
+  await browser.signIn("dani");
   assert.equal((await getClaims(browser)).sub, "dani");
   browser.cookies.delete(SESSION_COOKIE);
   assert.equal((await browser.open((await startLogin()).url)).pathname, "/login", "signed out at home means signed out here");
@@ -173,7 +169,7 @@ test("two people sharing a browser each get their own account", async () => {
 
 test("a code can't be used twice, or without the app's secret or the PKCE proof", async () => {
   const browser = new Browser();
-  browser.signIn("jim");
+  await browser.signIn("jim");
   const { url, checks } = await startLogin();
   const result = await browser.open(url);
   const send = (secret: string, extra: Record<string, string>) =>
@@ -191,7 +187,7 @@ test("a code can't be used twice, or without the app's secret or the PKCE proof"
 });
 
 test("requests without PKCE, or that return somewhere else, are refused", async () => {
-  const cookie = `${SESSION_COOKIE}=${sessions.create("jim")}`;
+  const cookie = await signIn("jim");
   const query = { client_id: "kitchen", response_type: "code", scope: "openid", redirect_uri: RETURN_URL };
   const withoutPkce = await fetch(`${origin}/oidc/auth?${new URLSearchParams(query)}`, { redirect: "manual", headers: { cookie } });
   assert.match(withoutPkce.headers.get("location")!, /error=invalid_request/);
@@ -208,7 +204,7 @@ test("only the needed addresses exist, and only the token one takes forms", asyn
   for (const route of ["/oidc/reg", "/oidc/session/end", "/oidc/request", "/oidc/token/introspection", "/oidc/"]) {
     assert.equal((await fetch(origin + route)).status, 404, route);
   }
-  assert.equal((await fetch(`${origin}/oidc/interaction/made-up`, { redirect: "manual", headers: { cookie: `${SESSION_COOKIE}=${sessions.create("jim")}` } })).headers.get("location"), "/");
+  assert.equal((await fetch(`${origin}/oidc/interaction/made-up`, { redirect: "manual", headers: { cookie: await signIn("jim") } })).headers.get("location"), "/");
 });
 
 test("the keys are private to this user account, and reused", () => {
@@ -220,7 +216,7 @@ test("the keys are private to this user account, and reused", () => {
 test("email addresses: set, shown to apps, removed, never shared", async () => {
   await users.setEmail("jim", "Jim@Example.com");
   const browser = new Browser();
-  browser.signIn("jim");
+  await browser.signIn("jim");
   assert.equal((await getClaims(browser)).email, "jim@example.com");
   await assert.rejects(users.setEmail("dani", "jim@example.com"), UserError);
   await assert.rejects(users.setEmail("dani", "not an address"), UserError);

@@ -7,7 +7,7 @@
 //   GET  /ca.crt                  the local certificate authority, so devices can trust HTTPS
 //   GET  /api/me                  you, and the apps you can open                (login required)
 //   GET  /api/server-status       how this computer is doing                    (admins only)
-//   /api/people, /api/invites     the admin page, and accepting an invite (src/people/people-routes.ts)
+//   /api/people, /api/invites, /api/password-resets   the admin page, and the links it makes (src/people)
 //   GET  /api/login-target?next=  where to go after signing in, checked so it's never another site
 //   /<app>/...                    a mounted app like /ai/, if you're allowed to open it
 //   /oidc/...                     signs people in to other apps with their home login (src/oidc)
@@ -25,8 +25,8 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type http from "node:http";
-import { buildClearedSessionCookie, buildSessionCookie, type Auth, type Identity } from "./auth/auth.ts";
-import { SESSION_TTL_MS } from "./auth/sessions.ts";
+import type { Auth, Identity } from "./auth/auth.ts";
+import { buildClearedSessionCookie, buildSessionCookie } from "./auth/session-cookie.ts";
 import type { UserStore } from "./auth/users.ts";
 import { canOpenApp } from "./auth/access.ts";
 import type { AppEntry } from "./apps.ts";
@@ -37,17 +37,19 @@ import { redirectTo, sendMessagePage } from "./http/pages.ts";
 import type { AuthStatus, LoginTarget, Me, ServerStatus } from "./http/protocol.ts";
 import { serveWebApp } from "./http/static-files.ts";
 import { isTokenRequest, type LoginService } from "./oidc/login-service.ts";
-import type { InviteStore } from "./people/invites.ts";
+import type { InviteLink, LinkStore, PasswordResetLink } from "./people/one-time-links.ts";
 import { createPeopleRoutes } from "./people/people-routes.ts";
 
 export type HomeOptions = {
   auth: Auth;
   users: UserStore;
-  invites: InviteStore;
+  invites: LinkStore<InviteLink>;
+  passwordResets: LinkStore<PasswordResetLink>;
   /**
-   * where invite links point, like "https://mac.local:4321"; null uses the address the admin is on
+   * where invite and password reset links point, like "https://mac.local:4321"; null uses the
+   * address the admin is on
    */
-  inviteOrigin: string | null;
+  linkOrigin: string | null;
   apps: AppEntry[];
   /**
    * IDs of apps that failed to start. Their tiles say so, and the rest of home keeps working.
@@ -83,10 +85,10 @@ function buildAuthStatus(requester: Identity): AuthStatus {
  * Makes the main port's request handler.
  */
 export function createHomeHandler(options: HomeOptions): http.RequestListener {
-  const { auth, users, invites, inviteOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
+  const { auth, users, invites, passwordResets, linkOrigin, apps, unavailableApps, loginService, readServerStatus, port, allowedHosts, secure, caFile, webFolder } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
 
-  const peopleRoutes = createPeopleRoutes({ auth, users, invites, inviteOrigin, apps, secure });
+  const peopleRoutes = createPeopleRoutes({ auth, users, invites, passwordResets, linkOrigin, apps, secure });
 
   function buildMe(requester: Identity): Me {
     const tiles = apps
@@ -132,7 +134,7 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
       return sendError(response, result.status, result.error);
     }
     console.log(`[auth] ${result.user} signed in from ${ip}`);
-    response.setHeader("set-cookie", buildSessionCookie(result.token, secure, SESSION_TTL_MS / 1000));
+    response.setHeader("set-cookie", buildSessionCookie(result.token, secure));
     const user = await users.get(result.user);
     sendJson(response, 200, { required: true, authenticated: true, user: result.user, admin: user?.admin ?? false } satisfies AuthStatus);
   }
@@ -167,7 +169,7 @@ export function createHomeHandler(options: HomeOptions): http.RequestListener {
     }
     if (route === "POST /api/login") return handleLogin(request, response);
     if (route === "POST /api/logout") {
-      auth.logout(cookies);
+      await auth.logout(cookies);
       response.setHeader("set-cookie", buildClearedSessionCookie(secure));
       return sendJson(response, 200, { required: await auth.required(), authenticated: false, user: null, admin: false } satisfies AuthStatus);
     }

@@ -6,15 +6,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { apps } from "./apps.ts";
+import { openAccountDatabase } from "./auth/account-database.ts";
 import { Auth } from "./auth/auth.ts";
-import { SessionStore } from "./auth/sessions.ts";
 import { UserStore } from "./auth/users.ts";
 import { config, projectRoot } from "./config.ts";
 import { createGatewayHandler } from "./gateway/gateway.ts";
 import { createHomeHandler } from "./home.ts";
 import type net from "node:net";
 import { getAllowedHostnames, getNetworkUrls, isLoopback } from "./http/hosts.ts";
-import { InviteStore } from "./people/invites.ts";
+import { INVITE_TTL_MS, LinkStore, PASSWORD_RESET_TTL_MS } from "./people/one-time-links.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
 import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
@@ -45,8 +45,12 @@ function loadTlsFiles(): TlsFiles | null {
 
 const tls = loadTlsFiles();
 const scheme = tls ? "https" : "http";
-const users = new UserStore(path.join(config.dataDir, "users.json"));
+const accounts = await openAccountDatabase(config.dataDir);
+const users = new UserStore(accounts);
 const userCount = await users.count();
+if (userCount === 0 && existsSync(path.join(config.dataDir, "users.json"))) {
+  exitWithError("Your accounts need to be copied to the new login first. Run: npm run user -- import");
+}
 
 if (!isLoopback(host)) {
   // Never open the server to the network unencrypted or without accounts.
@@ -64,11 +68,7 @@ if (!isLoopback(host)) {
   }
 }
 
-const auth = new Auth({
-  users,
-  sessions: new SessionStore(path.join(config.dataDir, "sessions.json")),
-  alwaysRequired: !isLoopback(host),
-});
+const auth = new Auth({ accounts, users, alwaysRequired: !isLoopback(host) });
 
 const mountedApps = apps.filter((app) => app.kind === "mounted");
 const unavailableApps = new Set<string>();
@@ -95,8 +95,9 @@ const server = createListener({
   onRequest: createHomeHandler({
     auth,
     users,
-    invites: new InviteStore(path.join(config.dataDir, "invites.json")),
-    inviteOrigin: tls && !isLoopback(host) ? homeOrigin : null,
+    invites: new LinkStore(path.join(config.dataDir, "invites.json"), INVITE_TTL_MS),
+    passwordResets: new LinkStore(path.join(config.dataDir, "password-resets.json"), PASSWORD_RESET_TTL_MS),
+    linkOrigin: tls && !isLoopback(host) ? homeOrigin : null,
     apps,
     unavailableApps,
     loginService,

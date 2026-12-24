@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AuthStatus, ChangePersonRequest, CreatedInvite, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
+import type { AuthStatus, ChangePersonRequest, CreatedLink, CreateInviteRequest, PeopleList } from "../../../src/http/protocol.ts";
 import { requestJson } from "../../shared/request";
 
 /**
@@ -9,7 +9,8 @@ export type PeopleActions = {
   changePerson: (username: string, change: ChangePersonRequest) => Promise<void>;
   removePerson: (username: string) => Promise<void>;
   signOutPerson: (username: string) => Promise<void>;
-  createInvite: (invite: CreateInviteRequest) => Promise<CreatedInvite>;
+  createPasswordReset: (username: string) => Promise<CreatedLink>;
+  createInvite: (invite: CreateInviteRequest) => Promise<CreatedLink>;
   cancelInvite: (id: string) => Promise<void>;
 };
 
@@ -50,9 +51,13 @@ export function usePeople(): { list: PeopleList | null; error: string | null; ac
     changePerson: (username, change) => updateList(getPersonPath(username), "POST", change),
     removePerson: (username) => updateList(getPersonPath(username), "DELETE"),
     signOutPerson: (username) => updateList(`${getPersonPath(username)}/sign-out`, "POST", {}),
+    createPasswordReset: async (username) => {
+      await updateList("/api/people"); // first, so someone who isn't an admin anymore goes home
+      return requestJson<CreatedLink>(`${getPersonPath(username)}/reset-password`, { method: "POST", body: "{}" });
+    },
     createInvite: async (invite) => {
       await updateList("/api/people"); // first, so someone who isn't an admin anymore goes home
-      const created = await requestJson<CreatedInvite>("/api/invites", { method: "POST", body: JSON.stringify(invite) });
+      const created = await requestJson<CreatedLink>("/api/invites", { method: "POST", body: JSON.stringify(invite) });
       await updateList("/api/people").catch(() => {}); // the link matters more than the list
       return created;
     },

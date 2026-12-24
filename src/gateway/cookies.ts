@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { SESSION_COOKIE } from "../auth/auth.ts";
+import { SESSION_COOKIE } from "../auth/session-cookie.ts";
 
 /**
  * Remembers which home login the app's own login belongs to.
