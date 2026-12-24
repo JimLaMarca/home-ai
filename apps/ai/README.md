@@ -5,10 +5,11 @@ scratch, without an agent framework.
 
 - `harness/` runs the conversation: it sends messages to the model, runs the tools it asks for, and
   writes a log.
-- `tools/` has one file per tool, served over MCP by `tools-server.ts`. To add one, see
-  `tools/index.ts`.
+- `tools/` has one file per tool. Most run in a separate program (`harness/tool-server.ts`), over MCP.
+- `jobs/` writes and sends texts on a schedule.
 - `api/` and `web/` are the web version. `cli.ts` is the terminal one (`npm run chat`).
-- `rules.md` holds your own instructions for the model, such as "look in Kitchen first".
+- `rules.example.md` has instructions for the model, such as "look in Kitchen first". Everyone's chats get them. To write
+  your own, copy it to `data/rules.md`, which stays out of git.
 
 ## Good to know
 
@@ -19,7 +20,7 @@ scratch, without an agent framework.
   text on a page could trick the AI into putting something private in one. Links you type in the chat open
   right away. For any other, like one from a sheet, you see the full address first.
 - **Tools only reach what you list.** The sheets, Reminders lists and folder it can use are set in
-  `.env`.
+  `.env`. Only admins can have it read files and sheets.
 - **"How's the server doing?"** works for admins only (`check_server`). It runs a few fixed commands
   and can't change anything.
 - **Stop** cancels whatever it's working on, even from a page opened partway through. An approval
@@ -34,6 +35,17 @@ scratch, without an agent framework.
   open Family Hub get those tools. The AI can read the list and add to it, but can't check off or delete
   anything.
 
+## Add a tool
+
+Copy `tools/get-time.ts` and add yours to `tools/index.ts`. Everything about a tool is in that one place:
+
+- `access` says who gets it: everyone, admins, or people who can open an app. It's required.
+- `changesThings: true` makes it wait for the user's OK. Give it a `title` too, which is the question on the card, and a
+  `preview` to show exactly what would change, like in `tools/edit-recipe.ts`.
+- `jobLabel` lets jobs use it. Only for tools that read.
+
+`test/tools/access.test.ts` lists who gets what, so add yours there as well.
+
 ## Using Kitchen
 
 Connect it once, as described in the [Kitchen README](../kitchen/README.md#letting-the-ai-use-kitchen).
@@ -45,12 +57,6 @@ Then you can say things like:
 - "Add this recipe to my dinners: <link>"
 - "Swap the heavy cream for yogurt in Butter Chicken"
 
-A tool that changes something needs a `title`, which is the question on its card. To show exactly what
-would change, add a preview tool too, like in `tools/edit-recipe.ts`.
-
-A new tool that uses Kitchen needs `_meta: KITCHEN_TOOL` (`tools/shared/mealie.ts`), or everyone who can
-open the AI gets it.
-
 ## Using Family Hub
 
 It needs no setup. Say things like:
@@ -58,8 +64,6 @@ It needs no setup. Say things like:
 - "Add wash the car to my to-dos"
 - "Add pay the electric bill to Dani's to-dos"
 - "What's on the to-do list?"
-
-A new tool that uses Family Hub needs `_meta: FAMILY_HUB_TOOL` (`tools/shared/family-hub.ts`).
 
 ## Your calendar
 
@@ -70,9 +74,8 @@ open Family Hub can ask about it. Try:
 - "Any conflicts this week?"
 - "When's the next dentist appointment?"
 
-If you added your own calendar, the AI reads that too, and so do jobs that text only you. Jobs match people by name:
-"Jim" in `HOME_AI_TEXT_PEOPLE` is the account `jim`. A text to several people only uses calendars that everyone can
-see on Family Hub.
+If you added your own calendar, the AI reads that too, and so do jobs that text only you, once your phone number is on
+the People page. A text to several people only uses calendars that everyone can see on Family Hub.
 
 ## Weather and house temperature
 
@@ -91,8 +94,9 @@ conflicts, to-dos, the weather, severe weather alerts, room temperatures, Kitche
 
 There are no jobs to start with. To set one up:
 
-1. Add yourself to `.env`, like `HOME_AI_TEXT_PEOPLE=Jim=207-555-0123`. Only people listed there can get texts.
-2. Restart home-ai, then press **Add job** in the **Jobs** tab, or ask the AI for one. For a weekly briefing, pick
+1. On the **People** page, edit yourself and add your phone number. Only people with a number there, or in
+   `HOME_AI_TEXT_PEOPLE` in `.env`, can get texts.
+2. Press **Add job** in the **Jobs** tab, or ask the AI for one. For a weekly briefing, pick
    Monday at 7 AM and use instructions like these:
 
    ```text

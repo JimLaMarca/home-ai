@@ -295,7 +295,7 @@ test("signing out at home, or losing access, locks the app right away", async ()
   assert.equal((await send("/", { headers: { cookie } })).status, 200);
   await users.setApps("dani", []);
   assert.equal((await send("/", { headers: { cookie } })).status, 403);
-  auth.logout(cookie);
+  await auth.logout(cookie);
   assert.equal((await send("/", { headers: { cookie } })).status, 401);
 });
 

@@ -8,7 +8,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { config } from "../../config.ts";
 import { callModel, RunnerDownError, type Message, type ModelSettings } from "../../harness/model-client.ts";
 import { toOpenAiMessages } from "../../harness/openai.ts";
-import { ToolRegistry } from "../../harness/registry.ts";
+import { type Tool, ToolRegistry } from "../../harness/registry.ts";
 import { ChatSession } from "../../harness/session.ts";
 
 type PretendReply = { status?: number; body: unknown };
@@ -174,5 +174,44 @@ test("a second crash gives a clear message, and the chat still works afterwards"
   await assert.rejects(session.ask("lost question"), /out of memory.*Close some apps/);
   assert.equal(await session.ask("hi"), "hello");
   assert.doesNotMatch(JSON.stringify(received.at(-1)!.body.messages), /lost question/);
+  session.close();
+});
+
+/**
+ * The pretend model asks for this tool every time.
+ */
+const toolCall: PretendReply = {
+  body: {
+    message: { role: "assistant", content: "", tool_calls: [{ function: { name: "look_up", arguments: {} } }] },
+    done_reason: "stop",
+  },
+};
+
+function makeLookUpTool(call: Tool["call"]): ToolRegistry {
+  const tool = { name: "look_up", description: "", access: "everyone", needsApproval: false, inputSchema: {} } as const;
+  return new ToolRegistry().with([{ ...tool, call }]);
+}
+
+test("the model hears about a tool that fails or takes too long, and can still answer", async () => {
+  const failures: [Tool["call"], RegExp][] = [
+    [() => Promise.reject(new Error("it broke, for this test")), /it broke, for this test/],
+    [() => new Promise(() => {}), /time/i],
+  ];
+  for (const [call, expected] of failures) {
+    [replies, received] = [[toolCall, ollamaAnswer], []];
+    const tools = makeLookUpTool(call);
+    const session = new ChatSession(tools, { ...config, logDir, toolTimeoutMs: 50, model: makeSettings("ollama") });
+    assert.equal(await session.ask("hi", {}, tools), "hello");
+    assert.match(received[1]!.body.messages.at(-1).content, expected);
+    session.close();
+  }
+});
+
+test("a model that keeps calling tools gets stopped", async () => {
+  replies = Array.from({ length: 10 }, () => structuredClone(toolCall));
+  const tools = makeLookUpTool(async () => ({ ok: true, text: "found" }));
+  const session = new ChatSession(tools, { ...config, logDir, maxTurns: 3, model: makeSettings("ollama") });
+  await assert.rejects(session.ask("hi", {}, tools), /Stopped after 3 turns/);
+  assert.equal(received.length, 3);
   session.close();
 });

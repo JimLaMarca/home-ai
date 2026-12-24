@@ -149,11 +149,22 @@ async function callTool(name: string, args: Record<string, unknown>, options: Ag
   const { registry, runSignal, toolTimeoutMs } = options;
   try {
     const timeout = AbortSignal.timeout(registry.getTimeoutMs(name) ?? toolTimeoutMs);
-    return await registry.callTool(name, args, AbortSignal.any([runSignal, timeout]));
+    const signal = AbortSignal.any([runSignal, timeout]);
+    return await Promise.race([registry.callTool(name, args, signal), failWhenAborted(signal)]);
   } catch (error) {
     runSignal.throwIfAborted();
     return { ok: false, text: `Tool "${name}" failed: ${describeError(error)}` };
   }
+}
+
+/**
+ * Stops the wait for a tool that doesn't watch the signal itself.
+ */
+function failWhenAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
 }
 
 /**

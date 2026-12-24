@@ -3,9 +3,9 @@ import type { CalendarEvent } from "./calendar-event.ts";
 
 /**
  * How many dates to work out for all repeating events together, so one calendar can't keep home-ai busy. That's
- * about a second of work, and enough for 40 events that repeated every day for 10 years.
+ * under a second of work, and enough for 16 events that repeated every day for 10 years.
  */
-const MAX_REPEATS = 150_000;
+const MAX_REPEATS = 60_000;
 const MAX_EVENTS = 10_000;
 
 /**
