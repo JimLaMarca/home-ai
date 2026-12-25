@@ -63,6 +63,8 @@ export function createAiApp({ calendars, users, readServerStatus }: AiAppOptions
       describe: () =>
         `model ${config.model.name} · tools: ${toolServer?.registry.listToolNames().join(", ") ?? "none"}`,
 
+      isBusy: () => Boolean(api?.hasOpenChats() || jobs?.isBusy),
+
       async stop() {
         jobs?.stop();
         api?.closeAll();

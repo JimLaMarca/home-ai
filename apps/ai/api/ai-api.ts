@@ -22,7 +22,7 @@ export type AiApiOptions = {
 /**
  * Everything the AI answers under /ai/api. Home has already checked who's asking, and that they may open the AI.
  *
- * @returns the routes, and closeAll to end every chat
+ * @returns the routes, closeAll to end every chat, and hasOpenChats
  */
 export function createAiApi({ tools, calendars, config, jobEditor }: AiApiOptions) {
   const chats = new Chats({ tools, calendars, config });
@@ -30,7 +30,7 @@ export function createAiApi({ tools, calendars, config, jobEditor }: AiApiOption
     .route("/", createChatRoutes(chats, config))
     .route("/", createLogRoutes(chats, config))
     .route("/jobs", createJobRoutes(jobEditor));
-  return { routes, closeAll: () => chats.closeAll() };
+  return { routes, closeAll: () => chats.closeAll(), hasOpenChats: () => chats.hasOpen() };
 }
 
 export type AiRoutes = ReturnType<typeof createAiApi>["routes"];

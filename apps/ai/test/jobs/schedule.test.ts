@@ -55,6 +55,7 @@ async function checkAt(time: Date): Promise<void> {
     listPeople: listSamplePeople,
     getNow: () => now,
     write: async (job) => {
+      assert.equal(scheduler.isBusy, true, "an update waits for this");
       written.push(job);
       if (!modelWorks) throw new Error("the model is off, for this test");
       return { text: "the message", pages: { "example.com": { readAt: now.getTime(), lines: ["a"] } } };
@@ -66,6 +67,7 @@ async function checkAt(time: Date): Promise<void> {
     },
   });
   await scheduler.check();
+  assert.equal(scheduler.isBusy, false);
 }
 
 test("the briefing goes out once, on Monday at 7", async () => {

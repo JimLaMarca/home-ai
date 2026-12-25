@@ -44,7 +44,12 @@ export function makeHomeOptions({ folder, ...needed }: NeededOptions, changes: P
  * A pretend app inside home.
  */
 export function makeMountedApp(id: string): MountedAppEntry {
-  const app = { start: async () => makeAppRoutes(id), stop: async () => {}, describe: () => id };
+  const app = {
+    start: async () => makeAppRoutes(id),
+    stop: async () => {},
+    describe: () => id,
+    isBusy: () => false,
+  };
   return { id, name: id.toUpperCase(), description: `the ${id} app`, href: `/${id}/`, kind: "mounted", app };
 }
 

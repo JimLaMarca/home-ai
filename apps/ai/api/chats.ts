@@ -82,6 +82,14 @@ export class Chats {
   }
 
   /**
+   * Whether anyone has a chat that would be lost if the server stopped. A chat ends by itself after a while
+   * without a message.
+   */
+  hasOpen(): boolean {
+    return [...this.#sessions.values()].some((session) => !session.ended);
+  }
+
+  /**
    * The tools this person may use in a chat. Checked for every message, so a change to someone's apps counts
    * right away. In a Haiku chat, it's only the ones that are switched on.
    *

@@ -55,6 +55,17 @@ Family Hub.
 
 Settings go in `.env`. Copy `.env.example` to start; it explains each one.
 
+**Updates can install themselves.** With `HOME_AI_AUTO_UPDATE=on`, `npm start` looks for new commits on GitHub's `main`
+branch every 5 minutes. It builds a new version next to the running one, waits until nobody has a chat open (a chat
+ends 30 minutes after its last message), and then restarts only home-ai, which takes a few seconds. Kitchen and Family
+Hub keep running unless the update changes them.
+
+- It only installs versions whose GitHub checks passed. If one doesn't start here, or crashes in its first
+  minute, the old one comes back.
+- It leaves the folder alone when it isn't on `main`, or has changes or commits of its own.
+- Whoever can change `main` can run code on this computer, so protect that GitHub account with two-factor sign-in.
+- A change to `.env`, or to `npm start` itself, still needs a restart by hand.
+
 To use the server from other devices, set `HOME_AI_HOST=0.0.0.0`, then install the certificate from
 `https://<this computer>.local:4321/ca.crt` once on each device.
 

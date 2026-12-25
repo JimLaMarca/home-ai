@@ -1,5 +1,5 @@
 // `npm start` and `npm run dev`: runs home-ai, Kitchen and Family Hub together, and stops them all on
-// Ctrl+C. `npm start` also runs the Cloudflare Tunnel, if there is one.
+// Ctrl+C. `npm start` also runs the Cloudflare Tunnel, if there is one, and installs updates if they're on.
 //
 // Kitchen and Family Hub need a container manager (OrbStack, Docker Desktop or Colima) that's already
 // running. Without one, home-ai still starts, just without them.
@@ -10,9 +10,16 @@ import net from "node:net";
 import path from "node:path";
 import { describeApps } from "../src/apps.ts";
 import { config, projectRoot } from "../src/config.ts";
+import { runGit } from "./git.ts";
+import { getGitHubName, hasPassedChecks } from "./github-checks.ts";
+import { HomeServer } from "./home-server.ts";
+import { runWithUpdates } from "./run-with-updates.ts";
 import { startTunnel } from "./tunnel.ts";
+import { Updater } from "./updater.ts";
 
 const DOCKER_CHECK_MS = 10_000;
+const UPDATE_CHECK_MS = 5 * 60_000;
+const UPDATE_TRIAL_MS = 60_000;
 const isDevelopment = process.argv[2] === "dev";
 
 type ContainerApp = { name: string; script: string; stopCommand: string };
@@ -24,7 +31,7 @@ const containerApps: ContainerApp[] = describeApps().flatMap(({ id, name, kind, 
 );
 
 let isStopping = false;
-let homeServer: ChildProcess | null = null;
+let homeServer: HomeServer | null = null;
 
 /**
  * Waits for a program to finish.
@@ -38,8 +45,14 @@ function waitForExit(child: ChildProcess): Promise<number> {
   });
 }
 
-function runNode(args: string[]): ChildProcess {
-  return spawn(process.execPath, args, { cwd: projectRoot, stdio: "inherit" });
+/**
+ * Runs an npm command, and shows what it prints.
+ *
+ * @throws if it fails
+ */
+async function runNpm(folder: string, ...args: string[]): Promise<void> {
+  const exitCode = await waitForExit(spawn("npm", args, { cwd: folder, stdio: "inherit" }));
+  if (exitCode !== 0) throw new Error(`npm ${args[0]} failed`);
 }
 
 /**
@@ -118,17 +131,51 @@ async function stopContainerApps(started: ContainerApp[]): Promise<void> {
   if (stillRunning.length === 0) console.log("Everything is stopped.");
 }
 
-/**
- * Runs home-ai until it's stopped.
- *
- * @returns its exit code
- */
-async function runHomeServer(): Promise<number> {
+function startHomeServer(): HomeServer {
   // It reads .env again, since Kitchen's first start adds a secret there.
-  homeServer = runNode(
-    isDevelopment ? ["--env-file-if-exists=.env", "scripts/dev.ts"] : ["--env-file-if-exists=.env", "src/server.ts"],
+  homeServer = new HomeServer(["--env-file-if-exists=.env", isDevelopment ? "scripts/dev.ts" : "src/server.ts"]);
+  return homeServer;
+}
+
+/**
+ * Starts the apps in containers again after an update, but only the ones it changed.
+ */
+async function restartChangedApps(changedFiles: string[]): Promise<void> {
+  for (const app of startedApps) {
+    const folders = [`${path.dirname(path.relative(projectRoot, app.script))}/`, "src/containers/"];
+    if (isStopping || !changedFiles.some((file) => folders.some((folder) => file.startsWith(folder)))) continue;
+    console.log(`[update] Restarting ${app.name}…`);
+    await runComposeScript(app, "up", { stdio: "inherit" });
+  }
+}
+
+/**
+ * Gets ready to install updates, if that's turned on.
+ *
+ * @param runningCommit the version that was just built
+ * @returns null when updates are off
+ */
+async function createUpdater(runningCommit: string | null): Promise<Updater | null> {
+  if (!config.updatesEnabled || isDevelopment) return null;
+  const githubName = getGitHubName(await runGit(projectRoot, "config", "--get", "remote.origin.url").catch(() => ""));
+  if (!runningCommit || !githubName) {
+    console.log("\nUpdates are off. They need this folder to be a git clone from GitHub.\n");
+    return null;
+  }
+  const updater = new Updater(
+    {
+      folder: projectRoot,
+      hasPassedChecks: (commit) => hasPassedChecks(githubName, commit),
+      build: async (folder) => {
+        await runNpm(folder, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--silent");
+        await runNpm(folder, "run", "build", "--silent");
+      },
+    },
+    runningCommit,
   );
-  return waitForExit(homeServer);
+  await updater.cleanUp().catch(() => {}); // in case the last run stopped halfway
+  console.log("Updates are on: new versions install by themselves.");
+  return updater;
 }
 
 // Ctrl+C and closing the window reach home-ai by themselves. All that's left is to not quit
@@ -140,7 +187,7 @@ for (const signal of ["SIGINT", "SIGHUP"] as const) {
 }
 process.on("SIGTERM", () => {
   isStopping = true;
-  homeServer?.kill("SIGTERM");
+  void homeServer?.stop();
 });
 // Printing to a window that's gone fails, and that shouldn't stop the cleanup.
 process.stdout.on("error", () => {});
@@ -150,6 +197,7 @@ if (await isAlreadyRunning()) {
   console.error(`Something is already using port ${config.webPort}. Is home-ai already running?`);
   process.exit(1);
 }
+const runningCommit = await runGit(projectRoot, "rev-parse", "HEAD").catch(() => null);
 if (!isDevelopment) {
   const buildExitCode = await waitForExit(
     spawn("npm", ["run", "build", "--silent"], { cwd: projectRoot, stdio: "inherit" }),
@@ -158,7 +206,17 @@ if (!isDevelopment) {
 }
 const startedApps = isStopping ? [] : await startContainerApps();
 const tunnel = config.tunnelId && !isDevelopment && !isStopping ? startTunnel() : null;
-const exitCode = isStopping ? 0 : await runHomeServer();
+const updater = await createUpdater(runningCommit);
+const exitCode = isStopping
+  ? 0
+  : await runWithUpdates({
+      startServer: startHomeServer,
+      updater,
+      restartChangedApps,
+      isStopping: () => isStopping,
+      checkEveryMs: UPDATE_CHECK_MS,
+      trialMs: UPDATE_TRIAL_MS,
+    });
 tunnel?.kill();
 if (startedApps.length > 0) await stopContainerApps(startedApps);
 process.exit(exitCode);

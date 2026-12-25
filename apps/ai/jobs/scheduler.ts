@@ -42,6 +42,13 @@ export class Scheduler {
     this.#timer = setInterval(() => void this.check(), CHECK_EVERY_MS);
   }
 
+  /**
+   * Whether it's writing or sending a message right now.
+   */
+  get isBusy(): boolean {
+    return this.#isChecking;
+  }
+
   stop(): void {
     clearInterval(this.#timer);
   }
