@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type net from "node:net";
 import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import type { Hono } from "hono";
 import { createApps } from "./apps.ts";
 import { openAccountDatabase } from "./auth/account-database.ts";
@@ -21,9 +22,12 @@ import { createLoginService } from "./oidc/login-service.ts";
 import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
 import { listContainerApps } from "./server-status/services.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
+import { type ReadyMessage, STOP_WHEN_FREE } from "./updates/messages.ts";
 
 // Starts the home server: checks it's safe to open, starts the apps, and listens.
 const { webHost: host, webPort: port, publicPort, publicHost, behindProxy } = config;
+
+const FREE_CHECK_MS = 2000;
 
 /**
  * Prints a startup problem and stops the server.
@@ -247,6 +251,20 @@ async function shutdown(): Promise<void> {
   await stopApps();
   process.exit(0);
 }
+
+/**
+ * Stops once nobody is using the apps, so an update never interrupts an answer or loses a chat.
+ */
+async function shutDownWhenFree(): Promise<void> {
+  while (mountedApps.some(({ app }) => app.isBusy())) await wait(FREE_CHECK_MS);
+  await shutdown();
+}
+
+// `npm start` runs this and listens. Started any other way, there's nobody to tell.
+process.on("message", (message) => {
+  if (message === STOP_WHEN_FREE) void shutDownWhenFree();
+});
+process.send?.({ ready: true, brokenApps: [...unavailableApps] } satisfies ReadyMessage);
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 process.on("SIGHUP", shutdown); // the terminal window was closed

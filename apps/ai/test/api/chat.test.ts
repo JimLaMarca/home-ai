@@ -289,13 +289,16 @@ test("a chat only ends after a quiet while, and then the next message starts a n
     await chat("dani", "still here");
   }
   assert.equal((await readStatus("dani")).runId, runId, "each message starts the clock over");
+  assert.equal(api.hasOpenChats(), true, "so an update waits");
   await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(api.hasOpenChats(), false);
   assert.equal((await chat("dani", "back again"))[0]!.type, "info");
   assert.notEqual((await readStatus("dani")).runId, runId);
 });
 
 test("just opening the page doesn't start a chat", async () => {
   assert.equal((await readStatus("dani")).runId, null);
+  assert.equal(api.hasOpenChats(), false);
   await readLogs("dani");
   await send("dani", "POST", "/new");
   assert.ok(!existsSync(path.join(folder, "logs")) || readdirSync(path.join(folder, "logs")).length === 0);

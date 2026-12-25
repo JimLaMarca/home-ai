@@ -16,5 +16,9 @@ export type MountedApp = {
    * one line for the startup message
    */
   describe(): string;
+  /**
+   * Whether stopping now would interrupt someone. An update waits until it's false.
+   */
+  isBusy(): boolean;
   stop(): Promise<void>;
 };

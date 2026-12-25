@@ -2,6 +2,7 @@ node_modules/
 /logs/
 .DS_Store
 /dist/
+/.update/
 .env
 /data/
 /certs/
