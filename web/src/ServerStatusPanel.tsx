@@ -60,7 +60,11 @@ function describeServices(status: ServerStatus): string {
     return `${service.name} ${service.running ? `running${memoryNote}` : "not running"}`;
   });
   const models = status.loadedModels.map((model) => `${model} loaded`);
-  return [...services, ...models, `Up for ${formatUptime(status.uptimeSec)}`].join(" · ");
+  const uptimes = [
+    `home-ai up for ${formatUptime(status.homeUptimeSec)}`,
+    `Mac up for ${formatUptime(status.macUptimeSec)}`,
+  ];
+  return [...services, ...models, ...uptimes].join(" · ");
 }
 
 /**

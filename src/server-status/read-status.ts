@@ -27,7 +27,8 @@ export async function readServerStatus(ollamaUrl: string, containerApps: Contain
   ]);
   const readings = {
     checkedAt: new Date().toISOString(),
-    uptimeSec: Math.round(os.uptime()),
+    homeUptimeSec: Math.round(process.uptime()),
+    macUptimeSec: Math.round(os.uptime()),
     cpu,
     memory,
     disk,

@@ -97,7 +97,8 @@ export type ErrorResponse = { error: string };
  */
 export type ServerStatus = {
   checkedAt: string; // ISO 8601
-  uptimeSec: number;
+  homeUptimeSec: number; // since home-ai was started
+  macUptimeSec: number; // since the Mac was last restarted
   /**
    * Anything that needs attention. Empty when all is well.
    */

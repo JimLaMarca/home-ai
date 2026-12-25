@@ -11,7 +11,8 @@ import { getOllamaMemory, parseDockerMemory, readContainerApp, readOllama } from
 const GB = 1024 ** 3;
 const healthy: ServerStatus = {
   checkedAt: "2026-12-21T17:00:00.000Z",
-  uptimeSec: 90_000,
+  homeUptimeSec: 7200,
+  macUptimeSec: 90_000,
   problems: [],
   cpu: { busyPercent: 20, load15MinPercent: 31, cores: 10 },
   memory: { usedBytes: 12 * GB, totalBytes: 32 * GB, pressure: "normal", swapUsedBytes: 0 },
@@ -109,6 +110,7 @@ test("the AI gets words and rounded sizes, not bytes", () => {
   assert.match(described, /12\.0 GB of 32\.0 GB used/);
   assert.match(described, /417 GB free of 994 GB/);
   assert.match(described, /biggestAiModelItCanRun":"about 21\.3 GB/);
+  assert.match(described, /"homeAiUpFor":"2 hours","macUpFor":"1 day"/);
   assert.doesNotMatch(described, /\d{7}/);
   assert.equal(formatUptime(90_000), "1 day");
   assert.equal(formatUptime(7200), "2 hours");

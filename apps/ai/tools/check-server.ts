@@ -59,7 +59,8 @@ export function describeStatus(status: ServerStatus): Record<string, unknown> {
     battery: battery
       ? `${battery.percent}%, ${battery.pluggedIn ? "plugged in" : "not plugged in"}`
       : "no battery found",
-    upFor: formatUptime(status.uptimeSec),
+    homeAiUpFor: formatUptime(status.homeUptimeSec),
+    macUpFor: formatUptime(status.macUptimeSec),
     services: status.services.map((service) => {
       const memoryNote = service.memoryBytes ? `, using ${formatMemory(service.memoryBytes)} of memory` : "";
       return `${service.name}: ${service.running ? `running${memoryNote}` : "not answering"}`;
