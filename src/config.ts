@@ -112,6 +112,10 @@ export const config = {
   // "on" makes `npm start` install new versions from the main branch on GitHub by itself.
   updatesEnabled: process.env.HOME_AI_AUTO_UPDATE === "on",
 
+  // Folders for the nightly backup: one on a drive, and one that syncs somewhere else, like iCloud Drive. "" for none.
+  driveBackupFolder: (process.env.HOME_AI_DRIVE_BACKUPS ?? "").trim(),
+  cloudBackupFolder: (process.env.HOME_AI_CLOUD_BACKUPS ?? "").trim(),
+
   // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
   // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your
   // domain later. HOME_AI_TLS=off forces plain HTTP (only allowed for local-only use).

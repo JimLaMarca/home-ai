@@ -9,7 +9,7 @@ import { addSharedCalendars, CALENDAR_PATHS } from "./shared-calendars.ts";
  * only one.
  */
 export function createFamilyHubApp({ calendars }: { calendars: PersonalCalendars }): ExternalAppEntry {
-  const { port, address, url } = familyHubConfig;
+  const { port, address, url, dataFolder } = familyHubConfig;
   return {
     id: "family-hub",
     name: "Family Hub",
@@ -23,6 +23,7 @@ export function createFamilyHubApp({ calendars }: { calendars: PersonalCalendars
         name: "family-hub",
         checkPath: "/api/version",
         composeScript: path.join(import.meta.dirname, "compose.ts"),
+        data: { folder: dataFolder, mountedAt: "/data" },
       },
       topBarSelector: ".topbar",
       topBarLink: {

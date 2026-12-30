@@ -24,6 +24,8 @@
     "family-hub:up": "node --env-file-if-exists=.env apps/family-hub/compose.ts up",
     "family-hub:down": "node --env-file-if-exists=.env apps/family-hub/compose.ts down",
     "jobs": "node --env-file-if-exists=.env apps/ai/jobs/cli.ts",
+    "backup": "node --env-file-if-exists=.env scripts/backup.ts",
+    "restore": "node --env-file-if-exists=.env scripts/restore.ts",
     "user": "node --env-file-if-exists=.env scripts/user.ts",
     "typecheck": "tsc && tsc -p web && tsc -p apps/ai/web",
     "test": "node --test \"test/**/*.test.ts\" \"apps/*/test/**/*.test.ts\"",

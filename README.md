@@ -144,8 +144,33 @@ npm run user -- passwd <name>   # choose a new password
 npm run user -- link <name>     # make a link for setting up Face ID
 ```
 
-To back up the accounts, stop the server and copy `data/`. Keep the copy private: `auth.db` and
-`auth.key` together are enough to sign in as anyone.
+## Backups
+
+Every night at 3, home-ai can put everything it knows in one locked file: accounts, jobs, calendar links, Kitchen,
+Family Hub and `.env`. Nothing has to stop for it. Pick where they go in `.env`, one place or both:
+
+```bash
+HOME_AI_DRIVE_BACKUPS="/Volumes/My Drive/home-ai backups"
+HOME_AI_CLOUD_BACKUPS="/Users/me/Library/Mobile Documents/com~apple~CloudDocs/home-ai backups"
+```
+
+- **Save the key.** The first backup makes `data/backup.key`. Put what's in it in your password manager. Without it,
+  nobody can open the backups, and that includes you.
+- **It keeps** the last 14, and the first of each month for a year.
+- **If something's wrong**, like a drive that isn't plugged in, admins see it on the home page. It tries again every 10
+  minutes. If the Mac was off at 3, it makes the backup once home-ai is back.
+- **Not in it:** the chat logs in `logs/`, the folder with files for the AI (`HOME_AI_DOCS`), the AI models, and `certs/`.
+
+macOS may ask if your terminal can use the drive or iCloud Drive the first time. Say yes, or it can't save there.
+
+| Command                     | What it does                            |
+| --------------------------- | --------------------------------------- |
+| `npm run backup`            | Makes one now. home-ai can keep running |
+| `npm run restore -- <file>` | Puts one back. Stop home-ai first       |
+
+To move to a new Mac, get the code, run `npm install`, and restore the newest file. It asks for the key. Then run
+`npm run cert` if you use it, and `npm start`. If there was something here already, restoring moves it to
+`before-restore/`. That isn't locked, so delete it once everything works.
 
 ## Your own calendar
 
@@ -195,7 +220,7 @@ Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
      which are only reached by people who may open the app. `apps/ai/index.ts` is an example.
    - **As its own server:** return an `ExternalAppEntry`, with its port and address. `apps/kitchen/index.ts` is an
      example, and `apps/family-hub/index.ts` is one without accounts. If it runs in a container, fill in `container`,
-     and `npm start` and the server status include it.
+     and `npm start`, the server status and the nightly backup include it.
 2. Add it to the list in `src/apps.ts`.
 3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the
    `build` and `typecheck` scripts and to `scripts/dev.ts`.

@@ -5,6 +5,7 @@ node_modules/
 /.update/
 .env
 /data/
+/before-restore/
 /certs/
 
 # Local notes, copies of the code and settings for Claude

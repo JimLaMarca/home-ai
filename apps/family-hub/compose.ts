@@ -3,7 +3,6 @@
 //   npm run family-hub:down      (your to-dos stay in data/family-hub)
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { config, roundLocation } from "../../src/config.ts";
 import { readComposeAction, runCompose } from "../../src/containers/run-compose.ts";
 import { familyHubConfig } from "./config.ts";
@@ -11,9 +10,7 @@ import { buildHubSettings } from "./hub-settings.ts";
 
 const action = readComposeAction("family-hub");
 
-const folder = path.resolve(config.dataDir, "family-hub");
-const settingsFile = path.join(folder, "config.json");
-const hubDataFolder = path.join(folder, "data");
+const { settingsFile, dataFolder } = familyHubConfig;
 
 let weatherLocation = "";
 try {
@@ -29,7 +26,7 @@ const hasRooms = familyHubConfig.goveeKey !== "";
  * account can open the file.
  */
 function saveHubSettings(): void {
-  mkdirSync(hubDataFolder, { recursive: true, mode: 0o700 });
+  mkdirSync(dataFolder, { recursive: true, mode: 0o700 });
   const { calendarLink } = familyHubConfig;
   writeFileSync(settingsFile, buildHubSettings({ calendarLink, hasWeather, hasRooms }), { mode: 0o600 });
   chmodSync(settingsFile, 0o600); // mode above only counts for a new file
@@ -54,7 +51,7 @@ runCompose({
   profiles: hasWeather || hasRooms || action === "down" ? ["feeds"] : [],
   env: {
     FAMILY_HUB_SETTINGS: settingsFile,
-    FAMILY_HUB_DATA: hubDataFolder,
+    FAMILY_HUB_DATA: dataFolder,
     FAMILY_HUB_UID: String(process.getuid!()), // files it writes belong to you
     FAMILY_HUB_GID: String(process.getgid!()),
     FAMILY_HUB_HOST: new URL(familyHubConfig.address).hostname,

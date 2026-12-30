@@ -9,7 +9,7 @@ const BUSY_LOAD_PERCENT = 100;
  * they always agree on what counts as a problem.
  */
 export function findProblems(status: Omit<ServerStatus, "problems">): ServerProblem[] {
-  const { cpu, memory, disk, battery, services } = status;
+  const { cpu, memory, disk, battery, services, backups } = status;
   const problems: ServerProblem[] = [];
   const add = (about: ServerProblem["about"], message: string) => problems.push({ about, message });
   for (const service of services) {
@@ -28,6 +28,9 @@ export function findProblems(status: Omit<ServerStatus, "problems">): ServerProb
       "battery",
       `It's running on battery, at ${battery.percent}%.${isLow ? " Plug it in soon, or the server will go off." : ""}`,
     );
+  }
+  for (const { name, problem } of backups) {
+    if (problem) add("backups", `The backup to ${name} isn't working. ${problem}`);
   }
   return problems;
 }

@@ -46,8 +46,8 @@ Run it again any time to replace the token. To disconnect the AI, delete the acc
 
 ## Backups
 
-Everything is in `data/kitchen/`, including the photos. To back it up, stop Kitchen first so the
-database isn't being written to:
+Everything is in `data/kitchen/`, including the photos. home-ai's [nightly backup](../../README.md#backups) has it. To
+make a copy by hand, stop Kitchen first so the database isn't being written to:
 
 ```bash
 npm run kitchen:down

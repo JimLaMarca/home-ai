@@ -1,5 +1,5 @@
 import os from "node:os";
-import type { AppUsage, ServerStatus } from "../http/protocol.ts";
+import type { AppUsage, BackupStatus, ServerStatus } from "../http/protocol.ts";
 import { findProblems } from "./find-problems.ts";
 import { readAppUsage, readBattery, readCpu, readDisk, readMemory } from "./mac-readings.ts";
 import { type ContainerApp, getOllamaMemory, readContainerApp, readOllama } from "./services.ts";
@@ -15,7 +15,11 @@ function getTopApps(apps: AppUsage[], key: "memoryBytes" | "cpuPercent"): AppUsa
  * Takes a second or two, since it watches the CPU for a moment. One reading failing doesn't stop
  * the others.
  */
-export async function readServerStatus(ollamaUrl: string, containerApps: ContainerApp[]): Promise<ServerStatus> {
+export async function readServerStatus(
+  ollamaUrl: string,
+  containerApps: ContainerApp[],
+  backups: BackupStatus[] = [],
+): Promise<ServerStatus> {
   const [cpu, memory, disk, battery, apps, ollama, services] = await Promise.all([
     readCpu(),
     readMemory().catch(() => null),
@@ -34,6 +38,7 @@ export async function readServerStatus(ollamaUrl: string, containerApps: Contain
     disk,
     battery,
     services: [{ ...ollama.service, memoryBytes: getOllamaMemory(apps) }, ...services],
+    backups,
     loadedModels: ollama.loadedModels,
     topByMemory: getTopApps(apps, "memoryBytes"),
     topByCpu: getTopApps(apps, "cpuPercent"),
