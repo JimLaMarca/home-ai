@@ -95,9 +95,11 @@ test("problems are only what needs attention", () => {
     [],
     "a missing reading isn't a problem",
   );
+  const manyTinyTasks = { ...healthy.cpu, busyPercent: 25, load15MinPercent: 140 };
+  assert.deepEqual(findProblems({ ...healthy, cpu: manyTinyTasks }), [], "a long line doesn't mean it's busy");
   const problems = findProblems({
     ...healthy,
-    cpu: { ...healthy.cpu, load15MinPercent: 140 },
+    cpu: { ...healthy.cpu, busyPercent: 95, load15MinPercent: 140 },
     memory: { ...healthy.memory!, pressure: "critical" },
     disk: { freeBytes: 9e9, totalBytes: 994e9 },
     battery: { percent: 12, pluggedIn: false },

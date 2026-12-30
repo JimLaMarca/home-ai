@@ -107,7 +107,7 @@ export type ServerStatus = {
     busyPercent: number; // of the whole computer, right now
     /**
      * Work waiting for the CPU over the last 15 minutes, compared to what it can do at once.
-     * Over 100 means things are waiting their turn.
+     * Over 100 means things are waiting their turn, which is only a problem when the CPU is busy too.
      */
     load15MinPercent: number;
     cores: number;

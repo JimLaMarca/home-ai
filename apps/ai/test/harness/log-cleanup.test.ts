@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { deleteOldLogs } from "../../harness/log-cleanup.ts";
 import { Logger } from "../../harness/logger.ts";
 
+const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-cleanup-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
 const NOW = Date.parse("2026-03-31T12:00:00.000Z");
 
 test("deletes logs older than the limit and nothing else", async () => {
-  const logDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-cleanup-"));
+  const logDir = mkdtempSync(path.join(folder, "logs-"));
   const oldLogs = ["2026-03-01T11-59-59-999Z-aaaa1111.jsonl", "2025-12-01T00-00-00-000Z-bbbb2222.jsonl"];
   const keptFiles = [
     "2026-03-01T12-00-00-000Z-cccc3333.jsonl", // exactly 30 days
@@ -25,7 +27,7 @@ test("deletes logs older than the limit and nothing else", async () => {
 });
 
 test("recognizes the file names Logger really uses", async () => {
-  const logDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-cleanup-"));
+  const logDir = mkdtempSync(path.join(folder, "logs-"));
   new Logger(logDir).log("run_start");
   const thirtyOneDaysFromNow = Date.now() + 31 * 24 * 60 * 60_000;
   assert.equal(await deleteOldLogs(logDir, 30), 0);
