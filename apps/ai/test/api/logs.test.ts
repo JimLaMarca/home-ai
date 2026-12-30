@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import {
   deleteLog,
   findChanges,
@@ -13,7 +13,9 @@ import {
   summarizeLog,
 } from "../../api/logs.ts";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
+const folder = mkdtempSync(path.join(os.tmpdir(), "home-ai-logs-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
+const dir = mkdtempSync(path.join(folder, "logs-"));
 const line = (o: object) => `${JSON.stringify(o)}\n`;
 writeFileSync(
   path.join(dir, "2026-01-01T10-00-00-000Z-aaaa1111.jsonl"),
@@ -81,7 +83,7 @@ test("a run that hasn't ended might still be running, until it's older than the 
 });
 
 test("deletes a log, and refuses IDs that could name another file", async () => {
-  const deleteDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-delete-"));
+  const deleteDir = mkdtempSync(path.join(folder, "delete-"));
   const logFile = path.join(deleteDir, "2026-01-03T10-00-00-000Z-cccc3333.jsonl");
   writeFileSync(logFile, line({ event: "run_start" }));
   writeFileSync(path.join(deleteDir, "keep.txt"), "not a log");
@@ -135,7 +137,7 @@ test("findChanges keeps only approved tool calls that worked", () => {
 });
 
 test("changes come from every run, not just the 200 the Logs tab lists", async () => {
-  const busyDir = mkdtempSync(path.join(os.tmpdir(), "home-ai-busy-logs-"));
+  const busyDir = mkdtempSync(path.join(folder, "busy-"));
   const change = {
     ts: "2026-01-01T00:00:00.000Z",
     event: "tool_call",

@@ -3,6 +3,7 @@ import type { ServerProblem, ServerStatus } from "../http/protocol.ts";
 const LOW_BATTERY_PERCENT = 20;
 const LOW_DISK_BYTES = 25e9; // about one more model the size of Gemma
 const BUSY_LOAD_PERCENT = 100;
+const BUSY_CPU_PERCENT = 80;
 
 /**
  * Picks out what needs attention, in plain words. The home page and the AI both show these, so
@@ -18,7 +19,8 @@ export function findProblems(status: Omit<ServerStatus, "problems">): ServerProb
   if (memory?.pressure === "critical")
     add("memory", "Memory is nearly full, so everything will be slow. Closing apps will help.");
   if (memory?.pressure === "high") add("memory", "Memory is getting tight. Closing apps will help.");
-  if (cpu.load15MinPercent > BUSY_LOAD_PERCENT)
+  // Lots of tiny tasks can wait in line while the CPU has little to do, so the load alone doesn't say much.
+  if (cpu.load15MinPercent > BUSY_LOAD_PERCENT && cpu.busyPercent >= BUSY_CPU_PERCENT)
     add("cpu", "The CPU has had more work than it can keep up with for the last 15 minutes.");
   if (disk && disk.freeBytes < LOW_DISK_BYTES)
     add("disk", `The disk is almost full: ${Math.round(disk.freeBytes / 1e9)} GB left.`);

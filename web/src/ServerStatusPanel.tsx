@@ -25,7 +25,7 @@ function StatusMeters({ status }: { status: ServerStatus }) {
         label="CPU"
         percent={cpu.busyPercent}
         detail={`${cpu.busyPercent}% busy`}
-        isWarning={cpu.load15MinPercent > 100}
+        isWarning={status.problems.some((problem) => problem.about === "cpu")}
       />
       {memory && (
         <StatusMeter

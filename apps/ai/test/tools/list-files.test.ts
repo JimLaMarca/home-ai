@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { PathError } from "../../tools/shared/file-access.ts";
 import { formatListing, listFiles } from "../../tools/list-files.ts";
 
 const base = mkdtempSync(path.join(os.tmpdir(), "home-ai-list-"));
+after(() => rmSync(base, { recursive: true, force: true }));
 const root = path.join(base, "docs");
 mkdirSync(path.join(root, "notes", "old"), { recursive: true });
 mkdirSync(path.join(base, "outside"));
