@@ -9,7 +9,7 @@ import { Auth } from "./auth/auth.ts";
 import { PasskeySetups } from "./auth/passkey-setups.ts";
 import { Passkeys } from "./auth/passkeys.ts";
 import { UserStore } from "./auth/users.ts";
-import { openNightlyBackups } from "./backups/open-backups.ts";
+import { startBackups } from "./backups/backups.ts";
 import { openPersonalCalendars } from "./calendars/open-calendars.ts";
 import { config, getHomeOrigin, projectRoot } from "./config.ts";
 import { AppSignIns } from "./gateway/app-sign-ins.ts";
@@ -87,12 +87,12 @@ if (!isLoopback(host)) {
 const auth = new Auth({ accounts, users, alwaysRequired: isOpenToOthers });
 
 const calendars = openPersonalCalendars();
-const readStatus = shareReadings(() =>
-  readServerStatus(config.ollamaUrl, listContainerApps(apps), backups.getStatus()),
+const readStatus = shareReadings(async () =>
+  readServerStatus(config.ollamaUrl, listContainerApps(apps), await backups.getStatus()),
 );
 const apps = createApps({ calendars, users, readServerStatus: readStatus });
 
-const backups = openNightlyBackups(apps);
+const backups = await startBackups(apps);
 
 const mountedApps = apps.filter((app) => app.kind === "mounted");
 const unavailableApps = new Set<string>();
@@ -271,7 +271,6 @@ process.on("message", (message) => {
   if (message === STOP_WHEN_FREE) void shutDownWhenFree();
 });
 process.send?.({ ready: true, brokenApps: [...unavailableApps] } satisfies ReadyMessage);
-backups.start();
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 process.on("SIGHUP", shutdown); // the terminal window was closed

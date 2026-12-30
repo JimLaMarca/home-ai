@@ -43,7 +43,7 @@ export type ExternalApp = {
       /**
        * What the app refreshes by itself, which is no reason for a new backup. For each table, which rows, in SQL.
        */
-      refreshedRows?: Record<string, string>;
+      ignoredRows?: Record<string, string>;
     };
   };
   /**

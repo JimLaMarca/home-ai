@@ -146,34 +146,20 @@ npm run user -- link <name>     # make a link for setting up Face ID
 
 ## Backups
 
-Every night at 3, home-ai can put everything it knows in one locked file: accounts, jobs, calendar links, Kitchen,
-Family Hub and `.env`. Nothing has to stop for it, and if nothing changed since the last one, it skips the night. Pick
-where they go in `.env`, one place or both:
+A separate program, app-backups, backs up home-ai and other apps on this computer every night. Its README says where the
+backups go, how to put one back, and which key to save. home-ai only tells it what to back up: everything in `data/`,
+with Kitchen and Family Hub in it, and `.env`.
+
+Turn it on by saying where that program is, in `.env`:
 
 ```bash
-HOME_AI_DRIVE_BACKUPS="/Volumes/My Drive/home-ai backups"
-HOME_AI_CLOUD_BACKUPS="/Users/me/Library/Mobile Documents/com~apple~CloudDocs/home-ai backups"
+HOME_AI_BACKUPS=/Users/me/app-backups
 ```
 
-- **The drive comes first.** While it isn't plugged in, backups go to the cloud folder. Once it's back, they move to the
-  drive, and leave the cloud folder when they've arrived whole. The server's terminal says so each time.
-- **Save the key.** The first backup makes `data/backup.key`. Put what's in it in your password manager. Without it,
-  nobody can open the backups, and that includes you.
-- **It keeps** the last 14, and the first of each month for a year.
-- **If something's wrong**, like a drive that isn't plugged in, admins see it on the home page. It tries again every 10
-  minutes. If the Mac was off at 3, it makes the backup once home-ai is back.
-- **Not in it:** the chat logs in `logs/`, the folder with files for the AI (`HOME_AI_DOCS`), the AI models, and `certs/`.
+When home-ai starts, and every 10 minutes after that, it checks that the program is running, and starts it if it isn't.
+The home page shows admins the last backup, and what's wrong if one didn't work.
 
-macOS may ask if your terminal can use the drive or iCloud Drive the first time. Say yes, or it can't save there.
-
-| Command                     | What it does                           |
-| --------------------------- | -------------------------------------- |
-| `npm run backup`            | Makes one now, even if nothing changed |
-| `npm run restore -- <file>` | Puts one back. Stop home-ai first      |
-
-To move to a new Mac, get the code, run `npm install`, and restore the newest file. It asks for the key. Then run
-`npm run cert` if you use it, and `npm start`. If there was something here already, restoring moves it to
-`before-restore/`. That isn't locked, so delete it once everything works.
+**Not in it:** the chat logs in `logs/`, the folder with files for the AI (`HOME_AI_DOCS`), the AI models, and `certs/`.
 
 ## Your own calendar
 
@@ -223,7 +209,7 @@ Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
      which are only reached by people who may open the app. `apps/ai/index.ts` is an example.
    - **As its own server:** return an `ExternalAppEntry`, with its port and address. `apps/kitchen/index.ts` is an
      example, and `apps/family-hub/index.ts` is one without accounts. If it runs in a container, fill in `container`,
-     and `npm start`, the server status and the nightly backup include it. `refreshedRows` is for data it gets again by
+     and `npm start`, the server status and the nightly backup include it. `ignoredRows` is for data it gets again by
      itself, so that doesn't count as a change.
 2. Add it to the list in `src/apps.ts`.
 3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the

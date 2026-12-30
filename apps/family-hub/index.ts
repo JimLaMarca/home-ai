@@ -32,7 +32,7 @@ export function createFamilyHubApp({ calendars }: { calendars: PersonalCalendars
         name: "family-hub",
         checkPath: "/api/version",
         composeScript: path.join(import.meta.dirname, "compose.ts"),
-        data: { folder: dataFolder, mountedAt: "/data", refreshedRows: REFRESHED_ROWS },
+        data: { folder: dataFolder, mountedAt: "/data", ignoredRows: REFRESHED_ROWS },
       },
       topBarSelector: ".topbar",
       topBarLink: {

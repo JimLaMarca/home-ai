@@ -6,13 +6,13 @@
 
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { existsSync } from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { describeApps } from "../src/apps.ts";
 import { config, projectRoot } from "../src/config.ts";
 import { runGit } from "./git.ts";
 import { getGitHubName, hasPassedChecks } from "./github-checks.ts";
 import { HomeServer } from "./home-server.ts";
-import { isPortInUse } from "./port-check.ts";
 import { runWithUpdates } from "./run-with-updates.ts";
 import { startTunnel } from "./tunnel.ts";
 import { Updater } from "./updater.ts";
@@ -53,6 +53,21 @@ function waitForExit(child: ChildProcess): Promise<number> {
 async function runNpm(folder: string, ...args: string[]): Promise<void> {
   const exitCode = await waitForExit(spawn("npm", args, { cwd: folder, stdio: "inherit" }));
   if (exitCode !== 0) throw new Error(`npm ${args[0]} failed`);
+}
+
+/**
+ * Checks if something already answers on home-ai's port. Starting twice would end with the second
+ * one stopping the first one's apps.
+ */
+function isAlreadyRunning(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const connection = net.connect(config.webPort, "127.0.0.1");
+    connection.on("connect", () => {
+      connection.destroy();
+      resolve(true);
+    });
+    connection.on("error", () => resolve(false));
+  });
 }
 
 async function isDockerRunning(): Promise<boolean> {
@@ -178,8 +193,7 @@ process.on("SIGTERM", () => {
 process.stdout.on("error", () => {});
 process.stderr.on("error", () => {});
 
-// Starting twice would end with the second one stopping the first one's apps.
-if (await isPortInUse(config.webPort)) {
+if (await isAlreadyRunning()) {
   console.error(`Something is already using port ${config.webPort}. Is home-ai already running?`);
   process.exit(1);
 }
