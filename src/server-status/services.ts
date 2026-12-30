@@ -4,6 +4,9 @@ import { runCommand } from "./mac-readings.ts";
 
 const REPLY_TIMEOUT_MS = 3000;
 
+export const OLLAMA_NAME = "Ollama";
+export const OLLAMA_CHECK_PATH = "/api/ps";
+
 export type ContainerApp = {
   name: string;
   /**
@@ -45,9 +48,9 @@ type OllamaModels = { models?: { name: string }[] };
  * Checks Ollama, and which models it has in memory.
  */
 export async function readOllama(ollamaUrl: string): Promise<{ service: ServiceStatus; loadedModels: string[] }> {
-  const reply = (await requestFrom(new URL("/api/ps", ollamaUrl).href)) as OllamaModels | null;
+  const reply = (await requestFrom(new URL(OLLAMA_CHECK_PATH, ollamaUrl).href)) as OllamaModels | null;
   const loadedModels = (reply?.models ?? []).map((model) => model.name);
-  return { service: { name: "Ollama", running: reply !== null, memoryBytes: null }, loadedModels };
+  return { service: { name: OLLAMA_NAME, running: reply !== null, memoryBytes: null }, loadedModels };
 }
 
 const OLLAMA_PROGRAMS = ["Ollama", "ollama", "llama-server"]; // the Mac app, or a Homebrew install
@@ -79,5 +82,5 @@ export async function readContainerApp({ name, checkUrl, containerName }: Contai
     requestFrom(checkUrl),
     runCommand("docker", ["stats", "--no-stream", "--format", "{{.MemUsage}}", containerName]).catch(() => ""),
   ]);
-  return { name, running: reply !== null, memoryBytes: parseDockerMemory(dockerUsage) };
+  return { name, running: reply !== null, memoryBytes: parseDockerMemory(dockerUsage), hasLog: true };
 }

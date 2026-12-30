@@ -115,6 +115,9 @@ export const config = {
   // Where the backup program is, or "" for no backups.
   backupProgramFolder: (process.env.HOME_AI_BACKUPS ?? "").trim(),
 
+  // Everything home-ai prints. It's in its own folder, since the AI's logs are in the one above.
+  serverLogFile: path.join(process.env.HOME_AI_LOG_DIR ?? path.join(projectRoot, "logs"), "server", "home-ai.log"),
+
   // Other apps on this computer to show admins, with their logs (see parseOtherApps). "" for none.
   otherApps: (process.env.HOME_AI_OTHER_APPS ?? "").trim(),
 

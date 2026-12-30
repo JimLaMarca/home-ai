@@ -72,7 +72,12 @@ test("services that are off are reported, not thrown", async () => {
     loadedModels: [],
   });
   const kitchen = { name: "Kitchen", checkUrl: "http://127.0.0.1:1/", containerName: "home-ai-no-such-container" };
-  assert.deepEqual(await readContainerApp(kitchen), { name: "Kitchen", running: false, memoryBytes: null });
+  assert.deepEqual(await readContainerApp(kitchen), {
+    name: "Kitchen",
+    running: false,
+    memoryBytes: null,
+    hasLog: true,
+  });
   assert.equal(parseDockerMemory("343.5MiB / 1000MiB"), 343.5 * 1024 ** 2);
   assert.equal(parseDockerMemory(""), null);
   const programs = parseAppUsage(
