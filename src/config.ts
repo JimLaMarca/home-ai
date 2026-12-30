@@ -112,7 +112,8 @@ export const config = {
   // "on" makes `npm start` install new versions from the main branch on GitHub by itself.
   updatesEnabled: process.env.HOME_AI_AUTO_UPDATE === "on",
 
-  // Folders for the nightly backup: one on a drive, and one that syncs somewhere else, like iCloud Drive. "" for none.
+  // Folders for the nightly backup: one on a drive, and one that syncs somewhere else, like iCloud Drive, for when the
+  // drive isn't plugged in. "" for none.
   driveBackupFolder: (process.env.HOME_AI_DRIVE_BACKUPS ?? "").trim(),
   cloudBackupFolder: (process.env.HOME_AI_CLOUD_BACKUPS ?? "").trim(),
 

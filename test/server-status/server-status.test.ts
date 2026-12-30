@@ -98,8 +98,8 @@ test("problems are only what needs attention", () => {
     battery: { percent: 12, pluggedIn: false },
     services: [{ name: "Kitchen", running: false, memoryBytes: null }],
     backups: [
-      { name: "the drive", savedAt: null, problem: "The drive isn't plugged in." },
-      { name: "the cloud folder", savedAt: null, problem: null },
+      { name: "the drive", savedAt: null, isUnchanged: false, problem: "The drive isn't plugged in." },
+      { name: "the cloud folder", savedAt: null, isUnchanged: false, problem: null },
     ],
   });
   assert.equal(problems.length, 6);
@@ -120,12 +120,12 @@ test("the AI gets words and rounded sizes, not bytes", () => {
   assert.equal(formatUptime(90_000), "1 day");
   assert.equal(formatUptime(7200), "2 hours");
   const backups = [
-    { name: "the drive", savedAt: "2026-12-21T12:00:00.000Z", problem: null },
-    { name: "the cloud folder", savedAt: null, problem: null },
-    { name: "an unplugged drive", savedAt: null, problem: "The drive isn't plugged in." },
+    { name: "the drive", savedAt: "2026-12-21T12:00:00.000Z", isUnchanged: true, problem: null },
+    { name: "the cloud folder", savedAt: null, isUnchanged: false, problem: null },
+    { name: "an unplugged drive", savedAt: null, isUnchanged: false, problem: "The drive isn't plugged in." },
   ];
   assert.deepEqual(describeBackups(backups, Date.parse("2026-12-21T17:00:00.000Z")), [
-    "backed up to the drive 5 hours ago",
+    "backed up to the drive 5 hours ago, nothing new since",
     "not backed up to the cloud folder yet",
   ]);
 });

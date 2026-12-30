@@ -37,7 +37,14 @@ export type ExternalApp = {
      * Where the app keeps its data: the folder on this computer, and where the container sees it. The nightly backup
      * copies it with Python inside the container, so the image has to have that.
      */
-    data: { folder: string; mountedAt: string };
+    data: {
+      folder: string;
+      mountedAt: string;
+      /**
+       * What the app refreshes by itself, which is no reason for a new backup. For each table, which rows, in SQL.
+       */
+      refreshedRows?: Record<string, string>;
+    };
   };
   /**
    * The cookies the app keeps its own login in. The gateway ties them to the home login, so one

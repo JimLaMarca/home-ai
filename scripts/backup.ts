@@ -1,4 +1,4 @@
-// `npm run backup`: makes a backup now, to every place in the settings. home-ai can keep running.
+// `npm run backup`: makes a backup now, even if nothing changed. home-ai can keep running.
 
 import { describeApps } from "../src/apps.ts";
 import { openNightlyBackups } from "../src/backups/open-backups.ts";

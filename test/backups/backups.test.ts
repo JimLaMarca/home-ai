@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -15,7 +16,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { pickOldBackups } from "../../src/backups/backup-folder.ts";
-import { COPY_SCRIPT, unpackFrom } from "../../src/backups/container-data.ts";
+import { readFingerprint, unpackFrom } from "../../src/backups/container-data.ts";
 import { createKey, readKey } from "../../src/backups/key.ts";
 import { lockFile, unlockFile } from "../../src/backups/lock-file.ts";
 import { getNight, NightlyBackups } from "../../src/backups/nightly-backups.ts";
@@ -124,31 +125,111 @@ test("restoring keeps what was there, and a wrong key changes nothing", async ()
   assert.ok(existsSync(path.join(asideFolder!, "settings.env")));
 });
 
-test("one backup a night, and a missing drive doesn't stop the other place", async () => {
-  const home = makeHome("nightly");
+test("a night without changes makes no new backup, unless you ask for one", async () => {
+  const home = makeHome("unchanged");
   let now = new Date(2027, 1, 1, 3, 0);
-  const missingDrive = path.join("/Volumes", "home-ai no such drive", "home-ai backups");
+  const options = { sources: home.sources, places: [{ name: "the drive", folder: home.drive }], now: () => now };
+  const backups = new NightlyBackups(options);
+  await backups.check();
+  const file = path.join(home.drive, "home-ai-2027-02-01.backup");
+  const { ino } = statSync(file);
+
+  writeFileSync(path.join(home.dataFolder, "jobs.json"), "[1]");
+  now = new Date(2027, 1, 2, 2, 59);
+  await backups.check();
+  assert.equal(statSync(file).ino, ino, "the night isn't over yet");
+  now = new Date(2027, 1, 2, 3, 0);
+  await backups.check();
+  assert.equal(readdirSync(home.drive).length, 2);
+  assert.equal(backups.getStatus()[0]!.isUnchanged, false);
+
+  now = new Date(2027, 1, 3, 3, 0);
+  const restarted = new NightlyBackups(options);
+  await restarted.check();
+  assert.equal(readdirSync(home.drive).length, 2, "nothing changed");
+  assert.deepEqual(
+    { ...restarted.getStatus()[0], savedAt: null },
+    {
+      name: "the drive",
+      savedAt: null,
+      isUnchanged: true,
+      problem: null,
+    },
+  );
+  await restarted.check(true);
+  assert.ok(existsSync(path.join(home.drive, "home-ai-2027-02-03.backup")));
+
+  now = new Date(2027, 1, 4, 3, 0);
+  rmSync(path.join(home.drive, "home-ai-2027-02-03.backup"));
+  await restarted.check();
+  assert.ok(existsSync(path.join(home.drive, "home-ai-2027-02-04.backup")), "the last one was gone");
+  for (const database of home.databases) database.close();
+});
+
+test("backups go to the cloud while the drive is away, and move to it once it's back", async (context) => {
+  const home = makeHome("moving");
+  const cloud = path.join(home.folder, "cloud");
+  const driveFolder = path.dirname(home.drive);
+  let now = new Date(2027, 1, 1, 3, 0);
+  const log = context.mock.method(console, "log", () => {});
   const backups = new NightlyBackups({
     sources: home.sources,
     places: [
-      { name: "the drive", folder: missingDrive },
-      { name: "the cloud folder", folder: home.drive },
+      { name: "the drive", folder: home.drive },
+      { name: "the cloud folder", folder: cloud },
     ],
     now: () => now,
   });
   await backups.check();
-  assert.deepEqual(
-    backups.getStatus().map(({ problem }) => problem),
-    ["The drive isn't plugged in.", null],
-  );
-  const file = path.join(home.drive, "home-ai-2027-02-01.backup");
-  const { ino } = statSync(file);
-  now = new Date(2027, 1, 2, 2, 59);
-  await backups.check();
-  assert.equal(statSync(file).ino, ino, "it wasn't made again");
+  assert.deepEqual(readdirSync(home.drive), ["home-ai-2027-02-01.backup"]);
+  assert.ok(!existsSync(cloud), "the drive is enough");
+  assert.equal(backups.getStatus().length, 1);
+
+  renameSync(driveFolder, `${driveFolder}-away`);
   now = new Date(2027, 1, 2, 3, 0);
   await backups.check();
-  assert.equal(readdirSync(home.drive).length, 2);
+  assert.deepEqual(readdirSync(cloud), ["home-ai-2027-02-02.backup"]);
+  assert.match(backups.getStatus()[0]!.problem!, /Until it works again, backups go to the cloud folder/);
+  assert.equal(backups.getStatus()[1]!.problem, null);
+  writeFileSync(path.join(cloud, "holiday.jpg"), "not a backup");
+  const original = readFileSync(path.join(cloud, "home-ai-2027-02-02.backup"));
+
+  renameSync(`${driveFolder}-away`, driveFolder);
+  await backups.check();
+  assert.deepEqual(readdirSync(home.drive), ["home-ai-2027-02-01.backup", "home-ai-2027-02-02.backup"]);
+  assert.deepEqual(readFileSync(path.join(home.drive, "home-ai-2027-02-02.backup")), original);
+  assert.deepEqual(readdirSync(cloud), ["holiday.jpg"]);
+  assert.deepEqual(
+    backups.getStatus().map(({ name, problem }) => [name, problem]),
+    [["the drive", null]],
+  );
+  const lines = log.mock.calls.map((call) => String(call.arguments[0]));
+  assert.ok(lines.some((line) => /02-02\.backup is on the drive now, so it was removed from the cloud/.test(line)));
+  for (const database of home.databases) database.close();
+});
+
+test("a backup that can't be moved stays in the cloud", async (context) => {
+  const home = makeHome("stuck");
+  const cloud = path.join(home.folder, "cloud");
+  const name = "home-ai-2027-01-15.backup";
+  mkdirSync(cloud);
+  createKey(home.dataFolder);
+  writeFileSync(path.join(cloud, name), "an older one");
+  mkdirSync(path.join(home.drive, `${name}.unfinished`), { recursive: true }); // so it can't be saved there
+  context.mock.method(console, "error", () => {});
+  const backups = new NightlyBackups({
+    sources: home.sources,
+    places: [
+      { name: "the drive", folder: home.drive },
+      { name: "the cloud folder", folder: cloud },
+    ],
+    now: () => new Date(2027, 1, 1, 3, 0),
+  });
+  await backups.check();
+  assert.equal(readFileSync(path.join(cloud, name), "utf8"), "an older one");
+  assert.ok(!existsSync(path.join(home.drive, name)));
+  assert.ok(existsSync(path.join(home.drive, "home-ai-2027-02-01.backup")), "tonight's still goes to the drive");
+  assert.match(backups.getStatus()[0]!.problem!, /couldn't be moved/);
   for (const database of home.databases) database.close();
 });
 
@@ -186,21 +267,40 @@ test("the script for containers copies a database that's in use, and no links", 
   const home = makeHome("container");
   const target = path.join(root, "container-copy");
   symlinkSync(home.settingsFile, path.join(home.kitchenFolder, "a-link"));
-  await unpackFrom("python3", ["-", home.kitchenFolder], target);
+  await unpackFrom("python3", ["-", "copy", home.kitchenFolder], target);
   assert.deepEqual(readdirSync(target).sort(), ["mealie.db", "recipes"]);
   assert.equal(readNote(path.join(target, "mealie.db")), "recipes");
   assert.equal(readFileSync(path.join(target, "recipes", "photo.webp"), "utf8"), "a photo");
-  await assert.rejects(unpackFrom("python3", ["-", path.join(root, "nothing-here")], target), /python3 failed/);
-  assert.ok(existsSync(COPY_SCRIPT));
+  await assert.rejects(unpackFrom("python3", ["-", "copy", path.join(root, "nothing-here")], target), /python3 failed/);
   for (const database of home.databases) database.close();
+});
+
+test("the script for containers sees every change, but not what the app refreshes by itself", async () => {
+  const home = makeHome("container-changes");
+  const [accounts, recipes] = home.databases;
+  recipes!.exec("CREATE TABLE feed (text TEXT)");
+  const look = () =>
+    readFingerprint("python3", ["-"], { mountedAt: home.kitchenFolder, refreshedRows: { feed: "text LIKE 'sync%'" } });
+  const before = await look();
+  assert.match(before, /^[0-9a-f]{64}$/);
+  recipes!.exec("INSERT INTO feed VALUES ('sync 1')");
+  writeFileSync(path.join(home.kitchenFolder, "mealie.log"), "a line");
+  assert.equal(await look(), before);
+  recipes!.exec("INSERT INTO feed VALUES ('a real one')");
+  const afterRow = await look();
+  assert.notEqual(afterRow, before);
+  writeFileSync(path.join(home.kitchenFolder, "recipes", "photo.webp"), "another photo");
+  assert.notEqual(await look(), afterRow);
+  accounts!.close();
+  recipes!.close();
 });
 
 test("it keeps the newest 14 and the first of each month for a year", () => {
   const files: string[] = [];
   for (let day = new Date(2026, 0, 1); day < new Date(2027, 5, 20); day.setDate(day.getDate() + 1))
-    files.push(`/drive/home-ai-${getNight(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12))}.backup`);
+    files.push(`home-ai-${getNight(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12))}.backup`);
   const old = new Set(pickOldBackups(files));
-  const kept = files.filter((file) => !old.has(file)).map((file) => path.basename(file).slice(8, 18));
+  const kept = files.filter((file) => !old.has(file)).map((file) => file.slice(8, 18));
   assert.equal(kept.length, 12 + 14);
   assert.equal(kept[0], "2026-07-01");
   assert.deepEqual(kept.slice(-15, -13), ["2027-06-01", "2027-06-06"]);

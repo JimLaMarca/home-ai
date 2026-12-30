@@ -5,6 +5,15 @@ import { familyHubConfig } from "./config.ts";
 import { addSharedCalendars, CALENDAR_PATHS } from "./shared-calendars.ts";
 
 /**
+ * It gets the calendar from Google again every few minutes, and keeps notes on how that and its own hourly jobs went.
+ */
+const REFRESHED_ROWS = {
+  events: "1", // all of them
+  served_days: "1",
+  kv: "key LIKE 'calendar!_%' ESCAPE '!' OR key LIKE 'caldav!_%' ESCAPE '!' OR key IN ('backups.in_app', 'backup_status')",
+};
+
+/**
  * Family Hub, as the home server sees it. It has no accounts of its own, so the home login is the
  * only one.
  */
@@ -23,7 +32,7 @@ export function createFamilyHubApp({ calendars }: { calendars: PersonalCalendars
         name: "family-hub",
         checkPath: "/api/version",
         composeScript: path.join(import.meta.dirname, "compose.ts"),
-        data: { folder: dataFolder, mountedAt: "/data" },
+        data: { folder: dataFolder, mountedAt: "/data", refreshedRows: REFRESHED_ROWS },
       },
       topBarSelector: ".topbar",
       topBarLink: {

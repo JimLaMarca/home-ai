@@ -1,4 +1,4 @@
-import { copyFile, mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, open, readdir, rename, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
 import { BackupProblem } from "./backup-problem.ts";
 import { hashFile } from "./lock-file.ts";
@@ -31,56 +31,78 @@ export class BackupFolder {
   }
 
   /**
-   * Every backup in here, oldest first.
+   * The names of the backups in here, oldest first. A folder that isn't there has none.
    */
   async list(): Promise<string[]> {
-    const names = await readdir(this.folder);
-    return names
-      .filter((name) => BACKUP_NAME.test(name))
-      .sort()
-      .map((name) => path.join(this.folder, name));
+    if (!(await exists(this.folder))) return [];
+    return (await readdir(this.folder)).filter((name) => BACKUP_NAME.test(name)).sort();
   }
 
-  async has(night: string): Promise<boolean> {
-    return exists(this.#getFile(night));
+  async has(name: string): Promise<boolean> {
+    return exists(this.#getFile(name));
+  }
+
+  async getSavedAt(name: string): Promise<Date> {
+    return (await stat(this.#getFile(name))).mtime;
   }
 
   /**
    * Saves a backup, checks it arrived whole, and removes the ones that are too old.
    *
-   * @param night the day it's for, like "2027-01-31". A second one for the same day replaces the first.
+   * @param name from getBackupName. A second one for the same day replaces the first.
+   * @param savedAt when it was first saved, if that was somewhere else
    */
-  async save(lockedArchive: string, night: string): Promise<void> {
-    const file = this.#getFile(night);
+  async save(lockedArchive: string, name: string, savedAt = new Date()): Promise<void> {
+    const file = this.#getFile(name);
     const unfinishedFile = `${file}.unfinished`;
     try {
       await copyFile(lockedArchive, unfinishedFile);
       await flushToDisk(unfinishedFile);
       if ((await hashFile(unfinishedFile)) !== (await hashFile(lockedArchive)))
         throw new BackupProblem("The copy came out different. The drive may be failing.");
+      await utimes(unfinishedFile, savedAt, savedAt);
       await rename(unfinishedFile, file);
     } finally {
       await rm(unfinishedFile, { force: true });
     }
-    for (const oldFile of pickOldBackups(await this.list())) await rm(oldFile);
+    for (const oldName of pickOldBackups(await this.list())) await rm(this.#getFile(oldName));
   }
 
-  #getFile(night: string): string {
-    return path.join(this.folder, `home-ai-${night}.backup`);
+  /**
+   * Moves a backup in from another folder. It's only removed there once it's safely here.
+   *
+   * @throws if it doesn't arrive whole. Then it stays where it was.
+   */
+  async moveIn(name: string, from: BackupFolder): Promise<void> {
+    const savedAt = await from.getSavedAt(name);
+    const isHereAlready = (await this.has(name)) && (await this.getSavedAt(name)) >= savedAt;
+    if (!isHereAlready) await this.save(from.#getFile(name), name, savedAt);
+    await rm(from.#getFile(name));
   }
+
+  #getFile(name: string): string {
+    return path.join(this.folder, name);
+  }
+}
+
+/**
+ * @param night the day it's for, like "2027-01-31"
+ */
+export function getBackupName(night: string): string {
+  return `home-ai-${night}.backup`;
 }
 
 /**
  * Picks what to remove: everything but the newest 14 and the first one of each of the last 12 months.
  *
- * @param files oldest first
+ * @param names oldest first
  */
-export function pickOldBackups(files: string[]): string[] {
-  const getMonth = (file: string) => path.basename(file).slice(0, "home-ai-2027-01".length);
+export function pickOldBackups(names: string[]): string[] {
+  const getMonth = (name: string) => name.slice(0, getBackupName("2027-01").length - ".backup".length);
   const firstOfMonth = new Map<string, string>();
-  for (const file of files) if (!firstOfMonth.has(getMonth(file))) firstOfMonth.set(getMonth(file), file);
-  const kept = new Set([...files.slice(-KEEP_NIGHTS), ...[...firstOfMonth.values()].slice(-KEEP_MONTHS)]);
-  return files.filter((file) => !kept.has(file));
+  for (const name of names) if (!firstOfMonth.has(getMonth(name))) firstOfMonth.set(getMonth(name), name);
+  const kept = new Set([...names.slice(-KEEP_NIGHTS), ...[...firstOfMonth.values()].slice(-KEEP_MONTHS)]);
+  return names.filter((name) => !kept.has(name));
 }
 
 /**

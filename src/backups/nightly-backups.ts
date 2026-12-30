@@ -1,15 +1,30 @@
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
+import { JsonFile } from "../files/json-file.ts";
 import type { BackupStatus } from "../http/protocol.ts";
 import { buildLockedArchive, type BackupSources } from "./archive.ts";
-import { BackupFolder } from "./backup-folder.ts";
+import { BackupFolder, getBackupName } from "./backup-folder.ts";
 import { BackupProblem, describeBackupProblem } from "./backup-problem.ts";
 import { WORK_FOLDER_START } from "./copy-data.ts";
+import { getFingerprint, STATE_FILE } from "./fingerprint.ts";
 import { createKey, getKeyFile, readKey } from "./key.ts";
 
 const CHECK_EVERY_MS = 10 * 60_000;
 const BACKUP_HOUR = 3;
 const WORK_FOLDER_MAX_AGE_MS = 60 * 60_000;
+
+/**
+ * What it remembers about the last backup.
+ */
+const stateSchema = z
+  .object({
+    night: z.string(), // the last one it was done with, also when nothing had changed
+    backup: z.string(), // the name of the newest backup
+    fingerprint: z.string(), // of what's in it
+  })
+  .nullable();
+type BackupState = z.infer<typeof stateSchema>;
 
 /**
  * @property name how it's called on the home page, like "the drive"
@@ -19,35 +34,48 @@ type Place = { files: BackupFolder; status: BackupStatus };
 
 export type NightlyBackupsOptions = {
   sources: BackupSources;
+  /**
+   * The first is where backups belong. The next one is only used while that one can't be.
+   */
   places: PlaceSettings[];
   now?: () => Date;
 };
 
 /**
- * Backs up everything home-ai knows, every night at 3, to every place in the settings. If the Mac was off or a drive
- * wasn't plugged in, that happens as soon as it can.
+ * Something is wrong on this computer, so another place won't help. The cause says what.
+ */
+class SourceError extends Error {}
+
+/**
+ * Backs up everything home-ai knows, every night at 3, if anything changed. If the Mac was off, that happens as soon as
+ * it's back. Backups that had to go somewhere else for a while are moved to where they belong once that's possible.
  */
 export class NightlyBackups {
   #sources: BackupSources;
   #places: Place[];
   #now: () => Date;
+  #stateFile: JsonFile<BackupState>;
   #timer: NodeJS.Timeout | null = null;
   #running: Promise<void> | null = null;
 
   constructor({ sources, places, now = () => new Date() }: NightlyBackupsOptions) {
     this.#sources = sources;
     this.#now = now;
+    this.#stateFile = new JsonFile(path.join(sources.dataFolder, STATE_FILE), stateSchema, null);
     this.#places = places.map(({ name, folder }) => ({
       files: new BackupFolder(folder),
-      status: { name, savedAt: null, problem: null },
+      status: { name, savedAt: null, isUnchanged: false, problem: null },
     }));
   }
 
   /**
-   * How each place is doing. Empty when backups are off.
+   * How it's going. The second place is only in it when it has backups or a problem, since it's fine for it to be empty.
+   * There's nothing in it when backups are off.
    */
   getStatus(): BackupStatus[] {
-    return this.#places.map(({ status }) => status);
+    return this.#places
+      .map(({ status }) => status)
+      .filter(({ savedAt, problem }, index) => index === 0 || savedAt || problem);
   }
 
   start(): void {
@@ -62,9 +90,10 @@ export class NightlyBackups {
   }
 
   /**
-   * Makes the backup if it's time for it. Never throws: a problem goes in the status, and it tries again next time.
+   * Does what there is to do now, which is usually nothing. Never throws: a problem goes in the status, and it tries
+   * again next time.
    *
-   * @param isForced true makes one now, even if tonight's is already there
+   * @param isForced true makes a backup now, even if nothing changed
    */
   check(isForced = false): Promise<void> {
     this.#running ??= this.#backUp(isForced).finally(() => {
@@ -74,37 +103,96 @@ export class NightlyBackups {
   }
 
   async #backUp(isForced: boolean): Promise<void> {
-    const night = getNight(this.#now());
-    const waiting: Place[] = [];
-    for (const place of this.#places) {
+    for (const [index, place] of this.#places.entries()) {
       try {
         await place.files.open();
-        if (isForced || !(await place.files.has(night))) waiting.push(place);
-        else await reportSuccess(place);
+        const isMoved = index > 0 || (await this.#moveBackupsTo(place));
+        await this.#backUpTo(place, isForced);
+        await this.#updateStatuses();
+        if (isMoved) place.status = { ...place.status, problem: null };
+        else
+          reportProblem(place, new BackupProblem("Some older ones couldn't be moved to it, and are where they were."));
+        return;
       } catch (error) {
-        reportProblem(place, error);
+        const nextPlace = error instanceof SourceError ? undefined : this.#places[index + 1];
+        reportProblem(place, error, nextPlace?.status.name);
+        if (!nextPlace) return;
       }
     }
-    if (waiting.length === 0) return;
+  }
 
-    let workFolder: string | null = null;
-    try {
-      const key = await this.#getKey();
-      workFolder = await this.#makeWorkFolder();
-      const lockedArchive = await buildLockedArchive(this.#sources, key, workFolder);
-      for (const place of waiting) {
-        try {
-          await place.files.save(lockedArchive, night);
-          await reportSuccess(place);
-          console.log(`[backup] saved one in ${place.files.folder}`);
-        } catch (error) {
-          reportProblem(place, error); // the other places still get theirs
+  /**
+   * Moves the backups that went to another place over to where they belong.
+   *
+   * @returns false if some couldn't be moved. They stay where they are.
+   */
+  async #moveBackupsTo(target: Place): Promise<boolean> {
+    let isMoved = true;
+    for (const place of this.#places) {
+      if (place === target) continue;
+      try {
+        for (const name of await place.files.list()) {
+          await target.files.moveIn(name, place.files);
+          console.log(`[backup] ${name} is on ${target.status.name} now, so it was removed from ${place.status.name}`);
         }
+        place.status = { ...place.status, problem: null };
+      } catch (error) {
+        isMoved = false;
+        console.error(`[backup] couldn't move a backup from ${place.status.name}: ${String(error)}`);
       }
-    } catch (error) {
-      for (const place of waiting) reportProblem(place, error);
+    }
+    return isMoved;
+  }
+
+  /**
+   * Makes tonight's backup, unless that's done or nothing changed since the last one.
+   */
+  async #backUpTo(place: Place, isForced: boolean): Promise<void> {
+    const night = getNight(this.#now());
+    const state = this.#readState();
+    if (!isForced && state?.night === night) return;
+
+    const key = await blameSource(this.#getKey());
+    // From before the copying starts, so a change halfway counts as new next time.
+    const fingerprint = await blameSource(getFingerprint(this.#sources));
+    if (!isForced && state?.fingerprint === fingerprint && (await place.files.has(state.backup))) {
+      console.log(`[backup] nothing changed since ${state.backup}, so there's no new one`);
+      this.#stateFile.save({ ...state, night });
+      return;
+    }
+
+    const name = getBackupName(night);
+    const workFolder = await blameSource(this.#makeWorkFolder());
+    try {
+      const lockedArchive = await blameSource(buildLockedArchive(this.#sources, key, workFolder));
+      await place.files.save(lockedArchive, name);
     } finally {
-      if (workFolder) await rm(workFolder, { recursive: true, force: true });
+      await rm(workFolder, { recursive: true, force: true });
+    }
+    this.#stateFile.save({ night, backup: name, fingerprint });
+    console.log(`[backup] saved ${name} to ${place.status.name}`);
+  }
+
+  /**
+   * Without a good file, it makes a new backup, which is always safe.
+   */
+  #readState(): BackupState {
+    try {
+      return this.#stateFile.read();
+    } catch {
+      return null;
+    }
+  }
+
+  async #updateStatuses(): Promise<void> {
+    const state = this.#readState();
+    for (const place of this.#places) {
+      const newest = (await place.files.list().catch(() => [])).at(-1);
+      place.status = {
+        ...place.status,
+        savedAt: newest ? (await place.files.getSavedAt(newest)).toISOString() : null,
+        isUnchanged: state !== null && newest === state.backup && newest !== getBackupName(state.night),
+      };
     }
   }
 
@@ -142,19 +230,30 @@ export class NightlyBackups {
   }
 }
 
-async function reportSuccess(place: Place): Promise<void> {
-  const newest = (await place.files.list()).at(-1);
-  const savedAt = newest ? (await stat(newest)).mtime.toISOString() : null;
-  place.status = { ...place.status, savedAt, problem: null };
+/**
+ * Marks what goes wrong in a step as a problem on this computer, not with the place the backup goes to.
+ */
+async function blameSource<Result>(step: Promise<Result>): Promise<Result> {
+  try {
+    return await step;
+  } catch (error) {
+    throw new SourceError("couldn't make the backup", { cause: error });
+  }
 }
 
 /**
- * Keeps what's wrong with a place, and prints it the first time.
+ * Keeps what's wrong with a place, and prints it when it's new.
+ *
+ * @param nextPlace where the backups go in the meantime, if there's another place
  */
-function reportProblem(place: Place, error: unknown): void {
-  const problem = describeBackupProblem(error);
-  if (place.status.problem !== problem)
-    console.error(`[backup] ${place.status.name}: ${error instanceof BackupProblem ? problem : String(error)}`);
+function reportProblem(place: Place, thrown: unknown, nextPlace?: string): void {
+  const error = thrown instanceof SourceError ? thrown.cause : thrown;
+  const instead = nextPlace ? ` Until it works again, backups go to ${nextPlace}.` : "";
+  const problem = `${describeBackupProblem(error)}${instead}`;
+  if (place.status.problem !== problem) {
+    const details = error instanceof BackupProblem ? "" : ` (${String(error)})`;
+    console.error(`[backup] ${place.status.name}: ${problem}${details}`);
+  }
   place.status = { ...place.status, problem };
 }
 

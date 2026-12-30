@@ -3,6 +3,7 @@ import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { type ContainerData, copyContainerData } from "./container-data.ts";
 import { checkDatabases, copyOwnData } from "./copy-data.ts";
+import { STATE_FILE } from "./fingerprint.ts";
 import { hashFile, lockFile, unlockFile } from "./lock-file.ts";
 import { runProgram } from "./run-program.ts";
 
@@ -35,11 +36,10 @@ export async function buildLockedArchive(sources: BackupSources, key: string, wo
 
   // Only what's in the data folder gets a copy, so an app that never ran here has nothing to back up.
   const containerFolders = containers.filter(({ folder }) => existsSync(folder));
-  await copyOwnData(
-    dataFolder,
-    dataCopy,
-    containerFolders.map(({ folder }) => folder),
-  );
+  await copyOwnData(dataFolder, dataCopy, [
+    path.join(dataFolder, STATE_FILE),
+    ...containerFolders.map(({ folder }) => folder),
+  ]);
   for (const container of containerFolders) {
     const target = path.join(dataCopy, path.relative(dataFolder, container.folder));
     await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });

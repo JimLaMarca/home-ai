@@ -120,7 +120,7 @@ export type ServerStatus = {
   battery: { percent: number; pluggedIn: boolean } | null; // null on a computer without one, too
   services: ServiceStatus[];
   /**
-   * The places the nightly backup goes to. Empty when backups are off.
+   * The place the nightly backup goes to, and the other one if there's something about it. Empty when backups are off.
    */
   backups: BackupStatus[];
   /**
@@ -142,7 +142,8 @@ export type ServiceStatus = { name: string; running: boolean; memoryBytes: numbe
 /**
  * @property name what the place is called, like "the drive"
  * @property savedAt when the newest backup there was made, or null if there's none
+ * @property isUnchanged true when there was nothing new to back up since then
  * @property problem why the last try didn't work, in plain words
  */
-export type BackupStatus = { name: string; savedAt: string | null; problem: string | null };
+export type BackupStatus = { name: string; savedAt: string | null; isUnchanged: boolean; problem: string | null };
 export type AppUsage = { name: string; memoryBytes: number; cpuPercent: number };
