@@ -24,7 +24,7 @@ import { createOpenAppRoutes } from "./gateway/open-app.ts";
 import { isAllowedHost } from "./http/hosts.ts";
 import { sendError } from "./http/json.ts";
 import { buildMessagePage } from "./http/pages.ts";
-import type { Me, ServerStatus } from "./http/protocol.ts";
+import type { Me, ServerLog, ServerStatus } from "./http/protocol.ts";
 import { RequestError } from "./http/request-error.ts";
 import { buildSecurityHeaders } from "./http/security-headers.ts";
 import { readWebFile } from "./http/web-files.ts";
@@ -68,6 +68,10 @@ export type HomeOptions = {
    */
   readServerStatus: () => Promise<ServerStatus>;
   /**
+   * reads the log of an app by its name, or gives null if there's no such app
+   */
+  readServerLog: (name: string) => Promise<ServerLog | null>;
+  /**
    * the port in the address people use
    */
   port: number;
@@ -103,7 +107,7 @@ export type HomeOptions = {
  * server has its own under /<app>/api.
  */
 function createHomeApi(options: HomeOptions) {
-  const { users, calendars, apps, unavailableApps, readServerStatus } = options;
+  const { users, calendars, apps, unavailableApps, readServerStatus, readServerLog } = options;
   const appOrigins = apps.filter((app) => app.kind === "external").map((app) => new URL(app.href).origin);
 
   const buildMe = (requester: Identity): Me => ({
@@ -126,6 +130,11 @@ function createHomeApi(options: HomeOptions) {
       .get("/server-status", requireAdmin("Only admins can see how the server is doing."), async (context) =>
         context.json(await readServerStatus()),
       )
+      .get("/server-logs/:name", requireAdmin("Only admins can see the logs."), async (context) => {
+        const log = await readServerLog(context.req.param("name"));
+        if (!log) throw new RequestError("There's no log for that app.", 404);
+        return context.json(log);
+      })
       .route("/my-calendar", createCalendarRoutes(calendars))
       .route("/", createPeopleRoutes({ ...options, removePerson: (name) => removePerson(users, calendars, name) }))
   );

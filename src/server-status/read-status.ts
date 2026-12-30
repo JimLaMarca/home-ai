@@ -2,6 +2,7 @@ import os from "node:os";
 import type { AppUsage, BackupStatus, ServerStatus } from "../http/protocol.ts";
 import { findProblems } from "./find-problems.ts";
 import { readAppUsage, readBattery, readCpu, readDisk, readMemory } from "./mac-readings.ts";
+import { type OtherApp, readOtherApp } from "./other-apps.ts";
 import { type ContainerApp, getOllamaMemory, readContainerApp, readOllama } from "./services.ts";
 
 const TOP_APPS = 5;
@@ -19,8 +20,9 @@ export async function readServerStatus(
   ollamaUrl: string,
   containerApps: ContainerApp[],
   backups: BackupStatus[] = [],
+  otherApps: OtherApp[] = [],
 ): Promise<ServerStatus> {
-  const [cpu, memory, disk, battery, apps, ollama, services] = await Promise.all([
+  const [cpu, memory, disk, battery, apps, ollama, services, others] = await Promise.all([
     readCpu(),
     readMemory().catch(() => null),
     readDisk().catch(() => null),
@@ -28,6 +30,7 @@ export async function readServerStatus(
     readAppUsage().catch(() => []),
     readOllama(ollamaUrl),
     Promise.all(containerApps.map(readContainerApp)),
+    Promise.all(otherApps.map(readOtherApp)),
   ]);
   const readings = {
     checkedAt: new Date().toISOString(),
@@ -37,7 +40,7 @@ export async function readServerStatus(
     memory,
     disk,
     battery,
-    services: [{ ...ollama.service, memoryBytes: getOllamaMemory(apps) }, ...services],
+    services: [{ ...ollama.service, memoryBytes: getOllamaMemory(apps) }, ...services, ...others],
     backups,
     loadedModels: ollama.loadedModels,
     topByMemory: getTopApps(apps, "memoryBytes"),

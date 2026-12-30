@@ -8,6 +8,7 @@ import type { ServerStatus } from "../../src/http/protocol.ts";
 import { describeBackups, formatDisk, formatMemory, formatUptime } from "../../src/server-status/format.ts";
 import { homeApi } from "#shared/home-client.ts";
 import { readSignedInReply } from "#shared/request.ts";
+import { AppStatusList } from "./server-status/AppStatusList";
 import { StatusMeter } from "./StatusMeter";
 
 const REFRESH_MS = 30_000;
@@ -54,17 +55,13 @@ function StatusMeters({ status }: { status: ServerStatus }) {
   );
 }
 
-function describeServices(status: ServerStatus): string {
-  const services = status.services.map((service) => {
-    const memoryNote = service.memoryBytes ? ` (${formatMemory(service.memoryBytes)})` : "";
-    return `${service.name} ${service.running ? `running${memoryNote}` : "not running"}`;
-  });
+function describeTheRest(status: ServerStatus): string {
   const models = status.loadedModels.map((model) => `${model} loaded`);
   const uptimes = [
     `home-ai up for ${formatUptime(status.homeUptimeSec)}`,
     `Mac up for ${formatUptime(status.macUptimeSec)}`,
   ];
-  return [...services, ...models, ...describeBackups(status.backups), ...uptimes].join(" · ");
+  return [...models, ...describeBackups(status.backups), ...uptimes].join(" · ");
 }
 
 /**
@@ -96,9 +93,10 @@ export function ServerStatusPanel() {
         <Card variant="outlined">
           <CardContent sx={{ minHeight: 110 }}>
             {status ? <StatusMeters status={status} /> : <Typography color="text.secondary">Checking…</Typography>}
+            {status && <AppStatusList apps={status.services} />}
             {status && (
-              <Typography variant="body2" color="text.secondary" sx={{ marginTop: 2 }}>
-                {describeServices(status)}
+              <Typography variant="body2" color="text.secondary">
+                {describeTheRest(status)}
               </Typography>
             )}
           </CardContent>

@@ -20,6 +20,8 @@ import { getAllowedHostnames, getLocalHostname, getNetworkUrls, isLoopback } fro
 import { openInvites, openPasswordResets } from "./people/one-time-links.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
+import { listBackupProgram, parseOtherApps } from "./server-status/other-apps.ts";
+import { readLog } from "./server-status/read-log.ts";
 import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
 import { listContainerApps } from "./server-status/services.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
@@ -87,8 +89,9 @@ if (!isLoopback(host)) {
 const auth = new Auth({ accounts, users, alwaysRequired: isOpenToOthers });
 
 const calendars = openPersonalCalendars();
+const otherApps = [...parseOtherApps(config.otherApps), ...listBackupProgram(config.backupProgramFolder)];
 const readStatus = shareReadings(async () =>
-  readServerStatus(config.ollamaUrl, listContainerApps(apps), await backups.getStatus()),
+  readServerStatus(config.ollamaUrl, listContainerApps(apps), await backups.getStatus(), otherApps),
 );
 const apps = createApps({ calendars, users, readServerStatus: readStatus });
 
@@ -134,6 +137,10 @@ const homeOptions: HomeOptions = {
   unavailableApps,
   loginService,
   readServerStatus: readStatus,
+  readServerLog: async (name) => {
+    const app = otherApps.find((otherApp) => otherApp.name === name);
+    return app ? readLog(app.logFile) : null;
+  },
   port: publicPort,
   allowedHosts,
   publicHost,

@@ -47,6 +47,7 @@ before(async () => {
     {
       unavailableApps: new Set(["broken"]),
       readServerStatus: async () => ({ problems: ["pretend"] }) as unknown as ServerStatus,
+      readServerLog: async (name) => (name === "My App" ? { lines: ["it started"], changedAt: null } : null),
       webFolder: path.join(folder, "web"),
     },
   );
@@ -128,6 +129,14 @@ test("only admins can see how the server is doing", async () => {
   assert.equal((await get("/api/server-status")).status, 401);
   assert.equal((await get("/api/server-status", "onlyai")).status, 403);
   assert.deepEqual(await (await get("/api/server-status", "boss")).json(), { problems: ["pretend"] });
+});
+
+test("only admins can read the logs of other apps", async () => {
+  assert.equal((await get("/api/server-logs/My%20App")).status, 401);
+  assert.equal((await get("/api/server-logs/My%20App", "onlyai")).status, 403);
+  const reply = await get("/api/server-logs/My%20App", "boss");
+  assert.deepEqual(await reply.json(), { lines: ["it started"], changedAt: null });
+  assert.equal((await get("/api/server-logs/..%2F.env", "boss")).status, 404);
 });
 
 test("changing someone's apps takes effect on their next request", async () => {

@@ -101,7 +101,8 @@ npm run user -- list
 - **Signing out at home** locks everything right away.
 - **Admins see how the server is doing** on the home page: CPU, memory, disk, battery, and whether
   Ollama, Kitchen and Family Hub are running (`src/server-status`). It only looks, and it needs a Mac: elsewhere,
-  the readings it can't take are left out.
+  the readings it can't take are left out. To also see other apps on this computer, and the newest lines of their logs,
+  list them in `HOME_AI_OTHER_APPS` in `.env`. The backup program is there by itself when backups are on.
 - **Changing who can open an app** takes effect on their next click. Making someone an admin reaches
   Kitchen the next time they sign in.
 
