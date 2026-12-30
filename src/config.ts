@@ -115,6 +115,9 @@ export const config = {
   // Where the backup program is, or "" for no backups.
   backupProgramFolder: (process.env.HOME_AI_BACKUPS ?? "").trim(),
 
+  // Other apps on this computer to show admins, with their logs (see parseOtherApps). "" for none.
+  otherApps: (process.env.HOME_AI_OTHER_APPS ?? "").trim(),
+
   // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
   // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your
   // domain later. HOME_AI_TLS=off forces plain HTTP (only allowed for local-only use).

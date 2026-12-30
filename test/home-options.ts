@@ -30,6 +30,7 @@ export function makeHomeOptions({ folder, ...needed }: NeededOptions, changes: P
     unavailableApps: new Set(),
     loginService: null,
     readServerStatus: () => Promise.reject(new Error("not used here")),
+    readServerLog: () => Promise.reject(new Error("not used here")),
     allowedHosts: new Set(["127.0.0.1"]),
     publicHost: "mac.local",
     secure: false,

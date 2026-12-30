@@ -138,7 +138,16 @@ export type ServerStatus = {
  */
 export type ServerProblem = { about: "services" | "memory" | "cpu" | "disk" | "battery" | "backups"; message: string };
 export type MemoryPressure = "normal" | "high" | "critical";
-export type ServiceStatus = { name: string; running: boolean; memoryBytes: number | null };
+/**
+ * @property hasLog true when GET /api/server-logs/<name> has its log
+ */
+export type ServiceStatus = { name: string; running: boolean; memoryBytes: number | null; hasLog?: boolean };
+/**
+ * GET /api/server-logs/<name>: the newest lines of an app's log, oldest first. Admins only.
+ *
+ * @property changedAt when the last line was written, or null if there's no log yet
+ */
+export type ServerLog = { lines: string[]; changedAt: string | null };
 /**
  * @property name what the place is called, like "the drive"
  * @property savedAt when the newest backup there was made, or null if there's none
