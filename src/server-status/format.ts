@@ -1,5 +1,7 @@
 // No Node imports in here, since the home page uses it too.
 
+import type { BackupStatus } from "../http/protocol.ts";
+
 /**
  * Memory is counted in 1024s, like Activity Monitor does.
  */
@@ -13,6 +15,18 @@ export function formatMemory(bytes: number): string {
  */
 export function formatDisk(bytes: number): string {
   return `${Math.round(bytes / 1e9)} GB`;
+}
+
+/**
+ * Says when the last backup to each place was, like "backed up to the drive 5 hours ago". A place that can't be read
+ * is left out, since there may be backups on it. Its problem says what's wrong.
+ */
+export function describeBackups(backups: BackupStatus[], now = Date.now()): string[] {
+  return backups.flatMap(({ name, savedAt, isUnchanged, problem }) => {
+    const note = isUnchanged ? ", nothing new since" : "";
+    if (savedAt) return [`backed up to ${name} ${formatUptime((now - Date.parse(savedAt)) / 1000)} ago${note}`];
+    return problem ? [] : [`not backed up to ${name} yet`];
+  });
 }
 
 /**

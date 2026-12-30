@@ -120,6 +120,10 @@ export type ServerStatus = {
   battery: { percent: number; pluggedIn: boolean } | null; // null on a computer without one, too
   services: ServiceStatus[];
   /**
+   * The place the nightly backup goes to, and the other one if there's something about it. Empty when backups are off.
+   */
+  backups: BackupStatus[];
+  /**
    * AI models that are in memory now. Ollama takes one out when nobody uses it for a while.
    */
   loadedModels: string[];
@@ -132,7 +136,14 @@ export type ServerStatus = {
 /**
  * @property message a plain sentence for the person
  */
-export type ServerProblem = { about: "services" | "memory" | "cpu" | "disk" | "battery"; message: string };
+export type ServerProblem = { about: "services" | "memory" | "cpu" | "disk" | "battery" | "backups"; message: string };
 export type MemoryPressure = "normal" | "high" | "critical";
 export type ServiceStatus = { name: string; running: boolean; memoryBytes: number | null };
+/**
+ * @property name what the place is called, like "the drive"
+ * @property savedAt when the newest backup there was made, or null if there's none
+ * @property isUnchanged true when there was nothing new to back up since then
+ * @property problem why the last try didn't work, in plain words
+ */
+export type BackupStatus = { name: string; savedAt: string | null; isUnchanged: boolean; problem: string | null };
 export type AppUsage = { name: string; memoryBytes: number; cpuPercent: number };

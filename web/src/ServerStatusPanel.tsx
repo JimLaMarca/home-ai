@@ -5,7 +5,7 @@ import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import type { ServerStatus } from "../../src/http/protocol.ts";
-import { formatDisk, formatMemory, formatUptime } from "../../src/server-status/format.ts";
+import { describeBackups, formatDisk, formatMemory, formatUptime } from "../../src/server-status/format.ts";
 import { homeApi } from "#shared/home-client.ts";
 import { readSignedInReply } from "#shared/request.ts";
 import { StatusMeter } from "./StatusMeter";
@@ -64,7 +64,7 @@ function describeServices(status: ServerStatus): string {
     `home-ai up for ${formatUptime(status.homeUptimeSec)}`,
     `Mac up for ${formatUptime(status.macUptimeSec)}`,
   ];
-  return [...services, ...models, ...uptimes].join(" · ");
+  return [...services, ...models, ...describeBackups(status.backups), ...uptimes].join(" · ");
 }
 
 /**

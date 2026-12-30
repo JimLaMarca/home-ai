@@ -1,6 +1,6 @@
 import { defineTool, type ToolDefinition } from "../harness/define-tool.ts";
 import type { AppUsage, ServerStatus } from "../../../src/http/protocol.ts";
-import { formatDisk, formatMemory, formatUptime } from "../../../src/server-status/format.ts";
+import { describeBackups, formatDisk, formatMemory, formatUptime } from "../../../src/server-status/format.ts";
 
 /**
  * check_server: how the computer running all this is doing. It takes no input on purpose: the
@@ -14,7 +14,7 @@ export function createCheckServerTool(readServerStatus: () => Promise<ServerStat
     name: "check_server",
     description:
       "Check how the server (the computer you run on) is doing right now: CPU, memory, disk space, battery, uptime, " +
-      "whether Ollama and apps like Kitchen are running, and which apps use the most. Use it for questions like " +
+      "whether Ollama and apps like Kitchen are running, the last backup, and which apps use the most. Use it for questions like " +
       "'how is the server doing?', 'why is it slow?' or 'is it plugged in?'. It only looks and can't fix or close anything. " +
       "It knows nothing about the past. Answer in a few plain sentences, and start with the problems if there are any. " +
       "If there are none, say it's doing fine; don't invent concerns.",
@@ -65,6 +65,7 @@ export function describeStatus(status: ServerStatus): Record<string, unknown> {
       const memoryNote = service.memoryBytes ? `, using ${formatMemory(service.memoryBytes)} of memory` : "";
       return `${service.name}: ${service.running ? `running${memoryNote}` : "not answering"}`;
     }),
+    backups: status.backups.length > 0 ? describeBackups(status.backups) : "off",
     aiModelsInMemory: status.loadedModels,
     appsUsingTheMostMemory: status.topByMemory.map(describeApp),
     appsUsingTheMostCpu: status.topByCpu.map(describeApp),

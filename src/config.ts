@@ -112,6 +112,9 @@ export const config = {
   // "on" makes `npm start` install new versions from the main branch on GitHub by itself.
   updatesEnabled: process.env.HOME_AI_AUTO_UPDATE === "on",
 
+  // Where the backup program is, or "" for no backups.
+  backupProgramFolder: (process.env.HOME_AI_BACKUPS ?? "").trim(),
+
   // HTTPS. By default the server uses certs/server.crt and certs/server.key if they exist
   // (`npm run cert` makes them). Point these at other files, e.g. a real certificate for your
   // domain later. HOME_AI_TLS=off forces plain HTTP (only allowed for local-only use).

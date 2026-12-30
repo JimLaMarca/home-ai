@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { describeStatus } from "../../apps/ai/tools/check-server.ts";
 import type { ServerStatus } from "../../src/http/protocol.ts";
 import { findProblems } from "../../src/server-status/find-problems.ts";
-import { formatUptime } from "../../src/server-status/format.ts";
+import { describeBackups, formatUptime } from "../../src/server-status/format.ts";
 import { parseAppUsage, parseBattery, parseMemory } from "../../src/server-status/mac-readings.ts";
 import { shareReadings } from "../../src/server-status/read-status.ts";
 import { getOllamaMemory, parseDockerMemory, readContainerApp, readOllama } from "../../src/server-status/services.ts";
@@ -19,6 +19,7 @@ const healthy: ServerStatus = {
   disk: { freeBytes: 417e9, totalBytes: 994e9 },
   battery: { percent: 100, pluggedIn: true },
   services: [{ name: "Ollama", running: true, memoryBytes: 16 * GB }],
+  backups: [],
   loadedModels: ["gemma"],
   topByMemory: [{ name: "Google Chrome", memoryBytes: 5 * GB, cpuPercent: 6.3 }],
   topByCpu: [],
@@ -96,11 +97,15 @@ test("problems are only what needs attention", () => {
     disk: { freeBytes: 9e9, totalBytes: 994e9 },
     battery: { percent: 12, pluggedIn: false },
     services: [{ name: "Kitchen", running: false, memoryBytes: null }],
+    backups: [
+      { name: "the drive", savedAt: null, isUnchanged: false, problem: "The drive isn't plugged in." },
+      { name: "the cloud folder", savedAt: null, isUnchanged: false, problem: null },
+    ],
   });
-  assert.equal(problems.length, 5);
+  assert.equal(problems.length, 6);
   assert.match(
     problems.map((problem) => problem.message).join("\n"),
-    /Kitchen isn't running[\s\S]*nearly full[\s\S]*15 minutes[\s\S]*9 GB left[\s\S]*battery, at 12%\. Plug it in soon/,
+    /Kitchen isn't running[\s\S]*nearly full[\s\S]*15 minutes[\s\S]*9 GB left[\s\S]*battery, at 12%\. Plug it in soon[\s\S]*backup to the drive isn't working\. The drive isn't plugged in/,
   );
 });
 
@@ -114,6 +119,15 @@ test("the AI gets words and rounded sizes, not bytes", () => {
   assert.doesNotMatch(described, /\d{7}/);
   assert.equal(formatUptime(90_000), "1 day");
   assert.equal(formatUptime(7200), "2 hours");
+  const backups = [
+    { name: "the drive", savedAt: "2026-12-21T12:00:00.000Z", isUnchanged: true, problem: null },
+    { name: "the cloud folder", savedAt: null, isUnchanged: false, problem: null },
+    { name: "an unplugged drive", savedAt: null, isUnchanged: false, problem: "The drive isn't plugged in." },
+  ];
+  assert.deepEqual(describeBackups(backups, Date.parse("2026-12-21T17:00:00.000Z")), [
+    "backed up to the drive 5 hours ago, nothing new since",
+    "not backed up to the cloud folder yet",
+  ]);
 });
 
 test("people asking at the same time share one check, and a failed one isn't kept", async () => {

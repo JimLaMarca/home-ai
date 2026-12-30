@@ -144,8 +144,22 @@ npm run user -- passwd <name>   # choose a new password
 npm run user -- link <name>     # make a link for setting up Face ID
 ```
 
-To back up the accounts, stop the server and copy `data/`. Keep the copy private: `auth.db` and
-`auth.key` together are enough to sign in as anyone.
+## Backups
+
+A separate program, app-backups, backs up home-ai and other apps on this computer every night. Its README says where the
+backups go, how to put one back, and which key to save. home-ai only tells it what to back up: everything in `data/`,
+with Kitchen and Family Hub in it, and `.env`.
+
+Turn it on by saying where that program is, in `.env`:
+
+```bash
+HOME_AI_BACKUPS=/Users/me/app-backups
+```
+
+When home-ai starts, and every 10 minutes after that, it checks that the program is running, and starts it if it isn't.
+The home page shows admins the last backup, and what's wrong if one didn't work.
+
+**Not in it:** the chat logs in `logs/`, the folder with files for the AI (`HOME_AI_DOCS`), the AI models, and `certs/`.
 
 ## Your own calendar
 
@@ -195,7 +209,8 @@ Three rules keep the apps separate. `test/boundaries.test.ts` checks them:
      which are only reached by people who may open the app. `apps/ai/index.ts` is an example.
    - **As its own server:** return an `ExternalAppEntry`, with its port and address. `apps/kitchen/index.ts` is an
      example, and `apps/family-hub/index.ts` is one without accounts. If it runs in a container, fill in `container`,
-     and `npm start` and the server status include it.
+     and `npm start`, the server status and the nightly backup include it. `ignoredRows` is for data it gets again by
+     itself, so that doesn't count as a change.
 2. Add it to the list in `src/apps.ts`.
 3. If it has pages, copy `apps/ai/web/vite.config.ts` and `tsconfig.json`, then add them to the
    `build` and `typecheck` scripts and to `scripts/dev.ts`.

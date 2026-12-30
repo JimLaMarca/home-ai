@@ -6,7 +6,7 @@ import { kitchenConfig } from "./config.ts";
  * Kitchen, as the home server sees it. It's Mealie, behind the gateway.
  */
 export function createKitchenApp(): ExternalAppEntry {
-  const { port, address, mealieUrl, loginSecret } = kitchenConfig;
+  const { port, address, mealieUrl, loginSecret, dataFolder } = kitchenConfig;
   return {
     id: "kitchen",
     name: "Kitchen",
@@ -20,6 +20,7 @@ export function createKitchenApp(): ExternalAppEntry {
         name: "kitchen-mealie",
         checkPath: "/api/app/about",
         composeScript: path.join(import.meta.dirname, "compose.ts"),
+        data: { folder: dataFolder, mountedAt: "/app/data" },
       },
       loginCookies: [
         { name: "mealie.access_token", path: "/" },

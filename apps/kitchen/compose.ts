@@ -31,7 +31,7 @@ if (!existsSync(caFile) && !config.behindProxy) {
   console.error("Kitchen needs HTTPS. Run `npm run cert` first.");
   process.exit(1);
 }
-const dataFolder = path.resolve(config.dataDir, "kitchen");
+const { dataFolder } = kitchenConfig;
 mkdirSync(dataFolder, { recursive: true, mode: 0o700 });
 
 runCompose({

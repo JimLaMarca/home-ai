@@ -85,7 +85,8 @@ Leave iCloud off in its settings. It wants an Apple app password, which opens mo
 
 ## Backups
 
-Everything is in `data/family-hub/`, including the calendar's private address. Stop it first:
+Everything is in `data/family-hub/`, including the calendar's private address. home-ai's
+[nightly backup](../../README.md#backups) has it. To make a copy by hand, stop it first:
 
 ```bash
 npm run family-hub:down

@@ -9,3 +9,6 @@ node_modules/
 
 # Local notes, copies of the code and settings for Claude
 /.claude/
+
+# What was here before a backup was put back. It has private data in it.
+/before-restore/
