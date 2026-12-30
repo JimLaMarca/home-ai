@@ -1,5 +1,6 @@
 import os from "node:os";
 import type { AppUsage, BackupStatus, ServerStatus } from "../http/protocol.ts";
+import { findOllamaLog } from "./find-log.ts";
 import { findProblems } from "./find-problems.ts";
 import { readAppUsage, readBattery, readCpu, readDisk, readMemory } from "./mac-readings.ts";
 import { type OtherApp, readOtherApp } from "./other-apps.ts";
@@ -40,7 +41,11 @@ export async function readServerStatus(
     memory,
     disk,
     battery,
-    services: [{ ...ollama.service, memoryBytes: getOllamaMemory(apps) }, ...services, ...others],
+    services: [
+      { ...ollama.service, memoryBytes: getOllamaMemory(apps), hasLog: findOllamaLog() !== null },
+      ...services,
+      ...others,
+    ],
     backups,
     loadedModels: ollama.loadedModels,
     topByMemory: getTopApps(apps, "memoryBytes"),

@@ -37,6 +37,13 @@ export function listBackupProgram(programFolder: string): OtherApp[] {
   return [{ name: "Backup program", logFile: path.join(dataFolder, "backups.log"), isRunning }];
 }
 
+/**
+ * home-ai itself, for its log. It's always running when someone can see this.
+ */
+export function describeHomeServer(logFile: string): OtherApp {
+  return { name: "home-ai", logFile, isRunning: async () => true };
+}
+
 export async function readOtherApp({ name, isRunning }: OtherApp): Promise<ServiceStatus> {
   return { name, running: await isRunning(), memoryBytes: null, hasLog: true };
 }

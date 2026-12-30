@@ -10,6 +10,7 @@ import net from "node:net";
 import path from "node:path";
 import { describeApps } from "../src/apps.ts";
 import { config, projectRoot } from "../src/config.ts";
+import { keepLog } from "../src/server-status/keep-log.ts";
 import { runGit } from "./git.ts";
 import { getGitHubName, hasPassedChecks } from "./github-checks.ts";
 import { HomeServer } from "./home-server.ts";
@@ -21,6 +22,8 @@ const DOCKER_CHECK_MS = 10_000;
 const UPDATE_CHECK_MS = 5 * 60_000;
 const UPDATE_TRIAL_MS = 60_000;
 const isDevelopment = process.argv[2] === "dev";
+
+keepLog(config.serverLogFile); // the same one as the server's, for the lines about updates
 
 type ContainerApp = { name: string; script: string; stopCommand: string };
 // Only their names and scripts are used here. The apps themselves start in src/server.ts.

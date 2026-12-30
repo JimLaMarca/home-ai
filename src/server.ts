@@ -20,14 +20,16 @@ import { getAllowedHostnames, getLocalHostname, getNetworkUrls, isLoopback } fro
 import { openInvites, openPasswordResets } from "./people/one-time-links.ts";
 import { loadOidcKeys } from "./oidc/keys.ts";
 import { createLoginService } from "./oidc/login-service.ts";
-import { listBackupProgram, parseOtherApps } from "./server-status/other-apps.ts";
-import { readLog } from "./server-status/read-log.ts";
+import { readAppLog } from "./server-status/find-log.ts";
+import { keepLog } from "./server-status/keep-log.ts";
+import { describeHomeServer, listBackupProgram, parseOtherApps } from "./server-status/other-apps.ts";
 import { readServerStatus, shareReadings } from "./server-status/read-status.ts";
 import { listContainerApps } from "./server-status/services.ts";
 import { createListener, listen, type TlsFiles } from "./http/listener.ts";
 import { type ReadyMessage, STOP_WHEN_FREE } from "./updates/messages.ts";
 
 // Starts the home server: checks it's safe to open, starts the apps, and listens.
+keepLog(config.serverLogFile);
 const { webHost: host, webPort: port, publicPort, publicHost, behindProxy } = config;
 
 const FREE_CHECK_MS = 2000;
@@ -89,7 +91,11 @@ if (!isLoopback(host)) {
 const auth = new Auth({ accounts, users, alwaysRequired: isOpenToOthers });
 
 const calendars = openPersonalCalendars();
-const otherApps = [...parseOtherApps(config.otherApps), ...listBackupProgram(config.backupProgramFolder)];
+const otherApps = [
+  describeHomeServer(config.serverLogFile),
+  ...parseOtherApps(config.otherApps),
+  ...listBackupProgram(config.backupProgramFolder),
+];
 const readStatus = shareReadings(async () =>
   readServerStatus(config.ollamaUrl, listContainerApps(apps), await backups.getStatus(), otherApps),
 );
@@ -137,10 +143,7 @@ const homeOptions: HomeOptions = {
   unavailableApps,
   loginService,
   readServerStatus: readStatus,
-  readServerLog: async (name) => {
-    const app = otherApps.find((otherApp) => otherApp.name === name);
-    return app ? readLog(app.logFile) : null;
-  },
+  readServerLog: (name) => readAppLog(name, listContainerApps(apps), otherApps),
   port: publicPort,
   allowedHosts,
   publicHost,
